@@ -291,6 +291,15 @@ def desired_values(cfg: GatewayConfig) -> dict:
     v.setdefault("adminApi", {}).setdefault("env", {})[
         "SERVICE_KEYS_ENABLED"] = "true" if cfg.features.service_keys else "false"
 
+    # AICM stage-3 — schema 가 조합을 검증한 뒤에만 true/provider 를 내린다.
+    # 꺼짐에서도 두 키를 항상 명시해 gen 레이어가 env overlay 의 stale true/provider
+    # 를 지운다(미방출이면 helm 병합상 이전 값이 살아남는다).
+    _aicm_provider = cfg.features.aicm_adfs_provider
+    v.setdefault("adminApi", {}).setdefault("env", {}).update({
+        "AICM_API_ENABLED": "true" if _aicm_provider else "false",
+        "COGNITO_FEDERATED_PROVIDER_NAME": _aicm_provider,
+    })
+
     # branding.name — admin-ui 런타임 env. 항상 명시값을 내려 env overlay 의
     # 이전 값이 남지 않게 한다(미선언이면 기본 브랜드명).
     v.setdefault("adminUi", {}).setdefault("env", {})[

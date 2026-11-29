@@ -199,8 +199,9 @@ async def env(owned_dsn, monkeypatch, cognito):
 
     s = get_settings()
     for k, v in {
-        "COGNITO_USER_POOL_ID": POOL, "OIDC_PROVIDER_NAME": "oidc", "OIDC_GROUP_PREFIX": "Claude_",
-        "ADMIN_GROUPS": ["ClaudeAdmin"], "ADMIN_EMAILS": [], "OIDC_GROUPS_CLAIM": "custom:groups",
+        "COGNITO_USER_POOL_ID": POOL, "OIDC_PROVIDER_NAME": "oidc:cognito", "OIDC_GROUP_PREFIX": "Claude_",
+        "ADMIN_GROUPS": ["ClaudeAdmin"], "ADMIN_EMAILS": [], "OIDC_GROUPS_CLAIM": "cognito:groups",
+        "OIDC_ISSUER_URL": f"https://cognito-idp.ap-northeast-2.amazonaws.com/{POOL}",
         "COGNITO_FEDERATED_PROVIDER_NAME": "ADFS", "AICM_PROVISION_GROUPS_ATTRIBUTE": "custom:groups",
         "AICM_API_ENABLED": True,
     }.items():
@@ -397,7 +398,11 @@ def _stub_sync(stub, username, sub, email, *, enabled=True, groups="Claude_Platf
                            {"Name": "email_verified", "Value": "true"}, {"Name": "name", "Value": name},
                            {"Name": "custom:groups", "Value": groups}],
     }, {"UserPoolId": POOL, "Username": username})
-    stub.add_response("admin_list_groups_for_user", {"Groups": []},
+    # Stage-3 authority: stale custom:groups may remain on the user, but the
+    # authoritative membership arrives through pool groups.
+    pool_groups = [g.strip() for g in groups.replace(",", ";").split(";") if g.strip()]
+    stub.add_response("admin_list_groups_for_user",
+                      {"Groups": [{"GroupName": g} for g in pool_groups]},
                       {"UserPoolId": POOL, "Username": username, "Limit": 60})
 
 

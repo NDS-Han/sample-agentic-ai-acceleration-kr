@@ -1082,3 +1082,107 @@ def test_cognito_saml_bad_provider_name():
     spec = {"bad name!": {"metadata_url": "u", "attribute_mapping": {"email": "e"}}}
     with pytest.raises(schema.SchemaError, match="IdP 이름"):
         schema.from_dict(_saml_doc(spec))
+
+
+# ── features.aicm_adfs_provider (stage-3 opt-in) ─────────────────────────
+def _aicm_doc(**over):
+    doc = {
+        "version": 1, "env": "stage", "aws": {"region": "ap-northeast-2"},
+        "deploy": {"target": "eks", "size_tier": "t2"},
+        "network": {"mode": "public", "admin_internal": True},
+        "images": {"tag": "x"},
+        "oidc": {"issuer_url": "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_pool",
+                 "client_id": "cid", "authorize_url": "https://a/oauth2/authorize",
+                 "token_url": "https://a/oauth2/token", "provider_name": "oidc:cognito"},
+        "infra": {"cognito_saml": {
+            "corp-adfs": {"metadata_url": "https://adfs.example/metadata.xml",
+                          "attribute_mapping": {"email": "e"}},
+            "other-adfs": {"metadata_url": "https://adfs.example/other.xml",
+                           "attribute_mapping": {"email": "e"}},
+        }},
+        "features": {"aicm_adfs_provider": "corp-adfs"},
+    }
+    for k, v in over.items():
+        if v and isinstance(v, dict) and isinstance(doc.get(k), dict):
+            doc[k] = {**doc[k], **v}
+        else:
+            doc[k] = v
+    return doc
+
+
+def test_auth_rollout_stage1_and_stage2_do_not_require_aicm_selector():
+    # stage 1 — Cognito native 만. selector/SAML 선언이 없어도 유효.
+    assert schema.from_dict(_aicm_doc(features={})).features.aicm_adfs_provider == ""
+    # stage 2 — ADFS SAML(attribute mode)만. selector 없이 custom:groups 를 유지할 수 있다.
+    cfg = schema.from_dict(_aicm_doc(features={}, oidc={
+        **_aicm_doc()["oidc"], "groups_claim": "custom:groups"}))
+    assert cfg.infra.cognito_saml
+    assert cfg.features.aicm_adfs_provider == ""
+
+
+def test_aicm_adfs_provider_positive_admin_internal_explicit_selection():
+    cfg = schema.from_dict(_aicm_doc())
+    assert cfg.features.aicm_adfs_provider == "corp-adfs"
+
+
+def test_aicm_adfs_provider_positive_private_network_and_explicit_pool_claim():
+    doc = _aicm_doc(network={"mode": "private"},
+                    oidc={**_aicm_doc()["oidc"], "groups_claim": "cognito:groups"})
+    cfg = schema.from_dict(doc)
+    assert cfg.network.mode == "private"
+    assert cfg.features.aicm_adfs_provider == "corp-adfs"
+
+
+@pytest.mark.parametrize("provider", ["missing", "CORP-ADFS", "corp-adfs "])
+def test_aicm_adfs_provider_rejects_missing_or_inexact_membership(provider):
+    # strip 된 끝 공백은 정상값으로 들어오고, 나머지는 exact membership 이어야 한다.
+    if provider == "corp-adfs ":
+        cfg = schema.from_dict(_aicm_doc(features={"aicm_adfs_provider": provider}))
+        assert cfg.features.aicm_adfs_provider == "corp-adfs"
+    else:
+        with pytest.raises(schema.SchemaError, match="정확히 일치"):
+            schema.from_dict(_aicm_doc(features={"aicm_adfs_provider": provider}))
+
+
+def test_aicm_adfs_provider_rejects_reserved_native_cognito():
+    spec = _aicm_doc()
+    spec["infra"]["cognito_saml"] = {"COGNITO": {
+        "metadata_url": "https://adfs.example/metadata.xml",
+        "attribute_mapping": {"email": "e"}}}
+    spec["features"] = {"aicm_adfs_provider": "COGNITO"}
+    with pytest.raises(schema.SchemaError, match="native Cognito"):
+        schema.from_dict(spec)
+
+
+def test_aicm_adfs_provider_rejects_unsupported_backend():
+    doc = _aicm_doc(deploy={"target": "ecs", "size_tier": "t1"})
+    with pytest.raises(schema.SchemaError, match="eks backend"):
+        schema.from_dict(doc)
+
+
+def test_aicm_adfs_provider_rejects_public_dev_policy():
+    with pytest.raises(schema.SchemaError, match="공개 dev"):
+        schema.from_dict(_aicm_doc(env="dev"))
+
+
+def test_aicm_adfs_provider_rejects_public_admin_ingress():
+    doc = _aicm_doc(network={"mode": "public", "admin_internal": False})
+    with pytest.raises(schema.SchemaError, match="내부망"):
+        schema.from_dict(doc)
+
+
+def test_aicm_adfs_provider_rejects_non_cognito_oidc_and_custom_group_claim():
+    doc = _aicm_doc(oidc={**_aicm_doc()["oidc"], "provider_name": "oidc:keycloak"})
+    with pytest.raises(schema.SchemaError, match="Cognito OIDC"):
+        schema.from_dict(doc)
+    doc = _aicm_doc(oidc={**_aicm_doc()["oidc"], "groups_claim": "custom:groups"})
+    with pytest.raises(schema.SchemaError, match="cognito:groups"):
+        schema.from_dict(doc)
+
+
+def test_aicm_adfs_provider_rejects_disabled_oidc_and_bad_type():
+    doc = _aicm_doc(oidc={})
+    with pytest.raises(schema.SchemaError, match="OIDC 가 비활성"):
+        schema.from_dict(doc)
+    with pytest.raises(schema.SchemaError, match="문자열"):
+        schema.from_dict(_aicm_doc(features={"aicm_adfs_provider": True}))

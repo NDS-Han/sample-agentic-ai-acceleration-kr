@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import audit_tags
 from app.core.auth import CurrentUser
+from app.core.aicm_activation import aicm_api_enabled
 from app.core.config import get_settings
 from app.core.db import AsyncSessionLocal, get_db_session
 from app.core.exceptions import IntegrationError
@@ -110,11 +111,13 @@ async def authenticate_mirror_actor(request: Request) -> CurrentUser:
     신원이 "AICM integration grant 가 있는 svc- 토큰"임만 확정한다. 사람 JWT/개발
     토큰/일반 svc- 는 mirror 에서 절대 사용자 신원으로 해석하지 않는다.
     """
+    if not aicm_api_enabled():
+        # Disabled/invalid activation must reject even a principal cached earlier
+        # in the request lifecycle — cache is a performance detail, never authority.
+        raise _unauthorized()
     cached = getattr(request.state, "integration_principal", None)
     if cached is not None:
         return cached.actor
-    if not get_settings().AICM_API_ENABLED:
-        raise _unauthorized()
     raw = _bearer(request)
     if not raw.startswith(SERVICE_TOKEN_PREFIX):
         # mirror 에서 사람 JWT 를 서비스 토큰으로 오인하지 않게 401 로 끊는다.
@@ -210,6 +213,8 @@ def require_integration(
     async def _dep(
         request: Request, session: AsyncSession = Depends(get_db_session)
     ):
+        if not aicm_api_enabled():
+            raise _unauthorized()
         raw = _bearer(request)
         if not raw.startswith(token_prefix):
             # 표면 혼용은 유효한 integration grant 가 있을 때만 403 으로 구분한다.

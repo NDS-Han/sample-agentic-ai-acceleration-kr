@@ -171,6 +171,10 @@ class FeaturesConfig:
     # fail-closed 가 이중으로 보장되지만, 렌더러는 값을 항상 명시적으로
     # 내려보내 env 오버레이의 stale true 를 덮는다.
     service_keys: bool = False
+    # AICM stage-3 opt-in — 비우면 off. nonblank 값은 infra.cognito_saml 에
+    # 선언된 기존 ADFS/SAML provider key 를 정확히 가리킨다(설정 증거이며
+    # 실제 로그인 성공 증명은 운영 검증). Cognito 단독 환경에서는 켤 수 없다.
+    aicm_adfs_provider: str = ""
     business_alerts: BusinessAlertsConfig = field(default_factory=BusinessAlertsConfig)
 
 
@@ -546,6 +550,10 @@ class GatewayConfig:
         if al.emails:
             w.append("SNS email 구독은 apply 후 각 주소로 confirmation 메일이 가며, "
                      "수신자가 confirm 해야 발송이 시작됩니다 (자동화 불가).")
+        if self.features.aicm_adfs_provider and self.deploy.target != "eks":
+            # validate 가 거부하지만 warnings() 를 단독 호출하는 테스트/도구가
+            # 있으므로 오해를 막는 안내를 남긴다.
+            w.append("features.aicm_adfs_provider 는 현재 eks 내부 admin ingress 전용입니다.")
         if self.features.dev_login:
             w.append(
                 "features.dev_login=true — 인증 없는 개발자 로그인 경로가 열립니다. "
@@ -925,6 +933,42 @@ class GatewayConfig:
                     f"정상 pool 수요 {b['steady']}개(pool_size 기준)가 Aurora 용량"
                     f"(≈ {b['floor_capacity']}conn)을 넘습니다 — "
                     f"min_acu/instance_class 를 올리거나 task 수를 줄이세요.")
+        # AICM stage-3 opt-in — ADFS SAML through Cognito 위에서만 켠다.
+        # 선언은 "설정 증거"일 뿐 live SAML 성공/클라이언트 부착 증명이 아니며,
+        # 요청 경로에서 AWS 조회를 추가하지 않기 위해 스키마 단계에서 조합을 닫는다.
+        aicm_provider = self.features.aicm_adfs_provider
+        if aicm_provider:
+            if self.deploy.target != "eks":
+                e.append("features.aicm_adfs_provider 는 현재 eks backend 에서만 지원합니다 "
+                         f"(target={self.deploy.target!r}) — compose/ecs 는 지원하지 않습니다.")
+            if self.env == "dev":
+                e.append("features.aicm_adfs_provider 는 공개 dev 환경 정책상 허용되지 않습니다 — "
+                         "내부 승인 환경에서만 활성화하세요.")
+            if not (self.network.admin_internal or self.network.mode == "private"):
+                e.append("features.aicm_adfs_provider 는 admin 콘솔이 내부망인 배포에서만 "
+                         "허용됩니다 — network.admin_internal=true 또는 network.mode=private 이 필요합니다.")
+            if aicm_provider == "COGNITO":
+                e.append("features.aicm_adfs_provider 는 예약된 native Cognito provider "
+                         "'COGNITO' 를 가리킬 수 없습니다 — infra.cognito_saml 의 SAML provider 를 선택하세요.")
+            elif aicm_provider not in self.infra.cognito_saml:
+                declared = sorted(self.infra.cognito_saml)
+                e.append(f"features.aicm_adfs_provider={aicm_provider!r} 는 infra.cognito_saml 에 "
+                         f"선언된 provider 와 정확히 일치해야 합니다 (선언됨: {declared}). "
+                         "AICM 은 Cognito native 단독 환경에서 활성화할 수 없습니다.")
+            if not self.oidc.enabled:
+                e.append("features.aicm_adfs_provider 는 OIDC 가 비활성인 환경에서 켤 수 없습니다 — "
+                         "Cognito issuer 기반 로그인이 먼저 필요합니다.")
+            else:
+                if "cognito" not in self.oidc.provider_name.lower():
+                    e.append(f"features.aicm_adfs_provider 는 Cognito OIDC 에서만 지원합니다 "
+                             f"(oidc.provider_name={self.oidc.provider_name!r}).")
+                effective_claim = (self.oidc.groups_claim
+                                   or ("cognito:groups" if "cognito" in self.oidc.provider_name.lower()
+                                       else "groups"))
+                if effective_claim != "cognito:groups":
+                    e.append(f"features.aicm_adfs_provider 활성화는 stage-3 권한 정본으로 "
+                             f"cognito:groups 를 요구합니다 (effective oidc.groups_claim={effective_claim!r}). "
+                             "ADFS-only attribute mode(custom:groups)는 AICM 없이 stage-2 로 유지하세요.")
         if self.features.notifications.provider not in NOTIFICATION_PROVIDERS:
             e.append(f"notifications.provider 는 {NOTIFICATION_PROVIDERS} 중 하나여야 합니다.")
         if self.features.notifications.provider == "ses" and not self.features.notifications.ses_from:
@@ -1285,7 +1329,7 @@ _DOMAIN_HOST_KEYS = frozenset(("gateway", "admin_ui", "admin_api"))
 _FEATURE_KEYS = frozenset(("notifications", "alerting", "bi_insight", "pricing_lambda",
                            "web_search", "body_logging", "observability",
                            "dev_login", "service_keys",
-    "business_alerts",))
+                           "aicm_adfs_provider", "business_alerts",))
 _ALERTING_KEYS = frozenset(("enabled", "emails", "log_shipping"))
 _NOTIF_KEYS = frozenset(("provider", "smtp_host", "smtp_port", "smtp_from",
                          "ses_from", "sender_name",
@@ -1352,6 +1396,10 @@ def from_dict(raw: dict) -> GatewayConfig:
             errors.append(
                 f"domain.hosts.{_hk} 는 소문자 hostname 이어야 합니다: {_hv!r}")
     _check_unknown(features, _FEATURE_KEYS, "features", errors)
+    if features.get("aicm_adfs_provider") is not None and not isinstance(
+            features.get("aicm_adfs_provider"), str):
+        errors.append("features.aicm_adfs_provider 는 문자열이어야 합니다: "
+                      f"{features.get('aicm_adfs_provider')!r}")
     _check_unknown(notif, _NOTIF_KEYS, "features.notifications", errors)
     _check_unknown(alerting, _ALERTING_KEYS, "features.alerting", errors)
     _check_unknown(bizal, _BIZAL_KEYS, "features.business_alerts", errors)
@@ -1456,6 +1504,8 @@ def from_dict(raw: dict) -> GatewayConfig:
                                  "features.dev_login"),
             service_keys=_safe_bool(features.get("service_keys", False), errors,
                                     "features.service_keys"),
+            aicm_adfs_provider=(features.get("aicm_adfs_provider").strip()
+                                 if isinstance(features.get("aicm_adfs_provider"), str) else ""),
             business_alerts=BusinessAlertsConfig(
                 enabled=_safe_bool(bizal.get("enabled", False), errors,
                                    "features.business_alerts.enabled"),

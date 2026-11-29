@@ -48,6 +48,18 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     logger.info("app.starting", env=settings.APP_ENV)
 
+    from app.core.aicm_activation import activation_action_hint, evaluate_aicm_activation
+
+    aicm_activation = evaluate_aicm_activation(settings)
+    if aicm_activation.requested and not aicm_activation.enabled:
+        logger.error(
+            "aicm.activation_rejected",
+            reason=aicm_activation.reason,
+            action=activation_action_hint(),
+        )
+    elif aicm_activation.enabled:
+        logger.info("aicm.activation_enabled", provider=aicm_activation.provider)
+
     # ── Initialize resources ──
 
     # DB engine (module-level, but ensure it's created)
@@ -755,7 +767,9 @@ def create_app() -> FastAPI:
     # AICM 통합(/aicm/v1) — 플래그가 켜졌을 때만 마운트한다. 꺼져 있으면 import 조차 하지
     # 않아 라우트·OpenAPI 가 이 기능이 없던 때와 바이트 단위로 같다
     # (tests/unit/test_aicm_flag_off.py).
-    if settings.AICM_API_ENABLED:
+    from app.core.aicm_activation import aicm_api_enabled
+
+    if aicm_api_enabled(settings):
         # legacy `/aicm/v1` 표면은 제거됐다(aicm-legacy-cleanup) — AICM 계약이 쓰는
         # mirror(`/aicm/v1/admin/*`)만 남는다. scoped 토큰 발급은 real `/admin/service-tokens`.
         from app.routers.aicm_admin import router as aicm_admin_router

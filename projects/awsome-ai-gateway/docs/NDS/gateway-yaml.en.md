@@ -35,6 +35,8 @@ Explicit `deploy.sizing` values override the band, which overrides the size-tier
 
 For SAML, declare `infra.cognito_saml` and verify that `oidc.groups_claim` matches the actual token. Configure required groups and administrator identities deliberately. A role computed from a verified email does not establish team membership. [Group mapping](ad-sync.en.md)
 
+`features.aicm_adfs_provider` is the stage-3 AICM opt-in. Leave it empty for off; a nonblank value must exactly match a declared `infra.cognito_saml` provider key. The first implementation is EKS-only, requires internal administrator ingress, refuses the public `dev` environment, and requires effective `cognito:groups` authority. The declaration is configuration evidence only — operations still verifies the selected provider on the intended pool/client and a real ADFS login.
+
 `features.alerting` supplies AWS infrastructure alarms. `observability.alerting` controls the EKS Alertmanager installation. `features.business_alerts` supplies cost checks through notification-worker. Each has its own configuration path. [Observability and alerts](observability.en.md)
 
 For HTTPS, `domain.mode: route53-acm` is the normal path. Confirm both gateway and administrator addresses and recheck callback URLs after changes. Keep generated local YAML and secret values in the environment's approved configuration store.

@@ -735,3 +735,31 @@ def test_saml_groups_claim_coherence_warning():
                 oidc={**BASE["oidc"], "groups_claim": "custom:groups"})
     cfg2 = schema.from_dict(doc2)
     assert not any("cognito_saml" in w for w in cfg2.warnings())
+
+
+# ── AICM stage-3 admin-api env derivation ────────────────────────────────
+def _stage3_doc(env="stage", network=None):
+    doc = dict(BASE, env=env,
+               network=network or {"mode": "public", "admin_internal": True},
+               infra={"cognito_saml": SAML_SPEC},
+               features={**BASE["features"], "aicm_adfs_provider": "ssir-adfs"})
+    return doc
+
+
+def test_aicm_stage3_renders_admin_api_env_provider(tmp_path):
+    _, out, _ = _render(tmp_path, _stage3_doc())
+    v = yaml.safe_load((out / "values.yaml").read_text())
+    env = v["adminApi"]["env"]
+    assert env["AICM_API_ENABLED"] == "true"
+    assert env["COGNITO_FEDERATED_PROVIDER_NAME"] == "ssir-adfs"
+
+
+def test_aicm_disabled_render_explicitly_clears_stale_layer_values(tmp_path):
+    # generated values 는 마지막 helm 레이어다 — off 일 때도 false/빈 문자열을
+    # 명시해야 env overlay 의 stale true/provider 가 병합 결과에 살아남지 않는다.
+    _, out, _ = _render(tmp_path)
+    v = yaml.safe_load((out / "values.yaml").read_text())
+    env = v["adminApi"]["env"]
+    assert env["AICM_API_ENABLED"] == "false"
+    assert env["COGNITO_FEDERATED_PROVIDER_NAME"] == ""
+    assert env["SERVICE_KEYS_ENABLED"] == "false"

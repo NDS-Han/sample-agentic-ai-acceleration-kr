@@ -4,11 +4,19 @@
 
 [`aicm-v1-openapi.json`](aicm-v1-openapi.json) is the machine-readable API contract. The
 [`aicm-client-contract.json`](aicm-client-contract.json) file lists the mirrored client operations. The surface is
-mounted only when `AICM_API_ENABLED=true`.
+mounted only when `AICM_API_ENABLED=true` **and** the centralized stage-3 activation checks are valid.
 
 > **환경 결정(2026-11-26):** AICM 통합 시험은 내부(prod) 환경에서만 한다. dev 는 공개 환경이므로
 > `admin-api: AICM_API_ENABLED=false` 를 영구적으로 유지한다. dev 에서는 플래그가 꺼진 상태(404/비마운트)만
 > 검증하고, 어떤 검증 목적으로도 dev 에서 이 플래그를 켜지 않는다.
+
+## Stage-3 activation and operational proof
+
+The supported activation path is `features.aicm_adfs_provider: <provider-key>` in `gateway.yaml`. The key must exactly match an existing `infra.cognito_saml` ADFS/SAML provider; Cognito-native alone is not a valid AICM combination. The first implementation is EKS-only, requires internal administrator ingress, keeps public `dev` off by policy, and uses `cognito:groups` pool groups as the authorization authority.
+
+Rendering derives `AICM_API_ENABLED` and `COGNITO_FEDERATED_PROVIDER_NAME`; the disabled render explicitly emits `false` and an empty provider so stale lower-layer values do not survive Helm values merging. At runtime the mirror routes, scoped issuance, and integration authentication share one fail-closed activation decision. A manual flag-only or stale override does not mount AICM; ordinary admin-api remains available and startup emits one actionable diagnostic.
+
+These settings are configuration evidence only. Operations must separately verify the named provider on the intended Cognito pool/client and complete a real ADFS login. No per-request AWS lookup is added. For rollback, disable AICM before removing ADFS or changing group authority, verify scoped access is closed, then restore and test the stage-2 group mapping.
 
 ## Option A admin mirror
 

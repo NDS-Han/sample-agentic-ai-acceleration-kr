@@ -1061,3 +1061,43 @@ async def test_sync_user_attr_groups_only_no_admin(monkeypatch):
     created = repo.create_user.await_args[0][0]
     assert created.role == UserRole.DEVELOPER
     assert created.team_id != uuid.UUID(s.DEFAULT_TEAM_ID)
+
+
+@pytest.mark.asyncio
+async def test_stage3_cognito_groups_mode_ignores_stale_custom_groups(monkeypatch):
+    """Stage-3 boundary — cognito:groups 모드에서 stale custom:groups 속성은 권한 원천이 아니다.
+
+    ADFS-only(stage-2)는 custom:groups 를 읽지만, AICM stage-3는 pool 그룹이 정본이다.
+    사용자 속성에 남은 이전 custom:groups 값이 관리자/팀 권한을 복원하면 안 된다.
+    """
+    s = _settings(monkeypatch)
+    s.OIDC_GROUPS_CLAIM = "cognito:groups"
+    s.OIDC_GROUP_PREFIX = "SSIR_"
+    s.ADMIN_GROUPS = ["SSIR_Claude_Admin"]
+    import app.core.oidc_identity as oi
+    monkeypatch.setattr(oi, "get_settings", lambda: s)
+
+    session = _session()
+    repo = MagicMock()
+    repo.get_by_sso_subject = AsyncMock(return_value=None)
+    repo.get_by_email = AsyncMock(return_value=None)
+    repo.create_user = AsyncMock()
+    repo.list_users = AsyncMock(return_value=[])
+    repo.list_all_teams = AsyncMock(return_value=[])
+    _wire_team_cache(repo)
+    import app.services.cognito_sync_service as mod
+    monkeypatch.setattr(mod, "UserRepository", lambda sess: repo)
+
+    svc = CognitoSyncService(MagicMock())
+    svc._admin_get_user = MagicMock(
+        return_value=_admin_get_user_with_custom_groups(
+            "SAML-SUB-STALE", "stale@x.com", "SSIR_Claude_Admin;SSIR_Claude_Users")
+    )
+    svc._list_groups_for_user = MagicMock(return_value=[])  # pool authority: no membership
+
+    result = await svc.sync_user(session, "stale@x.com")
+
+    assert result.users_created == 1
+    created = repo.create_user.await_args[0][0]
+    assert created.role == UserRole.DEVELOPER
+    assert created.team_id == uuid.UUID(s.DEFAULT_TEAM_ID)

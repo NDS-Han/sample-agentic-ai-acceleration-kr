@@ -27,7 +27,13 @@ def _app(monkeypatch, enabled: bool):
     from app.core.config import get_settings
     from app.main import create_app
 
-    monkeypatch.setattr(get_settings(), "AICM_API_ENABLED", enabled)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "AICM_API_ENABLED", enabled)
+    monkeypatch.setattr(settings, "COGNITO_FEDERATED_PROVIDER_NAME", "corp-adfs")
+    monkeypatch.setattr(settings, "OIDC_ISSUER_URL",
+                        "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_TestPool1")
+    monkeypatch.setattr(settings, "OIDC_GROUPS_CLAIM", "cognito:groups")
+    monkeypatch.setattr(settings, "COGNITO_USER_POOL_ID", "")
     return create_app()
 
 

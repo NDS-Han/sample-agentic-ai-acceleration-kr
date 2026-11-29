@@ -144,6 +144,40 @@ AICM 이 배포되어 풀 그룹 멤버십이 권위가 되면:
 4. JIT federated 사용자와 AICM pre-provision 사용자의 linking 은
    `COGNITO_FEDERATED_PROVIDER_NAME` 설계가 처리 — 전환 wave 의 검증 항목
 
+## 단계별 롤아웃 — Cognito native → ADFS → AICM
+
+Cognito 는 모든 단계에서 토큰 issuer 로 남습니다. 단계는 인증과 그룹 권한의 정본이 무엇인지로 구분합니다.
+
+| 단계 | 인증 | 그룹/역할 정본 | AICM |
+|---|---|---|---|
+| 1 | Cognito native | Cognito pool 그룹(`cognito:groups`) | off |
+| 2 | ADFS SAML through Cognito | 필요 시 SAML attribute(`custom:groups`) 사용 가능 | off |
+| 3 | ADFS SAML through Cognito | Cognito pool 그룹(`cognito:groups`) | 선택적 on |
+
+`infra.cognito_saml` 선언과 doctor의 `saml-idp` OK는 **프로비전된 구성 증거**입니다. 실제 사용자가 hosted UI에서 ADFS 로그인에 성공하고 토큰 claim과 팀/역할이 맞는지 확인하는 것은 별도의 운영 검증입니다.
+
+### Stage 2 → 3 전제조건
+
+1. EKS 대상이고 admin 콘솔이 내부망입니다(`network.admin_internal: true` 또는 `network.mode: private`). 이번 구현은 EKS 전용이며 공개 `dev` 환경은 정책상 off입니다.
+2. 선택한 provider 이름이 `infra.cognito_saml` 의 키와 정확히 일치하고, 운영자가 그 provider가 의도한 pool/client에 연결됐는지 확인했습니다. doctor는 terraform output 의 기본 client 기준 수렴을 보고하며 실제 로그인 증명을 대신하지 않습니다.
+3. 실제 테스트 사용자와 break-glass native 관리자 계정이 있고, 동일인의 기존 native/federated 계정 중복 여부를 확인했습니다. 자동 계정 linking이나 프로필 이관은 없습니다.
+4. AICM이 관리할 pool 그룹 동기화가 완료됐고, 더 이상 사용하지 않는 SAML attribute 그룹 매핑과 stale `custom:groups` 값을 제거할 계획이 있습니다. stage-3에서는 stale `custom:groups`가 권한을 다시 부여하지 않아야 합니다.
+5. 기존 Virtual Key, AICM 토큰 scope/CIDR/rate limit, scoped 토큰 회전 절차를 검토했습니다.
+
+위 조건이 맞으면 `features.aicm_adfs_provider: <provider-key>` 를 선언합니다. render는 `AICM_API_ENABLED=true` 와 `COGNITO_FEDERATED_PROVIDER_NAME=<provider-key>` 를 admin-api에 내리고, off에서는 두 값을 `false`/빈 문자열로 명시해 stale env를 제거합니다. 런타임은 요청마다 AWS를 조회하지 않고 같은 조합을 다시 검증해, flag만 수동으로 켠 stale 설정이면 AICM만 fail-closed로 닫고 나머지 admin-api는 띄웁니다.
+
+### Stage 3 → 2 rollback
+
+1. 먼저 `features.aicm_adfs_provider` 를 비워 AICM을 끄고 배포한 뒤 scoped 토큰이 `/aicm/v1/admin/*`에서 닫혔는지 확인합니다.
+2. ADFS provider 제거나 그룹 권한 정본 변경은 그 다음입니다. 선택된 provider는 AICM이 켜져 있는 동안 setup helper의 teardown이 파일 변경 없이 거부합니다.
+3. stage-2 attribute-mode를 복원한다면 setup helper의 정합 세트(`groups_claim=custom:groups`, prefix/admin group)를 사용하고, 복원된 그룹 매핑을 실제 테스트 로그인으로 확인합니다.
+
+`setup-adfs-sso.py setup`은 stage-2 attribute-mode용입니다. `features.aicm_adfs_provider`가 설정된 활성 구성에서는 `cognito:groups`를 `custom:groups`로 바꾸거나 권한 부트스트랩을 이관하지 않도록 파일 변경 없이 중단합니다.
+
+### Capture 주의
+
+`deploy capture`는 중첩한 `infra.cognito_saml` 맵을 자동 역변환하지 않으며, AICM env만 보고 `features.aicm_adfs_provider`를 추론하지 않습니다. 캡처 노트가 뜨면 SAML 선언을 수동 이관한 뒤 같은 provider 이름으로 selector를 복원하세요. 복원하지 않으면 채택 apply가 AICM을 끕니다.
+
 ## 제거
 
 ```bash

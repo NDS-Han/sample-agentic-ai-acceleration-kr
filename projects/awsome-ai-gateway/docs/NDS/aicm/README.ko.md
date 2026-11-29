@@ -2,7 +2,15 @@
 
 **한국어** · [English](README.md) · [NDS 문서](../README.md)
 
-[AICM OpenAPI 계약](aicm-v1-openapi.json)과 [클라이언트 계약](aicm-client-contract.json)이 실제 요청 및 응답 스키마의 기준입니다. API는 `AICM_API_ENABLED=true`인 환경에 마운트됩니다. 내부 prod에서 통합을 검증하며, 공개 dev는 기능이 꺼진 상태를 확인하는 환경입니다.
+[AICM OpenAPI 계약](aicm-v1-openapi.json)과 [클라이언트 계약](aicm-client-contract.json)이 실제 요청 및 응답 스키마의 기준입니다. API는 `AICM_API_ENABLED=true`이고 stage-3 활성 조건이 모두 유효한 환경에만 마운트됩니다. 내부 prod에서 통합을 검증하며, 공개 dev는 기능이 꺼진 상태를 확인하는 환경입니다.
+
+## Stage-3 활성 조건과 운영 증명
+
+정식 활성 경로는 `gateway.yaml` 의 `features.aicm_adfs_provider: <provider-key>` 입니다. 값은 `infra.cognito_saml` 에 선언된 기존 ADFS/SAML provider 키와 정확히 일치해야 하며, native Cognito 단독 환경에서는 AICM을 켤 수 없습니다. 이번 첫 구현은 EKS 전용이고 내부 admin ingress가 필요하며, 공개 `dev` 환경은 정책상 off입니다. stage-3에서는 `cognito:groups` pool 그룹이 권한 정본입니다.
+
+render는 admin-api env로 `AICM_API_ENABLED` 와 `COGNITO_FEDERATED_PROVIDER_NAME` 을 파생하고, off에서는 `false`/빈 문자열을 명시해 stale 값을 지웁니다. 런타임도 같은 조건을 한곳에서 판정합니다: provider 이름이 비어 있거나 native `COGNITO` 이거나, Cognito issuer가 아니거나, pool ID가 issuer와 다르거나, `OIDC_GROUPS_CLAIM` 이 `cognito:groups` 가 아니면 미러 라우트·scoped 발급·integration 인증이 모두 fail-closed로 닫힙니다. 잘못 켠 flag는 나머지 admin-api를 내리지 않고 startup diagnostic 한 건을 남깁니다.
+
+이 값들은 실제 로그인 증명이 아닙니다. 운영 게이트는 선택한 provider가 의도한 Cognito pool/client에 활성화됐는지와 실제 ADFS 세션이 성공하는지 별도로 확인해야 합니다. 요청 경로에는 AWS 조회가 추가되지 않습니다.
 
 ## 연결
 
@@ -17,6 +25,10 @@
 - 팀 예산을 `unlimited`로 선언하면 계약에 정의된 최대 금액을 저장합니다. 일반 한도는 팀의 실제 예산값을 지정합니다.
 - `PUT /admin/budgets/spent`는 누적 사용액을 절대값으로 설정합니다. App-group은 `claude-code`와 `cowork`에 1:1로 적용되며 앱별 한도와 그룹 한도 중 작은 값이 유효합니다. 0은 해당 앱 차단이며, 삭제하면 독립적인 앱별 한도가 다시 적용됩니다.
 - 관리자·서비스 계정·시스템 사용자는 통합 주체의 변경으로부터 보호됩니다. 보호 대상이 포함된 사용자 예산 배치는 전체가 거부되며 감사 기록에 남습니다.
+
+## Rollback — stage 3 → 2
+
+AICM을 끄는 순서가 먼저입니다. `features.aicm_adfs_provider` 를 비우고 배포해 scoped access가 닫혔는지 확인한 뒤에만 ADFS provider 제거나 그룹 권한 정본 변경을 진행합니다. 선택된 provider는 AICM이 켜져 있는 동안 teardown helper가 파일 변경 없이 거부합니다. stage-2로 되돌리면 복원된 `custom:groups` 매핑과 실제 테스트 로그인을 다시 확인합니다.
 
 ## 오류, 재시도와 운영
 

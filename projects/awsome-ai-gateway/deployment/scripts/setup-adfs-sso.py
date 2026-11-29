@@ -232,6 +232,18 @@ def cmd_setup(args) -> int:
     if not re.fullmatch(r"[\w][\w.\-]{0,127}", args.provider_name):
         return fail(f"provider 이름은 영숫자/밑줄/하이픈/마침표 1~128자: {args.provider_name!r}")
 
+    # Stage-3(AICM)에서는 pool 그룹(cognito:groups)이 권한 정본이다. 이 helper 는
+    # stage-2 attribute-mode 세트(groups_claim=custom:groups/admin_groups 갱신)를
+    # 쓰므로 활성 AICM 설정에서는 한 글자도 바꾸지 않는다 — 그룹 원천 교체와
+    # 권한 이관은 별도 롤아웃 절차(2→3)가 소유한다.
+    _existing_doc = yaml.safe_load(config_path.read_text()) or {}
+    _aicm = str(((_existing_doc.get("features") or {}).get("aicm_adfs_provider") or "")).strip()
+    if _aicm:
+        return fail(
+            "features.aicm_adfs_provider 가 설정된 stage-3 구성입니다 — 이 setup 은 "
+            "stage-2 attribute-mode 로 groups_claim/admin_groups 를 바꾸므로 파일을 변경하지 않고 중단합니다. "
+            "AICM 해제·rollback 절차를 먼저 수행하세요.")
+
     xml_text, entity_id = fetch_and_validate_metadata(args)
     log(f"메타데이터 검증 통과 — entityID: {entity_id or '(없음)'}")
 
@@ -401,6 +413,11 @@ def cmd_teardown(args) -> int:
     saml = ((doc.get("infra") or {}).get("cognito_saml") or {})
     if args.provider_name not in saml:
         return fail(f"infra.cognito_saml.{args.provider_name} 없음 — 제거할 것이 없습니다")
+    aicm_provider = str(((doc.get("features") or {}).get("aicm_adfs_provider") or "")).strip()
+    if aicm_provider == args.provider_name:
+        return fail(
+            f"infra.cognito_saml.{args.provider_name} 는 features.aicm_adfs_provider 가 선택한 provider 입니다 — "
+            "AICM 을 먼저 해제하고 scoped access 가 닫혔는지 확인한 뒤 teardown 하세요. 파일은 변경하지 않았습니다.")
     del saml[args.provider_name]
     if not saml:
         doc["infra"].pop("cognito_saml", None)
