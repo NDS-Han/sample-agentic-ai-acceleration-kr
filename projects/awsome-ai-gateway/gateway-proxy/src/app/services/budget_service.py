@@ -2198,7 +2198,14 @@ class BudgetService:
                         raise BudgetBackendUnavailableError(
                             "budget policy generation conflict"
                         ) from conflict
-                    if result.get("config_stale"):
+                    if result.get("config_stale") or (
+                        result.get("config_present") is False
+                        and not await _absence_proven(config_key, gen_key, scope)
+                    ):
+                        # 재시도 결과에도 같은 증거 규칙 — 재확인 직후 두 번째
+                        # 무효화가 config/부재 표지를 다시 지운 경우를 "정책 없음"으로
+                        # 오인해 스코프를 예약 없이 통과시키지 않는다. 유한 재검증 후에도
+                        # stale 이거나 부재를 증명할 수 없으면 환불 뒤 503 fail-closed.
                         await self._refund_guarded(redis, committed)
                         raise BudgetBackendUnavailableError(
                             "budget policy generation conflict"

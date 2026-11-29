@@ -266,3 +266,73 @@ async def test_reserve_missing_client_during_invalidation_revalidates_and_refund
 
     assert float(await redis.get(f"budget:team:{{{tid}}}:{period}") or 0) == 0.0
     assert float(await redis.get(f"budget:user:{{{uid}}}:{period}") or 0) == 0.0
+
+
+@pytest.mark.asyncio
+async def test_reserve_retry_second_invalidation_unproven_absence_fails_closed(
+    fake_redis, monkeypatch
+):
+    """두 번째 무효화 경합 — 재시도의 증거 없는 부재를 무정책으로 통과시키지 않는다.
+
+    재현(60c50d53 기준 결함):
+    1. team/user 예약 성공, client config 는 gen>0 에서 부재·무증거 → 재검증 진입
+    2. 재검증이 client cap 을 재수화하는 직후 두 번째 무효화가 generation 을 올리고
+       config 와 부재 표지를 함께 지움
+    3. 재시도는 config_present=False + 무증거 — 수정 전: 앱 스코프를 조용히 생략하고
+       team/user 예약만 반환. 수정 후: team/user 예약을 한 번만 환불하고 503.
+    """
+    from decimal import Decimal
+    from pathlib import Path
+
+    from app.services.budget_service import BudgetBackendUnavailableError
+    from app.services.lua_loader import LuaScriptLoader
+
+    scripts = Path(__file__).parents[2] / "src" / "app" / "redis_scripts"
+    LuaScriptLoader._scripts["budget_reserve"] = (scripts / "budget_reserve.lua").read_text()
+    LuaScriptLoader._scripts["budget_settle"] = (scripts / "budget_settle.lua").read_text()
+
+    redis = fake_redis
+    uid, tid, client, period = "u1", "t1", "claude-code", "2026-05"
+    await redis.set(budget_generation_key("user", uid), "1")
+    await redis.set(
+        f"budget:config:team:{{{tid}}}",
+        json.dumps({"limit_usd": "100", "policy": "hard_block", "thresholds": [80], "_gen": "0"}),
+    )
+    await redis.set(
+        f"budget:config:user:{{{uid}}}",
+        json.dumps({"limit_usd": "100", "policy": "hard_block", "thresholds": [80], "_gen": "1"}),
+    )
+
+    client_key = f"budget:config:user:{{{uid}}}:{client}"
+
+    async def _rehydrate_then_second_invalidation(self, redis, db, user_id, client_name):
+        # 정본 재확인 성공 — cap 을 쓴다…
+        await redis.set(
+            client_key,
+            json.dumps({"limit_usd": "50", "policy": "hard_block", "thresholds": [80], "_gen": "1"}),
+        )
+        # …그리고 즉시 두 번째 무효화가 generation 을 올리고 증거를 지운다
+        await _bump_and_delete(redis, client_key)
+
+    monkeypatch.setattr(
+        BudgetService, "_hydrate_client_config_cache", _rehydrate_then_second_invalidation
+    )
+
+    class _Factory:
+        def __call__(self):
+            return self
+        async def __aenter__(self):
+            return object()
+        async def __aexit__(self, *exc):
+            return False
+
+    svc = BudgetService()
+    with pytest.raises(BudgetBackendUnavailableError):
+        await svc.reserve_budget(
+            redis, uid, tid, period, Decimal("1"), "req-second-invalidation",
+            client=client, session_factory=_Factory(),
+        )
+
+    # 커밋됐던 team/user 예약은 정확히 한 번만 환불돼 0 으로 돌아와야 한다
+    assert float(await redis.get(f"budget:team:{{{tid}}}:{period}") or 0) == 0.0
+    assert float(await redis.get(f"budget:user:{{{uid}}}:{period}") or 0) == 0.0
