@@ -233,24 +233,30 @@ except Exception as e:
 # VPC 밖(공인 AWS 서비스 IP)으로 풀리면 NAT/IGW 로 나가고 있다는 뜻 → endpoint 미사용.
 #
 # ⚠️ RFC1918(is_private) 만으로는 판정할 수 없다: 조직 내부 대역으로 공인 대역을
-# 쓰는 VPC 가 있다(예: SSIR prod — VPC CIDR 이 107.97.128.0/20). endpoint ENI 는
-# VPC 서브넷 IP 를 받으므로, 정확한 판정은 "VPC CIDR 안에 드는가" 다.
-# 호스트측이 실측한 CIDR 을 SMOKE_VPC_CIDRS(쉼표 구분)로 받고, 미전달 시에는
-# 기존 is_private 판정으로만 동작한다(공인대역-내부 VPC 에서는 오탐 가능).
+# 쓰는 VPC 가 있고(예: SSIR prod — VPC CIDR 이 107.97.128.0/20), 반대로 같은
+# RFC1918 이라도 선택한 VPC 밖 대역일 수 있다. endpoint ENI 는 VPC 서브넷 IP 를
+# 받으므로, 정확한 판정은 "실측한 VPC CIDR 안에 드는가" 다. CIDR 이 없거나
+# 입력이 invalid 이면 private-only fallback PASS 를 하지 않고 INCONCLUSIVE 로 낸다.
+vpc_cidr_input = os.environ.get("SMOKE_VPC_CIDRS", "").strip()
 vpc_nets = []
-for c in os.environ.get("SMOKE_VPC_CIDRS", "").replace(" ", "").split(","):
-    if not c:
-        continue
-    try:
-        vpc_nets.append(ipaddress.ip_network(c))
-    except ValueError:
-        pass
+vpc_cidr_problem = ""
+if not vpc_cidr_input:
+    vpc_cidr_problem = "SMOKE_VPC_CIDRS is empty — host could not measure the selected VPC CIDRs"
+else:
+    invalid_cidrs = []
+    for c in vpc_cidr_input.replace(" ", "").split(","):
+        if not c:
+            continue
+        try:
+            vpc_nets.append(ipaddress.ip_network(c))
+        except ValueError:
+            invalid_cidrs.append(c)
+    if invalid_cidrs:
+        vpc_cidr_problem = "SMOKE_VPC_CIDRS has invalid entries: %s" % invalid_cidrs
+    elif not vpc_nets:
+        vpc_cidr_problem = "SMOKE_VPC_CIDRS has no valid CIDR entries"
 
-def is_vpc_internal(ip):
-    addr = ipaddress.ip_address(ip)
-    if addr.is_private:
-        return True
-    return any(addr in net for net in vpc_nets)
+vpc4_nets = [net for net in vpc_nets if net.version == 4]
 
 for svc in ("bedrock-runtime", "sts", "bedrock"):
     host = "%s.%s.amazonaws.com" % (svc, region)
@@ -262,11 +268,29 @@ for svc in ("bedrock-runtime", "sts", "bedrock"):
     if not ips:
         emit("dns:" + svc, "FAIL", "%s → A 레코드 없음" % host)
         continue
-    external = [ip for ip in ips if not is_vpc_internal(ip)]
+    if vpc_cidr_problem:
+        emit("dns:" + svc, "WARN",
+             "INCONCLUSIVE — %s; %s → %s (RFC1918 private-only PASS disabled)"
+             % (vpc_cidr_problem, host, ips))
+        continue
+
+    if not vpc4_nets:
+        emit("dns:" + svc, "WARN",
+             "INCONCLUSIVE — %s → %s; VPC CIDR input has no IPv4 network for AF_INET answers %s"
+             % (host, ips, [str(net) for net in vpc_nets]))
+        continue
+
+    external = []
+    for ip in ips:
+        addr = ipaddress.ip_address(ip)
+        if not any(addr in net for net in vpc4_nets):
+            external.append(ip)
     if external:
-        emit("dns:" + svc, "FAIL", "%s → %s (VPC 밖 IP — VPC endpoint 미경유)" % (host, ips))
+        emit("dns:" + svc, "FAIL",
+             "%s → %s (%s outside measured VPC CIDRs %s — VPC endpoint 미경유)"
+             % (host, ips, external, [str(net) for net in vpc4_nets]))
     else:
-        emit("dns:" + svc, "PASS", "%s → %s (VPC 내부)" % (host, ips))
+        emit("dns:" + svc, "PASS", "%s → %s (inside measured VPC CIDRs)" % (host, ips))
 
 # --- 4c. 실제 InvokeModel (토큰 소모) ---
 body = json.dumps({
@@ -440,27 +464,41 @@ test_bedrock_e2e() {
     fi
 
     # ---- VPC CIDR 실측 (DNS 판정용) ----
-    # 조직 내부 대역으로 공인 대역을 쓰는 VPC 에서는 endpoint ENI 의 IP 가
-    # is_private 기준 "공인"으로 보여 DNS 검사가 오탐한다. 정확한 판정 기준은
-    # VPC CIDR 이니, kubeconfig context → EKS describe → describe-vpcs 로 실측해
-    # pod 프로브에 넘긴다. aws cli/권한이 없어도 비치명 — 미전달 시 프로브가
-    # 기존 is_private 판정으로 돌아간다. 수동 지정도 가능(SMOKE_VPC_CIDRS).
+    # 정확한 판정 기준은 VPC CIDR 이니, 선택한 kubeconfig context 의 EKS cluster
+    # ARN 에서 리전을 읽어 같은 리전으로 describe 해 pod 프로브에 넘긴다. aws cli/
+    # 권한이 없거나 ARN 이 아니면 비치명 — 미전달 시 프로브가 private-only PASS
+    # 대신 INCONCLUSIVE(WARN) 를 낸다. 수동 지정도 가능(SMOKE_VPC_CIDRS).
     local vpc_cidrs="${SMOKE_VPC_CIDRS:-}"
     if [ -z "$vpc_cidrs" ] && command -v aws >/dev/null 2>&1; then
-        local ctx_name cluster_entry cluster_name vpc_id=""
+        local ctx_name cluster_entry cluster_name cluster_region vpc_id=""
         ctx_name="${KUBE_CONTEXT:-$(kubectl config current-context 2>/dev/null)}"
-        cluster_entry=$(kubectl config view -o jsonpath="{.contexts[?(@.name==\"${ctx_name}\")].context.cluster}" 2>/dev/null) || cluster_entry=""
-        # EKS kubeconfig 는 cluster 가 ARN 인 경우가 많다 — 마지막 / 뒤가 클러스터명.
+        cluster_entry=$(kubectl config view -o json 2>/dev/null \
+            | jq -r --arg ctx "$ctx_name" \
+                '[.contexts[]? | select(.name == $ctx) | .context.cluster][0] // empty' \
+                2>/dev/null) || cluster_entry=""
+        # EKS kubeconfig 는 cluster 가 ARN 인 경우가 많다 — 마지막 / 뒤가 클러스터명,
+        # 콜론 구분 4번째 필드가 리전이다. 리전을 알 수 없는 plain-name context 에서는
+        # AWS 기본 리전으로 잘못 조회하지 않고 CIDR 미결정(INCONCLUSIVE)로 둔다.
         cluster_name="${cluster_entry##*/}"
-        if [ -n "$cluster_name" ]; then
-            vpc_id=$(aws eks describe-cluster --name "$cluster_name" \
+        cluster_region=""
+        case "$cluster_entry" in
+            arn:*:eks:*:*:cluster/*)
+                cluster_region=$(printf '%s' "$cluster_entry" | cut -d: -f4)
+                ;;
+        esac
+        if [ -n "$cluster_name" ] && [ -n "$cluster_region" ]; then
+            vpc_id=$(aws eks describe-cluster --name "$cluster_name" --region "$cluster_region" \
                         --query 'cluster.resourcesVpcConfig.vpcId' --output text 2>/dev/null) || vpc_id=""
         fi
         if [ -n "$vpc_id" ] && [ "$vpc_id" != "None" ]; then
-            vpc_cidrs=$(aws ec2 describe-vpcs --vpc-ids "$vpc_id" \
+            vpc_cidrs=$(aws ec2 describe-vpcs --vpc-ids "$vpc_id" --region "$cluster_region" \
                            --query 'Vpcs[0].CidrBlockAssociationSet[].CidrBlock' \
                            --output text 2>/dev/null | tr '\t' ',' | sed 's/,$//') || vpc_cidrs=""
+            if [ "$vpc_cidrs" = "None" ]; then vpc_cidrs=""; fi
         fi
+    fi
+    if [ -z "$vpc_cidrs" ]; then
+        warn "VPC CIDR 을 결정하지 못했다 — Bedrock DNS 검사는 INCONCLUSIVE(WARN)로 보고한다"
     fi
 
     # ---- 4a~4c: pod 안 boto3 프로브 (앱 DB 무기록) ----
