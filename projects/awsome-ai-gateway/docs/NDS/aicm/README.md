@@ -14,9 +14,9 @@ mounted only when `AICM_API_ENABLED=true` **and** the centralized stage-3 activa
 
 The supported activation path is `features.aicm_adfs_provider: <provider-key>` in `gateway.yaml`. The key must exactly match an existing `infra.cognito_saml` ADFS/SAML provider; Cognito-native alone is not a valid AICM combination. The first implementation is EKS-only, requires internal administrator ingress, keeps public `dev` off by policy, and uses `cognito:groups` pool groups as the authorization authority.
 
-Rendering derives `AICM_API_ENABLED` and `COGNITO_FEDERATED_PROVIDER_NAME`; the disabled render explicitly emits `false` and an empty provider so stale lower-layer values do not survive Helm values merging. At runtime the mirror routes, scoped issuance, and integration authentication share one fail-closed activation decision. A manual flag-only or stale override does not mount AICM; ordinary admin-api remains available and startup emits one actionable diagnostic.
+Rendering derives `AICM_API_ENABLED` and `COGNITO_FEDERATED_PROVIDER_NAME` and pins the validated issuer pool/region into `COGNITO_USER_POOL_ID`/`COGNITO_REGION`; the disabled render explicitly emits `false` and an empty provider so stale lower-layer values do not survive Helm values merging. At runtime the mirror routes, scoped issuance, and integration authentication share one fail-closed activation decision. The issuer must use either official Cognito user-pool issuer form (`cognito-idp.<region>...` or `issuer-cognito-idp.<region>...`, including the China suffix where applicable), its endpoint region must match the pool-ID prefix, pool/region/audience must be coherent, pool groups must be the authority, and `APP_ENV=dev`/`development` cannot activate the feature. A manual flag-only or stale override does not mount AICM; ordinary admin-api remains available and startup emits one actionable diagnostic.
 
-These settings are configuration evidence only. Operations must separately verify the named provider on the intended Cognito pool/client and complete a real ADFS login. No per-request AWS lookup is added. For rollback, disable AICM before removing ADFS or changing group authority, verify scoped access is closed, then restore and test the stage-2 group mapping.
+These settings are configuration evidence only, and provider selection does not perform account linking or profile migration. Operations must separately verify the named provider on the intended Cognito pool/client, complete a real ADFS login, test emergency native access and existing Virtual Key/CLI credentials, and handle duplicate native/federated identities manually. No per-request AWS lookup is added. For rollback, disable AICM before removing ADFS or changing group authority, verify scoped access is closed, then restore and test the stage-2 group mapping.
 
 ## Option A admin mirror
 
@@ -70,7 +70,11 @@ admin through `POST /admin/service-tokens` with a `scopes` array (human admin JW
 AICM-scoped `svc-` tokens are accepted only on `/aicm/v1/admin/*` contract routes. They are rejected
 on every real `/admin/*` route. Generic `svc-` tokens and human JWTs are rejected on the mirror.
 Rotation preserves the AICM scopes, CIDR restrictions, lineage, and `svc-` prefix. Token issuance
-remains human-admin-only; service tokens cannot issue new service tokens.
+remains human-admin-only; service tokens cannot issue new service tokens. While the feature is off,
+an existing AICM-scoped token remains unusable. If the feature is re-enabled, a token that has not
+expired or been revoked may become usable again; when rollback must permanently invalidate it, a
+human administrator must revoke the required lineage with `DELETE /admin/service-tokens/{token_id}`
+and review remaining scoped tokens, scopes, and CIDRs before re-enable.
 
 > **Legacy removal:** the phase-0a lifecycle routes (`/aicm/v1/users/provision`, `/deactivate`,
 > legacy `/aicm/v1/service-tokens` operations) and the stripped-path legacy surface were removed

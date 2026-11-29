@@ -19,7 +19,10 @@ def _settings(**over):
         "COGNITO_FEDERATED_PROVIDER_NAME": "corp-adfs",
         "OIDC_ISSUER_URL": ISSUER,
         "OIDC_GROUPS_CLAIM": "cognito:groups",
+        "OIDC_AUDIENCE": "saml-login-client-id",
         "COGNITO_USER_POOL_ID": POOL,
+        "COGNITO_REGION": "ap-northeast-2",
+        "APP_ENV": "prod",
     }
     base.update(over)
     return SimpleNamespace(**base)
@@ -35,14 +38,42 @@ def test_flag_off_is_cleanly_disabled():
     assert (a.requested, a.enabled, a.reason) == (False, False, "")
 
 
+@pytest.mark.parametrize("issuer", [
+    ISSUER,
+    f"https://issuer-cognito-idp.ap-northeast-2.amazonaws.com/{POOL}",
+    "https://cognito-idp.cn-north-1.amazonaws.com.cn/cn-north-1_Pool1",
+    "https://issuer-cognito-idp.cn-north-1.amazonaws.com.cn/cn-north-1_Pool1",
+])
+def test_both_official_cognito_issuer_forms_enable_when_coherent(issuer):
+    pool = issuer.rsplit("/", 1)[1]
+    region = pool.split("_", 1)[0]
+    a = evaluate_aicm_activation(_settings(
+        OIDC_ISSUER_URL=issuer,
+        COGNITO_USER_POOL_ID=pool,
+        COGNITO_REGION=region,
+    ))
+    assert (a.enabled, a.reason) == (True, "")
+
+
 @pytest.mark.parametrize("over, needle", [
     ({"COGNITO_FEDERATED_PROVIDER_NAME": ""}, "blank"),
     ({"COGNITO_FEDERATED_PROVIDER_NAME": "COGNITO"}, "not native COGNITO"),
     ({"COGNITO_FEDERATED_PROVIDER_NAME": "bad host"}, "not native COGNITO"),
     ({"OIDC_ISSUER_URL": "https://issuer.example.com/pool"}, "valid Cognito"),
     ({"OIDC_ISSUER_URL": ISSUER + "/oauth2"}, "valid Cognito"),
+    ({"OIDC_ISSUER_URL": "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-south-1_Other"}, "valid Cognito"),
+    ({"OIDC_ISSUER_URL": "https://cognito-idp.ap-northeast-2.amazonaws.com:8443/" + POOL}, "valid Cognito"),
+    ({"OIDC_ISSUER_URL": "https://user@cognito-idp.ap-northeast-2.amazonaws.com/" + POOL}, "valid Cognito"),
+    ({"OIDC_ISSUER_URL": ISSUER + "?x=1"}, "valid Cognito"),
+    ({"OIDC_ISSUER_URL": ISSUER + "#x"}, "valid Cognito"),
     ({"OIDC_GROUPS_CLAIM": "custom:groups"}, "cognito:groups"),
+    ({"COGNITO_USER_POOL_ID": ""}, "required"),
     ({"COGNITO_USER_POOL_ID": "ap-northeast-2_OtherPool"}, "does not match"),
+    ({"COGNITO_REGION": ""}, "required"),
+    ({"COGNITO_REGION": "ap-south-1"}, "does not match"),
+    ({"OIDC_AUDIENCE": ""}, "OIDC_AUDIENCE"),
+    ({"APP_ENV": "dev"}, "APP_ENV=dev"),
+    ({"APP_ENV": "development"}, "APP_ENV=dev"),
 ])
 def test_invalid_requested_activation_fails_closed(over, needle):
     a = evaluate_aicm_activation(_settings(**over))

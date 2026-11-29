@@ -37,7 +37,10 @@ def _valid_aicm(monkeypatch, enabled=True):
     monkeypatch.setattr(settings, "OIDC_ISSUER_URL",
                         "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_TestPool1")
     monkeypatch.setattr(settings, "OIDC_GROUPS_CLAIM", "cognito:groups")
-    monkeypatch.setattr(settings, "COGNITO_USER_POOL_ID", "")
+    monkeypatch.setattr(settings, "COGNITO_USER_POOL_ID", "ap-northeast-2_TestPool1")
+    monkeypatch.setattr(settings, "COGNITO_REGION", "ap-northeast-2")
+    monkeypatch.setattr(settings, "OIDC_AUDIENCE", "saml-login-client-id")
+    monkeypatch.setattr(settings, "APP_ENV", "prod")
 
 
 def _app(monkeypatch, enabled=True):

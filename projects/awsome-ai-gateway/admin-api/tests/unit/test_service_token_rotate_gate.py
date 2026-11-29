@@ -327,7 +327,10 @@ async def test_scoped_issue_enabled_uses_integration_service(harness, monkeypatc
     monkeypatch.setattr(get_settings(), "OIDC_ISSUER_URL",
                         "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_TestPool1")
     monkeypatch.setattr(get_settings(), "OIDC_GROUPS_CLAIM", "cognito:groups")
-    monkeypatch.setattr(get_settings(), "COGNITO_USER_POOL_ID", "")
+    monkeypatch.setattr(get_settings(), "COGNITO_USER_POOL_ID", "ap-northeast-2_TestPool1")
+    monkeypatch.setattr(get_settings(), "COGNITO_REGION", "ap-northeast-2")
+    monkeypatch.setattr(get_settings(), "OIDC_AUDIENCE", "saml-login-client-id")
+    monkeypatch.setattr(get_settings(), "APP_ENV", "prod")
     issue = AsyncMock(return_value=(_new_resp(), ["users:read"], None))
     monkeypatch.setattr(IntegrationTokenService, "issue", issue)
     client, svc, audit, _ = harness

@@ -32,7 +32,10 @@ async def client(monkeypatch):
     monkeypatch.setattr(s, "OIDC_ISSUER_URL",
                         "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_TestPool1")
     monkeypatch.setattr(s, "OIDC_GROUPS_CLAIM", "cognito:groups")
-    monkeypatch.setattr(s, "COGNITO_USER_POOL_ID", "")
+    monkeypatch.setattr(s, "COGNITO_USER_POOL_ID", "ap-northeast-2_TestPool1")
+    monkeypatch.setattr(s, "COGNITO_REGION", "ap-northeast-2")
+    monkeypatch.setattr(s, "OIDC_AUDIENCE", "saml-login-client-id")
+    monkeypatch.setattr(s, "APP_ENV", "prod")
 
     lineage = uuid.uuid4()
     records = {

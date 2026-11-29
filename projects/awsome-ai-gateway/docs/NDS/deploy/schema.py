@@ -8,6 +8,7 @@ import yaml
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 SCHEMA_VERSION = 1
 
@@ -26,6 +27,59 @@ MAX_BRAND_NAME_LENGTH = 40
 
 _ENV_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}$")
 _EMAIL_RE = re.compile(r"^[^@\s,]+@[^@\s,]+\.[^@\s,]+$")
+_COGNITO_POOL_ID_RE = re.compile(r"^([a-z0-9-]+)_([A-Za-z0-9]+)$")
+_COGNITO_ISSUER_PREFIXES = ("cognito-idp.", "issuer-cognito-idp.")
+_COGNITO_ISSUER_SUFFIXES = (".amazonaws.com", ".amazonaws.com.cn")
+
+
+def parse_cognito_user_pool_issuer(issuer_url: str) -> tuple[str, str] | None:
+    """Return ``(region, pool_id)`` for an exact Cognito user-pool issuer.
+
+    AWS documents both issuer forms: the original
+    ``https://cognito-idp.<region>.amazonaws.com/<pool-id>`` and the updated
+    multi-Region-resilient
+    ``https://issuer-cognito-idp.<region>.amazonaws.com/<pool-id>``; China uses
+    the corresponding ``.amazonaws.com.cn`` suffix.  The endpoint region must
+    be the pool-id prefix.  This parser deliberately validates the concrete
+    issuer URL rather than trusting a free-form provider label.
+    """
+    try:
+        u = urlsplit((issuer_url or "").strip())
+        explicit_port = u.port
+    except ValueError:
+        return None
+    if (u.scheme != "https" or "@" in u.netloc
+            or explicit_port is not None or u.query or u.fragment):
+        return None
+    host = (u.hostname or "").lower()
+    region = ""
+    for prefix in _COGNITO_ISSUER_PREFIXES:
+        for suffix in _COGNITO_ISSUER_SUFFIXES:
+            if host.startswith(prefix) and host.endswith(suffix):
+                region = host[len(prefix):-len(suffix)]
+                break
+        if region:
+            break
+    if not region or "." in region:
+        return None
+    if not u.path.startswith("/") or u.path.count("/") != 1:
+        return None
+    pool_id = u.path[1:]
+    m = _COGNITO_POOL_ID_RE.fullmatch(pool_id)
+    if not m or m.group(1) != region:
+        return None
+    return region, pool_id
+
+
+def effective_oidc_groups_claim(oidc: "OidcConfig") -> str:
+    """The exact default the EKS renderer writes for ``groupsClaim``.
+
+    Keep the historical case-sensitive provider-label inference here so stage
+    1/2 rendering is unchanged; stage-3 validation compares against this same
+    effective value instead of deriving a close-but-different one.
+    """
+    return (oidc.groups_claim
+            or ("cognito:groups" if "cognito" in oidc.provider_name else "groups"))
 
 
 class SchemaError(ValueError):
@@ -537,9 +591,7 @@ class GatewayConfig:
         # 그룹이 0개라 reject_unmatched_groups 하에서 전원 403 이 된다.
         # setup-adfs-sso.py 설치자는 둘을 항상 함께 쓰므로 이 경고는 수동 편집 신호.
         if self.infra.cognito_saml and self.oidc.enabled:
-            effective_claim = (self.oidc.groups_claim
-                               or ("cognito:groups" if "cognito" in self.oidc.provider_name
-                                   else "groups"))
+            effective_claim = effective_oidc_groups_claim(self.oidc)
             if effective_claim != "custom:groups":
                 w.append(
                     f"infra.cognito_saml 선언 + oidc.groups_claim={effective_claim!r} — "
@@ -903,9 +955,9 @@ class GatewayConfig:
             # 밴드 전개는 target 마다: eks → pod min/max, ecs → task desired/max.
             # compose 는 단일호스트 — 밴드를 적용할 복제본 축이 없어 거부한다.
             if self.deploy.target not in ("eks", "ecs"):
-                e.append(f"deploy.capacity_tier 는 적용되지 않습니다 — "
-                         f"compose 형태는 최저 티어(t0)로만 배포 가능합니다 "
-                         f"(테스트·평가용 단일 호스트).")
+                e.append("deploy.capacity_tier 는 적용되지 않습니다 — "
+                         "compose 형태는 최저 티어(t0)로만 배포 가능합니다 "
+                         "(테스트·평가용 단일 호스트).")
             else:
                 from .tiers import EKS_CAPACITY_TIERS
                 if self.deploy.capacity_tier not in EKS_CAPACITY_TIERS:
@@ -959,16 +1011,26 @@ class GatewayConfig:
                 e.append("features.aicm_adfs_provider 는 OIDC 가 비활성인 환경에서 켤 수 없습니다 — "
                          "Cognito issuer 기반 로그인이 먼저 필요합니다.")
             else:
-                if "cognito" not in self.oidc.provider_name.lower():
-                    e.append(f"features.aicm_adfs_provider 는 Cognito OIDC 에서만 지원합니다 "
-                             f"(oidc.provider_name={self.oidc.provider_name!r}).")
-                effective_claim = (self.oidc.groups_claim
-                                   or ("cognito:groups" if "cognito" in self.oidc.provider_name.lower()
-                                       else "groups"))
+                issuer_parts = parse_cognito_user_pool_issuer(self.oidc.issuer_url)
+                if issuer_parts is None:
+                    e.append(
+                        "features.aicm_adfs_provider 는 실제 Cognito user-pool issuer 를 요구합니다 — "
+                        "oidc.issuer_url 은 https://cognito-idp.<region>.amazonaws.com/<pool-id> 또는 "
+                        "https://issuer-cognito-idp.<region>.amazonaws.com/<pool-id> 형식"
+                        "(중국 리전은 .amazonaws.com.cn)이어야 합니다. endpoint region 과 pool ID prefix 가 "
+                        "같아야 하고 단일 pool-ID path 외 userinfo/port/query/fragment 는 허용되지 않습니다. "
+                        "provider_name 라벨은 이 판정의 근거가 아닙니다.")
+                effective_claim = effective_oidc_groups_claim(self.oidc)
                 if effective_claim != "cognito:groups":
                     e.append(f"features.aicm_adfs_provider 활성화는 stage-3 권한 정본으로 "
                              f"cognito:groups 를 요구합니다 (effective oidc.groups_claim={effective_claim!r}). "
                              "ADFS-only attribute mode(custom:groups)는 AICM 없이 stage-2 로 유지하세요.")
+                if self.oidc.audience and self.oidc.client_id and self.oidc.audience != self.oidc.client_id:
+                    e.append(
+                        "features.aicm_adfs_provider 의 audience 계획이 SAML login client 와 어긋납니다 — "
+                        "Cognito id_token 의 aud 는 해당 app client id 이므로 oidc.audience 는 "
+                        "oidc.client_id 와 같아야 합니다(비우면 render 가 client_id 로 채웁니다). "
+                        f"현재 audience={self.oidc.audience!r}, client_id={self.oidc.client_id!r}.")
         if self.features.notifications.provider not in NOTIFICATION_PROVIDERS:
             e.append(f"notifications.provider 는 {NOTIFICATION_PROVIDERS} 중 하나여야 합니다.")
         if self.features.notifications.provider == "ses" and not self.features.notifications.ses_from:

@@ -203,7 +203,8 @@ async def env(owned_dsn, monkeypatch, cognito):
         "ADMIN_GROUPS": ["ClaudeAdmin"], "ADMIN_EMAILS": [], "OIDC_GROUPS_CLAIM": "cognito:groups",
         "OIDC_ISSUER_URL": f"https://cognito-idp.ap-northeast-2.amazonaws.com/{POOL}",
         "COGNITO_FEDERATED_PROVIDER_NAME": "ADFS", "AICM_PROVISION_GROUPS_ATTRIBUTE": "custom:groups",
-        "AICM_API_ENABLED": True,
+        "OIDC_AUDIENCE": "saml-login-client-id", "COGNITO_REGION": "ap-northeast-2",
+        "APP_ENV": "prod", "AICM_API_ENABLED": True,
     }.items():
         monkeypatch.setattr(s, k, v)
 
@@ -1427,7 +1428,11 @@ async def test_human_concurrent_syncs_cannot_remove_the_last_two_admins(env, mon
             return copy.deepcopy(records[Username])
 
         def admin_list_groups_for_user(self, **kwargs):
-            return {"Groups": []}
+            # Stage-3 authority is pool membership. The stale custom:groups attribute
+            # above intentionally remains ignored; without this pool group the fixture
+            # would also move the user to the default team and obscure the last-admin
+            # skip behavior this test isolates.
+            return {"Groups": [{"GroupName": f"Claude_{team_name}"}]}
 
     _patch_boto3_cognito(monkeypatch, _ConcurrentCognito())
 

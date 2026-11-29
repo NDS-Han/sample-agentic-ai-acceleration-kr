@@ -1171,12 +1171,52 @@ def test_aicm_adfs_provider_rejects_public_admin_ingress():
         schema.from_dict(doc)
 
 
-def test_aicm_adfs_provider_rejects_non_cognito_oidc_and_custom_group_claim():
-    doc = _aicm_doc(oidc={**_aicm_doc()["oidc"], "provider_name": "oidc:keycloak"})
-    with pytest.raises(schema.SchemaError, match="Cognito OIDC"):
-        schema.from_dict(doc)
+def test_aicm_adfs_provider_does_not_use_provider_label_as_issuer_proof():
+    # provider_name 라벨은 issuer 신뢰 판정의 근거가 아니다. 실제 Cognito issuer 가
+    # 맞고 effective claim 을 cognito:groups 로 명시하면 라벨 substring 과 무관하게 통과한다.
+    doc = _aicm_doc(oidc={**_aicm_doc()["oidc"],
+                          "provider_name": "oidc:keycloak",
+                          "groups_claim": "cognito:groups"})
+    cfg = schema.from_dict(doc)
+    assert cfg.features.aicm_adfs_provider == "corp-adfs"
+
     doc = _aicm_doc(oidc={**_aicm_doc()["oidc"], "groups_claim": "custom:groups"})
     with pytest.raises(schema.SchemaError, match="cognito:groups"):
+        schema.from_dict(doc)
+
+
+@pytest.mark.parametrize("issuer", [
+    "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_pool",
+    "https://issuer-cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_pool",
+    "https://cognito-idp.cn-north-1.amazonaws.com.cn/cn-north-1_pool",
+    "https://issuer-cognito-idp.cn-north-1.amazonaws.com.cn/cn-north-1_pool",
+])
+def test_aicm_adfs_provider_accepts_both_official_cognito_issuer_forms(issuer):
+    doc = _aicm_doc(oidc={**_aicm_doc()["oidc"], "issuer_url": issuer})
+    cfg = schema.from_dict(doc)
+    assert cfg.oidc.issuer_url == issuer
+
+
+@pytest.mark.parametrize("issuer", [
+    "https://other-idp.example.invalid/ap-northeast-2_pool",
+    "http://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_pool",
+    "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-south-1_pool",
+    "https://cognito-idp.ap-northeast-2.amazonaws.com/",
+    "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_pool/extra",
+    "https://user@cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_pool",
+    "https://cognito-idp.ap-northeast-2.amazonaws.com:443/ap-northeast-2_pool",
+    "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_pool?x=1",
+    "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_pool#x",
+])
+def test_aicm_adfs_provider_rejects_noncanonical_or_incoherent_cognito_issuer(issuer):
+    doc = _aicm_doc(oidc={**_aicm_doc()["oidc"], "issuer_url": issuer})
+    with pytest.raises(schema.SchemaError, match="Cognito user-pool issuer"):
+        schema.from_dict(doc)
+
+
+def test_aicm_adfs_provider_rejects_audience_mismatch_with_login_client():
+    doc = _aicm_doc(oidc={**_aicm_doc()["oidc"], "audience": "other-client"})
+    with pytest.raises(schema.SchemaError, match="audience"):
         schema.from_dict(doc)
 
 

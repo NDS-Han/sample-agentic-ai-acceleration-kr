@@ -224,6 +224,8 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
                       or _is_true_env(api_env.get("DEV_LOGIN_ENABLED"))
                       or _is_true_env(ui_env.get("DEV_LOGIN_ENABLED"))),
         "service_keys": _is_true_env(sk_env),
+        # schema 키 전량 발산 계약 — AICM 은 eks 전용이라 compose 채택본은 항상
+        # off 다. 자동 추론 없이 빈 값으로 기록한다(eks 경로와 같은 계약).
         "aicm_adfs_provider": "",
         "business_alerts": _capture_business_alerts(_env_map("notification-worker")),
         # alerting 은 compose 미지원 — 스키마가 비기본 키를 거부하므로 기본값

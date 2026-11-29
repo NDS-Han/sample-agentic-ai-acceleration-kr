@@ -8,9 +8,9 @@
 
 정식 활성 경로는 `gateway.yaml` 의 `features.aicm_adfs_provider: <provider-key>` 입니다. 값은 `infra.cognito_saml` 에 선언된 기존 ADFS/SAML provider 키와 정확히 일치해야 하며, native Cognito 단독 환경에서는 AICM을 켤 수 없습니다. 이번 첫 구현은 EKS 전용이고 내부 admin ingress가 필요하며, 공개 `dev` 환경은 정책상 off입니다. stage-3에서는 `cognito:groups` pool 그룹이 권한 정본입니다.
 
-render는 admin-api env로 `AICM_API_ENABLED` 와 `COGNITO_FEDERATED_PROVIDER_NAME` 을 파생하고, off에서는 `false`/빈 문자열을 명시해 stale 값을 지웁니다. 런타임도 같은 조건을 한곳에서 판정합니다: provider 이름이 비어 있거나 native `COGNITO` 이거나, Cognito issuer가 아니거나, pool ID가 issuer와 다르거나, `OIDC_GROUPS_CLAIM` 이 `cognito:groups` 가 아니면 미러 라우트·scoped 발급·integration 인증이 모두 fail-closed로 닫힙니다. 잘못 켠 flag는 나머지 admin-api를 내리지 않고 startup diagnostic 한 건을 남깁니다.
+render는 admin-api env로 `AICM_API_ENABLED` 와 `COGNITO_FEDERATED_PROVIDER_NAME` 을 파생하고, 검증된 Cognito issuer 의 pool/region을 `COGNITO_USER_POOL_ID`/`COGNITO_REGION` 에 고정해 내립니다. off에서는 `false`/빈 문자열을 명시해 stale 값을 지웁니다. 런타임도 같은 조건을 한곳에서 판정합니다: provider 이름이 비어 있거나 native `COGNITO` 이거나, issuer가 두 공식 Cognito user-pool issuer 형식(`cognito-idp.<region>...` 또는 `issuer-cognito-idp.<region>...`)이 아니거나, endpoint region과 pool ID prefix가 다르거나, `COGNITO_USER_POOL_ID`/`COGNITO_REGION` 이 issuer와 다르거나, `OIDC_AUDIENCE` 가 비어 있거나, `OIDC_GROUPS_CLAIM` 이 `cognito:groups` 가 아니거나, `APP_ENV` 가 dev/development이면 미러 라우트·scoped 발급·integration 인증이 모두 fail-closed로 닫힙니다. 잘못 켠 flag는 나머지 admin-api를 내리지 않고 startup diagnostic 한 건을 남깁니다.
 
-이 값들은 실제 로그인 증명이 아닙니다. 운영 게이트는 선택한 provider가 의도한 Cognito pool/client에 활성화됐는지와 실제 ADFS 세션이 성공하는지 별도로 확인해야 합니다. 요청 경로에는 AWS 조회가 추가되지 않습니다.
+이 값들은 실제 로그인 증명이 아니며 provider 선택은 계정 linking을 수행하지 않습니다. 운영 게이트는 선택한 provider가 의도한 Cognito pool/client에 활성화됐는지, 실제 ADFS 세션이 성공하는지, break-glass native 관리자와 기존 Virtual Key/CLI 자격 증명이 유지되는지 별도로 확인해야 합니다. 동일인의 native/federated 계정 중복은 자동 병합 없이 운영자가 처리합니다. 요청 경로에는 AWS 조회가 추가되지 않습니다.
 
 ## 연결
 
@@ -18,6 +18,7 @@ render는 admin-api env로 `AICM_API_ENABLED` 와 `COGNITO_FEDERATED_PROVIDER_NA
 - 사람이 로그인한 관리자가 `POST /admin/service-tokens`에서 AICM scope를 지정해 통합 토큰을 발급합니다. 호출 시 `Authorization: Bearer svc-...` 헤더를 사용합니다.
 - 지원 scope는 `users:read`, `users:write`, `users:sync`, `budgets:read`, `budgets:write`, `models:read`, `tokens:read`, `tokens:rotate`입니다. 발급할 때 CIDR 및 요청 한도를 지정할 수 있습니다.
 - AICM 토큰은 계약의 미러 경로에서 사용합니다. 일반 관리자 JWT와 범용 서비스 토큰은 각 인증 흐름에 맞는 별도의 주소를 사용합니다.
+- 기능이 꺼져 있는 동안 기존 AICM-scoped 토큰은 계속 거부됩니다. 기능을 다시 켜면 만료·폐기되지 않은 토큰은 다시 유효해질 수 있으므로, rollback이 영구 무효화여야 하면 사람 관리자가 `DELETE /admin/service-tokens/{token_id}` 로 필요한 계보를 폐기하고 재활성화 전에 남은 scope/CIDR을 검토합니다.
 
 ## 정책과 예산
 
