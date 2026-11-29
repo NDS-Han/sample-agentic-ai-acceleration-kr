@@ -19,6 +19,8 @@ from app.core.auth import CurrentUser
 from app.core.cache_invalidation import (
     CacheInvalidationManager,
     invalidate_after_commit,
+    publish_team_config_if_unraced,
+    read_budget_generation_fence,
 )
 from app.core.config import get_settings
 from app.core.exceptions import (
@@ -684,6 +686,10 @@ class BudgetService:
             alert_thresholds=sorted(set(alert_thresholds)),
             is_active=True,
         )
+        team_config_key = f"budget:config:team:{{{team_id}}}"
+        team_fence = await read_budget_generation_fence(
+            self._cache_mgr._redis, team_config_key
+        )
         await repo.upsert_config(config)
         await record_aicm_write(
             session, resource_type=RESOURCE_TEAM, resource_id=team_id, facet=FIELD_BUDGET,
@@ -695,21 +701,25 @@ class BudgetService:
                 actor=actor, request_id=request_id, cleared=new_cap is None,
             )
 
-        await invalidate_after_commit(
-            session, self._cache_mgr, [f"budget:config:team:{{{team_id}}}"]
-        )
+        # post-commit bump+DEL+conditional positive publish 은 하나의 Redis Lua
+        # action 이다. 실패하면 cache_invalidation_failures 에 payload/fence 가 함께
+        # 남아 recovery 가 DEL-only 로 열화하지 않고 같은 action 을 재생한다.
+        import json as _json
 
-        # ⚠️ SET 은 커밋 후로 미룬다 — 커밋 전 SET 은 롤백 시 미커밋 T/D 를 TTL
-        #    동안 광고한다(§6-6). alert_thresholds 는 Redis 가 유일한 운반체라
-        #    DEL-only 는 불가라, 지연 SET 이 둘 다 지킨다.
+        team_payload = _json.dumps({
+            "limit_usd": str(data.max_budget_usd),
+            "policy": policy.value.lower(),
+            "thresholds": sorted(alert_thresholds),
+            "default_user_cap_usd": str(new_cap) if new_cap is not None else None,
+            "_gen": "__GEN__",
+        })
         await defer_redis_write_until_commit(
             session,
-            lambda: self._sync_redis_thresholds(
-                team_id,
-                max_budget_usd=data.max_budget_usd,
-                policy=policy,
-                alert_thresholds=alert_thresholds,
-                default_cap=new_cap,
+            lambda: self._cache_mgr.invalidate_team_config_with_publish(
+                config_key=team_config_key,
+                payload_template=team_payload,
+                expected_generation=team_fence,
+                ttl=BUDGET_CONFIG_CACHE_TTL,
             ),
         )
 
@@ -2266,8 +2276,9 @@ class BudgetService:
         policy: BudgetPolicy,
         alert_thresholds: list[int],
         default_cap: Decimal | None = None,
-    ) -> None:
-        """budget:config:team:{<scope_id>} 를 Redis에 SET.
+        expected_generation: str | None = None,
+    ) -> bool:
+        """budget:config:team:{<scope_id>} 를 generation fence 아래 Redis에 SET.
 
         budget_check.lua 가 기대하는 JSON shape:
           limit_usd, policy (lowercase), thresholds,
@@ -2284,10 +2295,19 @@ class BudgetService:
                 "policy": policy.value.lower(),
                 "thresholds": sorted(alert_thresholds),
                 "default_user_cap_usd": str(default_cap) if default_cap is not None else None,
+                "_gen": "__GEN__",
             }
-            await redis.set(config_key, json.dumps(config_data), ex=BUDGET_CONFIG_CACHE_TTL)
+            if expected_generation is None:
+                expected_generation = await read_budget_generation_fence(
+                    redis, config_key
+                )
+            return await publish_team_config_if_unraced(
+                redis, config_key, json.dumps(config_data), expected_generation,
+                BUDGET_CONFIG_CACHE_TTL, allow_own_increment=False,
+            )
         except Exception:
             logger.warning("redis_team_config_cache_write_failed", scope_id=str(scope_id))
+            return False
 
     async def _sync_redis_thresholds(
         self, scope_id: uuid.UUID,
@@ -2296,6 +2316,7 @@ class BudgetService:
         policy: BudgetPolicy,
         alert_thresholds: list[int],
         default_cap: Decimal | None = None,
+        expected_generation: str | None = None,
     ) -> None:
         """TEAM config 키만 쓴다 — ``budget:config:user:*`` 키는 DEL-only
         (H3: 지연 SET 이 다른 커밋과 얽혀 stale 스냅샷이 TTL 동안 이기는 것을
@@ -2318,10 +2339,23 @@ class BudgetService:
                 "default_user_cap_usd": (
                     str(default_cap) if default_cap is not None else None
                 ),
+                # publish script 가 현재 generation 으로 치환한다.
+                "_gen": "__GEN__",
             }
-            await redis.set(
-                config_key, json.dumps(config_data), ex=BUDGET_CONFIG_CACHE_TTL
+            if expected_generation is None:
+                # 레거시/직접 호출 호환 — mutation 경로는 커밋 전 fence 를 넘긴다.
+                expected_generation = await read_budget_generation_fence(
+                    redis, config_key
+                )
+            published = await publish_team_config_if_unraced(
+                redis, config_key, json.dumps(config_data), expected_generation,
+                BUDGET_CONFIG_CACHE_TTL,
             )
+            if not published:
+                logger.info(
+                    "redis_threshold_sync_skipped_generation",
+                    scope_id=str(scope_id),
+                )
         except Exception:
             logger.warning("redis_threshold_sync_failed", scope_id=str(scope_id))
 
@@ -2336,6 +2370,15 @@ class BudgetService:
             synced 건수
         """
         repo = BudgetRepository(session)
+        # fence 샘플이 DB 읽기보다 앞서야 하므로 id 목록을 한 번 읽고, fence 를
+        # 샘플한 뒤 실제 페이로드는 새로 읽는다(startup 경로의 bounded 2회 조회).
+        initial = await repo.list_configs(scope=BudgetScope.TEAM)
+        fences = {}
+        for cfg in initial:
+            key = f"budget:config:team:{{{cfg.scope_id}}}"
+            fences[str(cfg.scope_id)] = await read_budget_generation_fence(
+                self._cache_mgr._redis, key
+            )
         configs = await repo.list_configs(scope=BudgetScope.TEAM)
         count = 0
         for cfg in configs:
@@ -2343,7 +2386,7 @@ class BudgetService:
                 # T=NULL 'D-only' 행 — limit_usd:null 캐시를 쓰지 않는다.
                 # 키 부재 = gateway 가 unset 으로 fail-closed 판정(§3-1).
                 continue
-            await self._write_team_config_cache(
+            published = await self._write_team_config_cache(
                 scope_id=cfg.scope_id,
                 max_budget_usd=cfg.max_budget_usd,
                 policy=cfg.policy,
@@ -2351,8 +2394,9 @@ class BudgetService:
                 # 설정을 워밍업이 덮어쓰게 만들었다).
                 alert_thresholds=list(cfg.alert_thresholds or []),
                 default_cap=cfg.default_user_cap_usd,
+                expected_generation=fences.get(str(cfg.scope_id)),
             )
-            count += 1
+            count += 1 if published else 0
         logger.info("team_budget_cache.warmed", count=count)
         return count
 

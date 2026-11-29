@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
 
 from app.core.auth import get_current_user
+from app.core.cache_invalidation import bump_budget_generation_and_delete
 from app.core.config import get_settings
 from app.core.db import get_db_session
 from app.models.auth import UserRole
@@ -240,7 +241,7 @@ async def test_issue_key(
     user_budget = await budget_repo.get_active_config(BudgetScope.USER, user.id)
     if user_budget:
         try:
-            await redis.delete(f"budget:config:user:{{{user.id}}}")
+            await bump_budget_generation_and_delete(redis, [f"budget:config:user:{{{user.id}}}"])
         except Exception:
             logger.warning("internal_budget_config_invalidate_failed", user_id=str(user.id))
 

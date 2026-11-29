@@ -40,7 +40,8 @@ def _eval_side_effect_user_team(user_resp: bytes, team_resp: bytes):
     """
 
     async def _side(*args, **_kwargs):
-        return user_resp if args[4] == "user" else team_resp
+        scope = args[args[1] + 2]
+        return user_resp if scope == "user" else team_resp
 
     return _side
 
@@ -121,17 +122,17 @@ async def test_check_budget_uses_single_scope_per_eval(mock_redis):
     # §6-1: Call 1 = TEAM scope (설정 존재 확인이 user 평가보다 먼저)
     # Signature (script, num_keys, key1, key2, argv1)
     team_args = lua_call.call_args_list[0].args
-    assert team_args[1] == 2, f"TEAM EVAL num_keys=2 기대, got {team_args[1]}"
+    assert team_args[1] == 3, f"TEAM EVAL num_keys=3 기대, got {team_args[1]}"
     assert team_args[2] == "budget:team:{t1}:2026-04"
     assert team_args[3] == "budget:config:team:{t1}"
-    assert team_args[4] == "team"
+    assert team_args[5] == "team"
 
     # Call 2: USER scope
     user_args = lua_call.call_args_list[1].args
-    assert user_args[1] == 2, f"USER EVAL num_keys=2 기대, got {user_args[1]}"
+    assert user_args[1] == 3, f"USER EVAL num_keys=3 기대, got {user_args[1]}"
     assert user_args[2] == "budget:user:{u1}:2026-04"
     assert user_args[3] == "budget:config:user:{u1}"
-    assert user_args[4] == "user"
+    assert user_args[5] == "user"
 
 
 @pytest.mark.asyncio
@@ -216,6 +217,7 @@ async def test_check_budget_hydrates_team_config_when_redis_miss():
         _resp(allowed=True, scope="team", used_usd=0, remaining_usd=100, limit_usd=100),
     ))
     fake_redis.get = AsyncMock(return_value=None)
+    fake_redis.mget = AsyncMock(side_effect=lambda keys: ["0" if not k.endswith(":lost") else None for k in keys])
 
     # DB mock: TEAM BudgetConfig 존재
     team_cfg = MagicMock(spec=BudgetConfig)
@@ -245,13 +247,16 @@ async def test_check_budget_hydrates_team_config_when_redis_miss():
     svc = BudgetService()
     await svc.check_budget(fake_redis, fake_db, "u1", team_id, "2026-04")
 
-    # budget:config:team:{t1} SET 이 한 번 이상 호출됐는지 확인
-    set_calls = [c for c in fake_redis.set.call_args_list if "budget:config:team" in str(c.args[0])]
-    assert len(set_calls) >= 1, "TEAM config cache 를 Redis 에 SET 해야 함"
-
-    # EX=300 TTL 확인
-    for c in set_calls:
-        assert c.kwargs.get("ex") == 300, f"TTL 이 300 이어야 함, got {c.kwargs.get('ex')}"
+    # positive publication 은 generation fence CAS eval 로 간다 — plain SET 금지.
+    publish_calls = [
+        c for c in fake_redis.eval.call_args_list
+        if len(c.args) > 3 and c.args[2] == f"budget:config:team:{{{team_id}}}"
+    ]
+    assert len(publish_calls) >= 1, "TEAM config cache 를 fence CAS eval 로 게시해야 함"
+    payload = json.loads(publish_calls[0].args[6])
+    assert payload["limit_usd"] == "5000"
+    assert "_gen" in payload
+    assert publish_calls[0].args[7] == "300"
 
 
 @pytest.mark.asyncio
@@ -330,7 +335,7 @@ async def test_d_fallback_synthesizes_user_eval_config(mock_redis):
 
     async def _eval(*args):
         calls.append(args)
-        if args[4] == "user":
+        if args[args[1] + 2] == "user":
             return _resp(allowed=True, scope="user", used_usd=1.0,
                          remaining_usd=1.5, limit_usd=2.5, policy="soft_warning")
         return _resp(allowed=True, scope="team", used_usd=10.0,
@@ -341,8 +346,8 @@ async def test_d_fallback_synthesizes_user_eval_config(mock_redis):
     svc = BudgetService()
     status = await svc.check_budget(mock_redis, None, "u1", "t1", "2026-04")
 
-    user_args = next(c for c in calls if c[4] == "user")
-    fallback = json.loads(user_args[5])
+    user_args = next(c for c in calls if c[c[1] + 2] == "user")
+    fallback = json.loads(user_args[user_args[1] + 3])
     assert fallback["limit_usd"] == "2.50"
     assert fallback["policy"] == "soft_warning"     # D 유저는 팀 정책을 따른다
     assert fallback["soft_limit_pct"] == 110        # 팀 값 없으면 기본 110
@@ -388,15 +393,15 @@ async def test_no_fallback_when_individual_budget_exists(mock_redis):
 
     async def _eval(*args):
         calls.append(args)
-        return _resp(allowed=True, scope=args[4], used_usd=1.0,
+        return _resp(allowed=True, scope=args[args[1] + 2], used_usd=1.0,
                      remaining_usd=9.0, limit_usd=10.0)
 
     mock_redis.eval = AsyncMock(side_effect=_eval)
 
     svc = BudgetService()
     await svc.check_budget(mock_redis, None, "u1", "t1", "2026-04")
-    user_args = next(c for c in calls if c[4] == "user")
-    assert user_args[5] == "", "개인 cap 이 있으면 fallback 을 넘기면 안 된다"
+    user_args = next(c for c in calls if c[c[1] + 2] == "user")
+    assert user_args[user_args[1] + 3] == "", "개인 cap 이 있으면 fallback 을 넘기면 안 된다"
 
 
 def test_build_status_min_remaining_across_tiers():
@@ -605,7 +610,7 @@ async def test_app_budget_enforced_for_d_user_without_individual_config(mock_red
     calls: list[str] = []
 
     async def _eval(*args):
-        scope = args[4]
+        scope = args[args[1] + 2]
         calls.append(scope)
         if scope == "client":
             return _resp(allowed=False, reason="client_budget_exceeded",

@@ -41,7 +41,9 @@ def _resp(scope, *, allowed=True, reason=None, used=0.0, limit=100.0, present=Tr
 
 def _evals(user=None, team=None, client=None):
     async def _eval(script, numkeys, *args, **_kw):
-        label = args[2] if numkeys == 2 else None
+        if script != "-- mock":
+            return 1  # generation-fence publish helper
+        label = args[numkeys] if len(args) > numkeys else None
         return {"user": user, "team": team, "client": client}[label]
     return _eval
 
@@ -226,9 +228,13 @@ async def test_known_absence_does_not_hide_a_new_personal_budget_while_db_is_up(
         team=_resp("team", used=6.0, limit=100.0)))
     with pytest.raises(PermissionError, match="user_budget_exceeded"):
         await BudgetService().check_budget(mock_redis, db, "u1", "t1", PERIOD)
-    assert "budget:config:user:{u1}" in written
+    publish = [
+        c for c in mock_redis.eval.await_args_list
+        if len(c.args) > 3 and c.args[2] == "budget:config:user:{u1}"
+    ]
+    assert publish, "개인 설정을 generation fence CAS eval 로 게시해야 한다"
+    assert json.loads(publish[0].args[6])["limit_usd"] == "5"
     assert bd.DEGRADED.policy.fresh(bd.PolicyCache.user_key("u1"))["limit_usd"] == "5"
-    mock_redis.delete.assert_any_await("budget:config:user:{u1}:none")
 
 
 # ── 1. 정책 캐시 (stale) + DB 데드라인 ─────────────────────────────────────────
@@ -254,11 +260,26 @@ async def test_no_personal_budget_marker_is_shared_through_redis(mock_redis, cou
     mock_redis.exists = AsyncMock(side_effect=_exists)
     mock_redis.set = AsyncMock(side_effect=_set)
     mock_redis.get = AsyncMock(side_effect=_get)
-    mock_redis.eval = AsyncMock(side_effect=_evals(
-        user=_resp("user", present=False), team=_resp("team", used=1.0, limit=1000.0)))
+
+    async def _mget(keys):
+        return [store.get(k, (None,))[0] for k in keys]
+
+    mock_redis.mget = AsyncMock(side_effect=_mget)
+    budget_eval = _evals(
+        user=_resp("user", present=False), team=_resp("team", used=1.0, limit=1000.0))
+
+    async def _eval(script, numkeys, *args, **kw):
+        if script != "-- mock":
+            # negative-marker CAS: keys=(marker, gen, config), argv=(fence,payload,ttl)
+            store[args[0]] = (args[numkeys + 1], int(args[numkeys + 2]))
+            return 1
+        return await budget_eval(script, numkeys, *args, **kw)
+
+    mock_redis.eval = AsyncMock(side_effect=_eval)
     svc = BudgetService()
     await svc.check_budget(mock_redis, _no_rows_db(), "u1", "t1", PERIOD)  # worker A, DB up
-    assert store["budget:config:user:{u1}:none"] == ("1", 300)
+    assert store["budget:config:user:{u1}:none"][1] == 300
+    assert json.loads(store["budget:config:user:{u1}:none"][0])["v"] == 1
 
     bd.DEGRADED.reset()  # worker B: 같은 Redis, 빈 프로세스 캐시
     status = await svc.check_budget(mock_redis, _down_db(), "u1", "t1", PERIOD)
@@ -296,10 +317,15 @@ async def test_team_config_miss_with_db_down_uses_last_known_policy(mock_redis, 
     status = await BudgetService().check_budget(mock_redis, _down_db(), "u1", "t1", PERIOD)
 
     assert status is not None and status.limit_usd == Decimal("1000")
-    sets = [c for c in mock_redis.set.call_args_list if c.args[0] == "budget:config:team:{t1}"]
-    assert sets, "캐시된 팀 정책을 Redis 에 다시 써야 reserve 경로도 같은 설정을 본다"
-    assert json.loads(sets[0].args[1]) == team_cfg
-    assert sets[0].kwargs["ex"] == 60, "열화 중 쓴 설정은 짧은 TTL — 복구 후 DB 값이 곧 대체한다"
+    publishes = [
+        c for c in mock_redis.eval.await_args_list
+        if len(c.args) > 3 and c.args[2] == "budget:config:team:{t1}"
+    ]
+    assert publishes, "캐시된 팀 정책을 fence CAS eval 로 다시 써야 reserve 경로도 같은 설정을 본다"
+    published_payload = json.loads(publishes[0].args[6])
+    published_payload.pop("_gen", None)
+    assert published_payload == team_cfg
+    assert publishes[0].args[7] == "60", "열화 중 쓴 설정은 짧은 TTL — 복구 후 DB 값이 곧 대체한다"
     assert bd.R_STALE_POLICY in counter.calls
 
 
@@ -566,10 +592,13 @@ async def test_background_refresh_writes_absence_markers(mock_redis):
     factory.return_value.__aexit__ = AsyncMock(return_value=False)
     BudgetService()._schedule_policy_refresh(factory, "u1", "t1", "codex", redis=mock_redis)
     await asyncio.sleep(0.05)
-    set_keys = {c.args[0] for c in mock_redis.set.await_args_list}
+    marker_keys = {
+        c.args[2] for c in mock_redis.eval.await_args_list
+        if len(c.args) > 2 and str(c.args[2]).endswith(":none")
+    }
     assert {f"budget:config:user:{{u1}}:{c}:none" for c in ("claude-code", "cowork", "codex")} \
-        <= set_keys
-    assert "budget:config:user:{u1}:none" not in set_keys, "총예산이 있는데 '없음' 표지를 썼다"
+        <= marker_keys
+    assert "budget:config:user:{u1}:none" not in marker_keys, "총예산이 있는데 '없음' 표지를 썼다"
     mock_redis.delete.assert_any_await("budget:config:user:{u1}:none")
 
 
@@ -622,7 +651,7 @@ async def test_budget_db_reads_use_the_main_pool_not_the_auth_hot_pool(mock_redi
 async def test_stale_app_policy_triggers_the_user_loader(monkeypatch):
     calls = []
 
-    async def _fake_loader(self, db, ident):
+    async def _fake_loader(self, db, ident, *, redis=None):
         calls.append(ident)
 
     monkeypatch.setattr(BudgetService, "_load_user_policy", _fake_loader)

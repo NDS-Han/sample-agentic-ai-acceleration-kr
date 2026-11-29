@@ -14,6 +14,7 @@ import httpx
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache_invalidation import bump_budget_generation_and_delete
 from app.core.auth import CurrentUser
 from app.core.config import get_settings
 from app.core.exceptions import ForbiddenError, STSVerificationError
@@ -273,7 +274,7 @@ class CLIService:
         #    TTL 없는 잔존 키도 이 경로에서 자가치유된다.
         if user_budget:
             try:
-                await redis.delete(f"budget:config:user:{{{user.id}}}")
+                await bump_budget_generation_and_delete(redis, [f"budget:config:user:{{{user.id}}}"])
             except Exception:
                 logger.warning("cli_budget_config_invalidate_failed", user_id=str(user.id))
 

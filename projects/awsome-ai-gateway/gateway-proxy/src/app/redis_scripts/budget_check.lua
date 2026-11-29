@@ -9,6 +9,7 @@
 --
 -- KEYS[1] = budget:{scope}:{<scope_id>}:<period>   -- usage counter
 -- KEYS[2] = budget:config:{scope}:{<scope_id>}     -- config (same hash tag)
+-- KEYS[3] = budget:configgen:{scope}:{<owner_id>}          -- owner generation fence
 -- ARGV[1] = 'user' | 'team' | 'client'                         -- scope label (미설정 처리 분기)
 -- ARGV[2] = fallback config JSON ('' = 없음). user scope 에서 키가 없을 때
 --           팀 기본 cap D 를 합성 config 로 주입하는 데 쓴다 (cap_u = A_u ?? D).
@@ -22,6 +23,7 @@
 
 local usage_key  = KEYS[1]
 local config_key = KEYS[2]
+local gen_key = KEYS[3]
 local scope_label = ARGV[1]
 
 local function decode_or_nil(s)
@@ -50,10 +52,12 @@ local function absent_config()
 end
 
 local cfg_raw = redis.call('GET', config_key)
+local fallback_used = false
 if not cfg_raw and ARGV[2] and ARGV[2] ~= '' then
     -- 개인 config 없음 + 팀 기본 cap D 존재 → 호출자가 합성한 D config 로 평가.
     -- D 는 팀 키에 저장되고 이 slot 의 키가 아니므로 ARGV 로 넘긴다.
     cfg_raw = ARGV[2]
+    fallback_used = true
 end
 if not cfg_raw then
     return absent_config()
@@ -73,6 +77,35 @@ end
 if scope_label == 'team'
     and (config.limit_usd == nil or config.limit_usd == cjson.null) then
     return absent_config()
+end
+
+-- Generation fence: admin invalidates by INCR(gen)+DEL in one action, and new
+-- writers tag the snapshot with the generation they read before the DB query.
+-- A mismatch (or an untagged legacy value after the first fenced invalidation)
+-- is not a usable policy snapshot — tell the caller to revalidate instead of
+-- enforcing or treating the scope as absent.
+local current_gen = '0'
+if gen_key then current_gen = redis.call('GET', gen_key) or '0' end
+local cfg_gen = config._gen
+if cfg_gen == cjson.null then cfg_gen = nil end
+if not fallback_used and ((cfg_gen ~= nil and tostring(cfg_gen) ~= tostring(current_gen))
+    or (cfg_gen == nil and tostring(current_gen) ~= '0')) then
+    return cjson.encode({
+        allowed = true,
+        reason = cjson.null,
+        used_usd = 0,
+        remaining_usd = 0,
+        limit_usd = 0,
+        policy = 'hard_block',
+        throttle_active = false,
+        throttle_rpm_pct = 50,
+        threshold_pct = 0,
+        soft_warning = false,
+        scope = scope_label,
+        config_present = false,
+        config_stale = true,
+        app_clients = {}
+    })
 end
 
 local function normalize_layer(raw)

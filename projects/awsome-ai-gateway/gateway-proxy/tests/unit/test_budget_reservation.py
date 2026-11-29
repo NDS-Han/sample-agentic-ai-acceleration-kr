@@ -44,9 +44,9 @@ def _settle_resp(*, settled=True, threshold=None):
 
 def _dispatch_by_scope(scope_map: dict[str, bytes]):
     """eval side_effect — reserve 호출 시그니처는
-    (script, 5, usage_key, config_key, marker_key, resvsum_key, idx_key, scope, est, fallback, ttl, idx_field)."""
+    (script, key_count, keys..., scope, est, fallback, ttl, idx_field)."""
     async def _side(*args, **_kw):
-        scope = args[7]
+        scope = args[args[1] + 2]
         return scope_map[scope]
     return _side
 
@@ -81,7 +81,7 @@ async def test_reserve_empty_request_id_gets_unique_marker(mock_redis):
     async def _side(*args, **_kw):
         calls.append(args)
         markers.append(args[4])  # marker_key
-        return _resv_resp(scope=args[7])
+        return _resv_resp(scope=args[args[1] + 2])
 
     mock_redis.eval = AsyncMock(side_effect=_side)
     mock_redis.exists = AsyncMock(return_value=True)
@@ -116,7 +116,7 @@ async def test_reserve_retries_max_connections_burst(mock_redis):
         calls.append(args)
         if len(calls) == 1:
             raise MaxConnectionsError("Too many connections")
-        return _resv_resp(scope=args[7])
+        return _resv_resp(scope=args[args[1] + 2])
 
     mock_redis.eval = AsyncMock(side_effect=_side)
     mock_redis.exists = AsyncMock(return_value=True)
@@ -157,7 +157,7 @@ async def test_reserve_timeout_retries_then_fail_open(mock_redis):
     # 모호한 타임아웃도 재시도한다 — 첫 스코프(team)가 3회 시도 후 실패하면
     # 루프가 중단돼 user 는 호출조차 안 한다(fail-open 유지).
     assert len(reserve_calls) == 3
-    assert all(c[7] == "team" for c in reserve_calls)
+    assert all(c[c[1] + 2] == "team" for c in reserve_calls)
 
 
 @pytest.mark.asyncio
@@ -172,7 +172,7 @@ async def test_reserve_timeout_retry_succeeds_and_reuses_marker(mock_redis):
         calls.append(args)
         if len(calls) == 1:
             raise RedisTimeoutError("ambiguous timeout")
-        return _resv_resp(scope=args[7])
+        return _resv_resp(scope=args[args[1] + 2])
 
     mock_redis.eval = AsyncMock(side_effect=_side)
     mock_redis.exists = AsyncMock(return_value=True)
@@ -241,7 +241,7 @@ async def test_reserve_user_reject_refunds_team_commit(mock_redis):
                 allowed=False, reserved=False, scope="user",
                 reason="user_budget_exceeded",
             ),
-        }[args[7]]
+        }[args[args[1] + 2]]
 
     mock_redis.eval = AsyncMock(side_effect=_side)
     mock_redis.exists = AsyncMock(return_value=True)
@@ -335,9 +335,9 @@ async def test_reserve_eval_failure_fail_open_with_refund(mock_redis):
         call_count["n"] += 1
         if args[0] == "-- settle":
             return _settle_resp()
-        if args[7] == "user":
+        if args[args[1] + 2] == "user":
             raise ConnectionError("redis hiccup")
-        return {"team": _resv_resp(scope="team")}[args[7]]
+        return {"team": _resv_resp(scope="team")}[args[args[1] + 2]]
 
     mock_redis.eval = AsyncMock(side_effect=_side)
     mock_redis.exists = AsyncMock(return_value=True)
@@ -355,8 +355,8 @@ async def test_reserve_d_fallback_synthesized(mock_redis):
     seen: dict = {}
 
     async def _side(*args, **_kw):
-        seen[args[7]] = args
-        return _resv_resp(scope=args[7])
+        seen[args[args[1] + 2]] = args
+        return _resv_resp(scope=args[args[1] + 2])
 
     mock_redis.eval = AsyncMock(side_effect=_side)
     mock_redis.exists = AsyncMock(return_value=False)
@@ -372,9 +372,9 @@ async def test_reserve_d_fallback_synthesized(mock_redis):
     )
     assert [s["scope"] for s in committed] == ["team", "user"]
     user_call = seen["user"]
-    fallback = json.loads(user_call[9])  # (script,5,k1..k5,scope,est,fallback,ttl,field)
+    fallback = json.loads(user_call[user_call[1] + 4])  # argv: scope, est, fallback, ttl, field
     assert fallback["limit_usd"] == "25"
-    assert committed[1]["fallback"] == user_call[9]
+    assert committed[1]["fallback"] == user_call[user_call[1] + 4]
 
 
 @pytest.mark.asyncio
