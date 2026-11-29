@@ -2,7 +2,27 @@
 """websearch — AgentCore Gateway 프로비저닝 래퍼 + apply 배선 단위 테스트."""
 import subprocess
 
+import pytest
+
 from deploy import websearch, eks_apply, ecs_apply
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_platform_responses(monkeypatch):
+    """apply 경로의 identity/secret 조회는 합성 응답 — 실제 AWS 호출 금지."""
+    monkeypatch.setattr(eks_apply, "_aws_account_id", lambda r: "123456789012")
+    monkeypatch.setattr(eks_apply, "_live_deploy_env", lambda *a, **k: "")
+    monkeypatch.setattr(eks_apply, "live_ingress_rule_host", lambda *a, **k: "")
+    monkeypatch.setattr(eks_apply, "ensure_cluster_secret_store", lambda *a, **k: None)
+    monkeypatch.setattr(eks_apply, "strip_es_owned_secrets", lambda *a, **k: None)
+    monkeypatch.setattr(eks_apply, "_helm_version", lambda: (4, 0))
+    real_run = subprocess.run
+
+    def fake_run(argv, *args, **kwargs):
+        if argv and argv[0] == "aws" and "secretsmanager" in argv:
+            return subprocess.CompletedProcess(argv, 1, "", "synthetic: not found")
+        return real_run(argv, *args, **kwargs)
+    monkeypatch.setattr(subprocess, "run", fake_run)
 
 
 def _cp(rc=0, out="", err=""):

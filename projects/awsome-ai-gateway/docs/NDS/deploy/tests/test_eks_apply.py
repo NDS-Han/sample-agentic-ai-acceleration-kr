@@ -181,8 +181,11 @@ def _cfg(**over):
     from deploy import schema
     doc = {
         "version": 1, "env": "dev",
-        "aws": {"region": "ap-northeast-2"},
-        "deploy": {"target": "eks", "size_tier": "t3"},
+        # 실제 STS/backend 추론으로 새지 않게 항상 합성 계정/백엔드를 명시한다.
+        "aws": {"region": "ap-northeast-2", "account_id": "123456789012"},
+        "deploy": {"target": "eks", "size_tier": "t3",
+                   "tfstate_bucket": "synthetic-tfstate-bucket",
+                   "tfstate_table": "synthetic-tflock-table"},
         "features": {"notifications": {"provider": "mock"}},
         "images": {"tag": "v1"},
     }
@@ -463,6 +466,11 @@ def _apply_harness(monkeypatch, tmp_path):
     monkeypatch.setattr(eks_apply, "load_meta", lambda g, r: {
         "release": "r", "namespace": "n", "chart": "c",
         "env_dir": "env", "values_layers": []})
+    monkeypatch.setattr(eks_apply, "_aws_account_id", lambda r: "123456789012")
+    monkeypatch.setattr(eks_apply, "_live_deploy_env", lambda *a, **k: "")
+    monkeypatch.setattr(eks_apply, "ensure_cluster_secret_store", lambda *a, **k: None)
+    monkeypatch.setattr(eks_apply, "strip_es_owned_secrets", lambda *a, **k: None)
+    monkeypatch.setattr(eks_apply, "_helm_version", lambda: (4, 0))
     return calls
 
 
