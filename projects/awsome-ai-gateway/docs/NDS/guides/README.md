@@ -11,6 +11,6 @@
 - [모델 관리](models.md)
 - [운영 가이드](../op-guide/README.ko.md)
 
-2026년 11월 28일 dev에 배포된 관리자 UI `4fe6d927`을 기준으로, 로그인 화면 2장과 관리자 메뉴 13개의 화면 72장을 제공합니다. [영문 HTML](admin-guide.en.html)을 로컬에서 열 때는 `screenshots` 폴더를 함께 둡니다.
+2026년 11월 28일 dev에 배포된 관리자 UI `4fe6d927`을 기준으로, 로그인 화면 2장과 관리자 메뉴 13개의 화면 72장을 제공합니다. PPT 제작에 사용할 [영문 관리자 가이드(HTML)](admin-guide.en.html)는 `screenshots` 폴더와 함께 보관하고 브라우저에서 엽니다.
 
 계정과 그룹 등록은 [운영 런북](../operations.md), ADFS 사용자 등록과 그룹 매핑은 [AD 연동 가이드](../ad-sync.md), 직원 PC 설정은 [클라이언트 연결 가이드](../client-setup.md)를 참고합니다.

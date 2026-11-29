@@ -6,7 +6,7 @@
 
 The proxy emits usage and cost events, and the worker consumes the stream, persists the data and updates rollups. `87ff960b` addresses precision, `11aad69c` adds durability, and `23c0c6c8` tunes reconciliation. The path includes request start and close records, final events, DB fallback and replay, and checks for abandoned requests. Recovery may produce estimated rows, which can affect spend comparisons. `93561142` covers historical web-search backfill.
 
-V2 daily, monthly and hourly rollups and dirty marks track lag and recomputation. Default schedules are minute 05 each hour, daily at 00:10 and reconciliation at 01:00. Verify the actual flags, schedules and timezone. The internal ledger comparison is distinct from any external AWS CUR/CloudWatch billing reconciliation covered by the separate [R7 design](../cost-reconciliation-r7.md). [Cost worker](../../../cost-recorder-worker) · [API and schema](admin-api.en.md)
+V2 daily, monthly and hourly rollups and dirty marks track lag and recomputation. Default schedules are minute 05 each hour, daily at 00:10 and reconciliation at 01:00. Verify the actual flags, schedules and timezone. The internal ledger comparison is distinct from any external AWS CUR/CloudWatch billing reconciliation covered by the separate [R7 design](../cost-reconciliation-r7.en.md). [Cost worker](../../../cost-recorder-worker) · [API and schema](admin-api.en.md)
 
 ## Alert routes
 

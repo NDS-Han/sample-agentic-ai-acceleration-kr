@@ -29,4 +29,4 @@ features:
     slack: true
 ```
 
-EKS uses the webhook secret in the notification-worker namespace. ECS requires the app Secrets Manager key `slack_webhook_url` before starting a task with Slack. Compose uses its local `SLACK_WEBHOOK_URL` setting. Confirm that the worker starts, checks run, and an expected alert reaches the chosen channel. Operational ledger comparisons are separate from the [R7 external billing proposal](cost-reconciliation-r7.md).
+EKS uses the webhook secret in the notification-worker namespace. ECS requires the app Secrets Manager key `slack_webhook_url` before starting a task with Slack. Compose uses its local `SLACK_WEBHOOK_URL` setting. Confirm that the worker starts, checks run, and an expected alert reaches the chosen channel. Operational ledger comparisons are separate from the [R7 external billing proposal](cost-reconciliation-r7.en.md).

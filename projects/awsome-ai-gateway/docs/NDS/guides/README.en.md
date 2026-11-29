@@ -9,4 +9,4 @@
 | Find a screenshot of a specific screen | Open the matching chapter and expand **Supporting screenshots**. Select **Open PNG** for the original image. |
 | Take over a gateway environment | [Operations and deployment handover](../op-guide/README.md) |
 
-The screenshots show development admin UI revision `4fe6d927`. Keep the `screenshots` directory beside the HTML file when you move the guide.
+The screenshots show development admin UI revision `4fe6d927`. Open [the English HTML guide](admin-guide.en.html) in a browser when preparing presentation slides. Keep the `screenshots` directory beside the HTML file.
