@@ -606,6 +606,8 @@ async def _enforce_rate_limits(
                     reservation_id or request_id,
                     client=state.get("client"),
                     marker_ttl=get_settings().budget_reservation_ttl_seconds,
+                    session_factory=state.get("_session_factory"),
+                    db_degraded=bool(is_db_degraded),
                 )
             except PermissionError as exc:
                 # 앞서 커밋된 TPM + 비용 예약을 되돌린다 — 월예산 거절로 요청이 나가도

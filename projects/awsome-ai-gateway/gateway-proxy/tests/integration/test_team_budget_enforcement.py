@@ -242,7 +242,7 @@ def _build_redis(budget_eval_resps) -> AsyncMock:
     user_resp, team_resp = budget_eval_resps
 
     async def _eval_side(*args, **_kwargs):
-        return user_resp if args[4] == "user" else team_resp
+        return user_resp if args[args[1] + 2] == "user" else team_resp
 
     setattr(redis, "eval", AsyncMock(side_effect=_eval_side))
 

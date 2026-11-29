@@ -171,6 +171,105 @@ def _counter_unhealthy(v) -> bool:
     return not math.isfinite(f) or f < 0
 
 
+class _PolicyConflict(Exception):
+    """Redis owner generation moved while a DB snapshot was being published."""
+
+
+def budget_generation_key(scope: str, owner_id: str) -> str:
+    """Per-owner policy generation fence key (same Redis Cluster hash slot)."""
+    return f"budget:configgen:{scope}:{{{owner_id}}}"
+
+
+def _redis_text(value) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, bytes):
+        return value.decode()
+    return str(value)
+
+
+async def _sample_generation(redis, gen_key: str) -> str:
+    return _redis_text(await redis.get(gen_key)) or "0"
+
+
+async def _generation_has_moved(redis, gen_key: str) -> bool:
+    """Whether this owner has any fenced invalidation evidence yet."""
+    try:
+        return (await _sample_generation(redis, gen_key)) != "0"
+    except Exception:
+        return False
+
+
+# Publication is compare-and-set: the fence sample must predate the DB read,
+# and the write is accepted only if the owner generation is unchanged when the
+# write executes. No command is added to steady-state cache hits — this runs
+# only in hydration/degraded refresh paths.
+_CONFIG_PUBLISH_LUA = """
+local cur = redis.call('GET', KEYS[2]) or '0'
+if cur ~= ARGV[1] then
+  return 0
+end
+redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))
+if ARGV[4] == '1' then
+  redis.call('DEL', KEYS[3])
+end
+return 1
+"""
+
+_NEGATIVE_PUBLISH_LUA = """
+local cur = redis.call('GET', KEYS[2]) or '0'
+if cur ~= ARGV[1] then
+  return 0
+end
+redis.call('DEL', KEYS[3])
+redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))
+return 1
+"""
+
+
+async def _publish_config_fenced(redis, config_key: str, gen_key: str,
+                                 fence: str, data: dict, *,
+                                 ttl: int = 300,
+                                 negative_key: str | None = None) -> bool:
+    payload = dict(data)
+    payload["_gen"] = str(fence)
+    ok = await redis.eval(
+        _CONFIG_PUBLISH_LUA,
+        3,
+        config_key,
+        gen_key,
+        negative_key or config_key,
+        str(fence),
+        json.dumps(payload),
+        str(ttl),
+        "1" if negative_key else "0",
+    )
+    return bool(ok)
+
+
+async def _publish_absence_fenced(redis, marker_key: str, gen_key: str,
+                                  fence: str, config_key: str,
+                                  *, ttl: int = _NEGATIVE_MARKER_TTL) -> bool:
+    payload = json.dumps({"v": 1, "_gen": str(fence)})
+    ok = await redis.eval(
+        _NEGATIVE_PUBLISH_LUA,
+        3,
+        marker_key,
+        gen_key,
+        config_key,
+        str(fence),
+        payload,
+        str(ttl),
+    )
+    return bool(ok)
+
+
+def _generation_key_for_policy(pk: tuple) -> str:
+    if pk[0] == "team":
+        return budget_generation_key("team", str(pk[1]))
+    return budget_generation_key("user", str(pk[1]))
+
+
 def settle_eval_args(resv: dict) -> tuple:
     """budget_settle eval 의 키 목록 — 예약 스펙에 인덱스 키가 있으면 5키.
 
@@ -414,16 +513,18 @@ async def _load_effective_client_policy(db: AsyncSession, user_id: str, client: 
     return _compose_client_policy(app_row, group_row)
 
 
-def _put_team_policy(team_id: str, config) -> None:
+def _put_team_policy(team_id: str, config, *, generation: str | None = None) -> None:
     """TEAM 행(또는 None) → 정책 캐시. T=NULL 'D-only' 행은 행 없음과 같다(§3-1)."""
     _bd.DEGRADED.policy.put(
         _bd.PolicyCache.team_key(team_id),
         None if config is None or config.max_budget_usd is None else _team_config_data(config),
+        generation=generation,
     )
 
 
 def _put_user_policy(
-    user_id: str, rows: list, group_rows: dict[str, object] | None = None
+    user_id: str, rows: list, group_rows: dict[str, object] | None = None,
+    *, generation: str | None = None,
 ) -> None:
     """USER 활성 행 전체(총예산 + per-app) + app-group 행 → 정책 캐시.
 
@@ -442,11 +543,13 @@ def _put_user_policy(
     pc.put(
         _bd.PolicyCache.user_key(user_id),
         _user_config_data(total, sorted(effective)) if total is not None else None,
+        generation=generation,
     )
     for c in PER_APP_BUDGET_CLIENTS:
         row = effective.get(c)
         pc.put(_bd.PolicyCache.client_key(user_id, c),
-               _client_config_data(row) if row is not None else None)
+               _client_config_data(row) if row is not None else None,
+               generation=generation)
 
 
 def _period_bounds(period: str):
@@ -879,6 +982,8 @@ class BudgetService:
         user_config_key = f"budget:config:user:{{{user_id}}}"
         team_key = f"budget:team:{{{team_id}}}:{period}"
         team_config_key = f"budget:config:team:{{{team_id}}}"
+        user_gen_key = budget_generation_key("user", user_id)
+        team_gen_key = budget_generation_key("team", team_id)
         # 두 설정 키 존재 확인은 서로 독립인 읽기다 — 동시에 보내 왕복 1회(p1-hotpath-redis).
         # 팀 설정 재수화(아래)는 팀 키만 쓰므로 사용자 키 확인을 앞당겨도 결과가 같다. 키마다
         # hash tag 가 달라 cluster 에서는 슬롯이 갈린다 — EXISTS 두 개를 gather 한다.
@@ -1202,11 +1307,13 @@ class BudgetService:
         # 독립인 읽기라 왕복 1회 절약(p1-hotpath-redis). 판정 순서와 오류 처리는 예전 그대로:
         # 팀 EVAL 결과(오류·미설정 거절)가 먼저, GET 오류는 그 다음에 드러난다.
         if user_config_present:
-            team_raw = await redis.eval(script, 2, team_key, team_config_key, "team", "")
+            team_raw = await redis.eval(
+                script, 3, team_key, team_config_key, team_gen_key, "team", ""
+            )
             team_cfg_res = None
         else:
             team_raw, team_cfg_res = await asyncio.gather(
-                redis.eval(script, 2, team_key, team_config_key, "team", ""),
+                redis.eval(script, 3, team_key, team_config_key, team_gen_key, "team", ""),
                 redis.get(team_config_key),
                 return_exceptions=True,
             )
@@ -1216,6 +1323,40 @@ class BudgetService:
             if isinstance(team_raw, BaseException):
                 raise team_raw
         team_result = json.loads(team_raw)
+        team_revalidated = False
+        if team_result.get("config_stale"):
+            # 캐시는 있지만 generation fence 와 어긋난다 — 부재/구정책으로 판정하지
+            # 않고 authoritative DB 에서 한 번만 재수화한 뒤 같은 eval 을 다시 돌린다.
+            await self._resolve_missing_config(
+                redis, dbx,
+                pk=_bd.PolicyCache.team_key(team_id),
+                config_key=team_config_key,
+                load=lambda s: self._hydrate_team_config_cache(redis, s, team_id),
+                what="budget.team_config",
+            )
+            team_revalidated = True
+            team_result = json.loads(await redis.eval(
+                script, 3, team_key, team_config_key, team_gen_key, "team", ""
+            ))
+            if team_result.get("config_stale"):
+                raise _PolicyUnknown("team config generation conflict")
+        elif (
+            not team_result.get("config_present") and team_config_exists
+            and await _generation_has_moved(redis, team_gen_key)
+        ):
+            # eval 직전엔 있던 키가 eval 시점에 없다 — invalidation gap 일 수 있다.
+            # genuinely absent 와 구분하기 위해 DB 재검증을 한 번만 거친 뒤 재판정한다.
+            await self._resolve_missing_config(
+                redis, dbx,
+                pk=_bd.PolicyCache.team_key(team_id),
+                config_key=team_config_key,
+                load=lambda s: self._hydrate_team_config_cache(redis, s, team_id),
+                what="budget.team_config",
+            )
+            team_revalidated = True
+            team_result = json.loads(await redis.eval(
+                script, 3, team_key, team_config_key, team_gen_key, "team", ""
+            ))
         # 마지막 판정 상태 — Redis·DB 가 둘 다 답하지 못할 때 이 값으로 다시 판정한다(1c).
         self._remember("team", (team_id,), period, team_result)
 
@@ -1229,6 +1370,10 @@ class BudgetService:
         # ARGV 로 주입한다 — D 유저의 policy/thresholds 는 팀 것을 따른다.
         user_fallback = ""
         if not user_config_present:
+            if team_revalidated:
+                # fallback refresh 는 자기 DB 조회로 다시 쓴 팀 설정을 사용한다 —
+                # stale 응답을 고치기 전에 미리 읽어 둔 옛 team_cfg_res 를 재사용하지 않는다.
+                team_cfg_res = await redis.get(team_config_key)
             if isinstance(team_cfg_res, BaseException):
                 raise team_cfg_res
             team_cfg_raw = team_cfg_res
@@ -1276,9 +1421,48 @@ class BudgetService:
 
         # §6-1 단계 2: USER (A_u 또는 D)
         user_raw = await redis.eval(
-            script, 2, user_key, user_config_key, "user", user_fallback
+            script, 3, user_key, user_config_key, user_gen_key, "user", user_fallback
         )
         user_result = json.loads(user_raw)
+        if user_result.get("config_stale"):
+            await self._resolve_missing_config(
+                redis, dbx,
+                pk=_bd.PolicyCache.user_key(user_id),
+                config_key=user_config_key,
+                load=lambda s: self.ensure_config_cached(
+                    redis, s, user_id, force=True
+                ),
+                what="budget.user_config",
+                negative_marker=True,
+            )
+            user_result = json.loads(await redis.eval(
+                script, 3, user_key, user_config_key, user_gen_key,
+                "user", user_fallback,
+            ))
+            if user_result.get("config_stale"):
+                raise _PolicyUnknown("user config generation conflict")
+        elif (
+            not user_result.get("config_present") and user_config_present
+            and await _generation_has_moved(redis, user_gen_key)
+        ):
+            # 존재 확인과 eval 사이의 invalidation gap — 부재 표지로 이미 증명된
+            # 경우가 아니므로 force 재수화 한 번으로 현재 DB 스냅샷을 확인한다.
+            await self._resolve_missing_config(
+                redis, dbx,
+                pk=_bd.PolicyCache.user_key(user_id),
+                config_key=user_config_key,
+                load=lambda s: self.ensure_config_cached(
+                    redis, s, user_id, force=True
+                ),
+                what="budget.user_config",
+                negative_marker=True,
+            )
+            user_result = json.loads(await redis.eval(
+                script, 3, user_key, user_config_key, user_gen_key,
+                "user", user_fallback,
+            ))
+            if user_result.get("config_stale"):
+                raise _PolicyUnknown("user config generation conflict")
         self._remember("user", (user_id,), period, user_result, personal=bool(user_config_present))
 
         # USER config 미설정(+D 미설정) → pass-through (Q 정책)
@@ -1323,7 +1507,8 @@ class BudgetService:
             # best-effort SET of this key was lost, the Lua would see
             # config_present=false → pass-through (bypass). Rehydrate from
             # DB on miss so the per-app limit stays enforced.
-            if not await redis.exists(client_config_key):
+            client_config_exists = bool(await redis.exists(client_config_key))
+            if not client_config_exists:
                 await self._resolve_missing_config(
                     redis, dbx,
                     pk=_bd.PolicyCache.client_key(user_id, client),
@@ -1335,9 +1520,46 @@ class BudgetService:
                     negative_marker=True,
                 )
             client_raw = await redis.eval(
-                script, 2, client_key, client_config_key, "client", ""
+                script, 3, client_key, client_config_key, user_gen_key, "client", ""
             )
             client_result = json.loads(client_raw)
+            if client_result.get("config_stale"):
+                await self._resolve_missing_config(
+                    redis, dbx,
+                    pk=_bd.PolicyCache.client_key(user_id, client),
+                    config_key=client_config_key,
+                    load=lambda s: self._hydrate_client_config_cache(
+                        redis, s, user_id, client
+                    ),
+                    what="budget.client_config",
+                    negative_marker=True,
+                )
+                client_result = json.loads(await redis.eval(
+                    script, 3, client_key, client_config_key, user_gen_key,
+                    "client", "",
+                ))
+                if client_result.get("config_stale"):
+                    raise _PolicyUnknown("client config generation conflict")
+            elif (
+                not client_result.get("config_present") and client_config_exists
+                and await _generation_has_moved(redis, user_gen_key)
+            ):
+                await self._resolve_missing_config(
+                    redis, dbx,
+                    pk=_bd.PolicyCache.client_key(user_id, client),
+                    config_key=client_config_key,
+                    load=lambda s: self._hydrate_client_config_cache(
+                        redis, s, user_id, client
+                    ),
+                    what="budget.client_config",
+                    negative_marker=True,
+                )
+                client_result = json.loads(await redis.eval(
+                    script, 3, client_key, client_config_key, user_gen_key,
+                    "client", "",
+                ))
+                if client_result.get("config_stale"):
+                    raise _PolicyUnknown("client config generation conflict")
             self._remember("client", (user_id, client), period, client_result)
             if client_result.get("config_present") and not client_result["allowed"]:
                 raise PermissionError(
@@ -1392,30 +1614,77 @@ class BudgetService:
             return False
         deg = _bd.DEGRADED
         marker_key = f"{config_key}:none"
-        try:
-            await dbx.run(load, what=what)
-        except HotDbUnavailable as e:
+        # Generation conflict 는 인프라 실패도 진짜 부재도 아니다 — fence 를
+        # 새로 샘플해 한 번만 다시 읽는다(bounded retry). 반복 충돌이면 알던 값으로
+        # 진행하지 않고 기존 backend-unavailable/유예 경로로 보낸다.
+        loaded = False
+        db_error = None
+        for attempt in range(2):
+            try:
+                await dbx.run(load, what=what)
+                loaded = True
+                break
+            except _PolicyConflict as conflict:
+                if attempt == 1:
+                    raise _PolicyUnknown(f"{what}: repeated generation conflict") from conflict
+                continue
+            except HotDbUnavailable as e:
+                db_error = e
+                break
+        if db_error is not None:
+            e = db_error
             snap = deg.policy.stale(pk)
+            if snap is not None:
+                # 알던 positive/ABSENT 스냅샷은 그것을 읽을 때의 generation 과
+                # 현재 fence 가 같을 때만 받는다. invalidation 이 관측됐으면
+                # generic grace/missing-scope fallback 보다 먼저 충돌로 처리한다.
+                snap_gen = deg.policy.generation(pk)
+                if snap_gen is not None:
+                    cur = await _sample_generation(redis, _generation_key_for_policy(pk))
+                    if cur != snap_gen:
+                        raise _PolicyUnknown(
+                            f"{what}: known generation changed"
+                        ) from e
             if snap is _bd.ABSENT:
                 return False
             if snap is None:
-                if negative_marker and await redis.get(marker_key):
-                    return False
+                if negative_marker:
+                    # DB 장애 중 읽는 부재 표지도 현재 generation 으로 증명된
+                    # 것만 받는다 — invalidation 이후의 stale 표지를 '정말 없음'
+                    # 으로 오독하지 않는다.
+                    cur_raw, marker_raw = await redis.mget(
+                        [_generation_key_for_policy(pk), marker_key]
+                    )
+                    cur = _redis_text(cur_raw) or "0"
+                    marker_txt = _redis_text(marker_raw)
+                    marker = None
+                    if marker_txt:
+                        try:
+                            marker = json.loads(marker_txt)
+                        except (TypeError, ValueError):
+                            marker = None
+                    if isinstance(marker, dict) and str(marker.get("_gen", "")) == cur:
+                        return False
+                    if marker is None and marker_txt and cur == "0":
+                        return False  # legacy plain marker before the first generation
                 raise _PolicyUnknown(f"{what}: {e}") from e
             from app.config import get_settings
 
             deg.record(_bd.R_STALE_POLICY, what=what, error=str(e),
                        age_sec=round(deg.policy.cache.age(pk) or 0.0, 1))
-            await redis.set(
-                config_key, json.dumps(snap), ex=get_settings().budget_degraded_config_ttl_sec
+            snap_gen = deg.policy.generation(pk) or "0"
+            published = await _publish_config_fenced(
+                redis, config_key, _generation_key_for_policy(pk), snap_gen,
+                snap, ttl=get_settings().budget_degraded_config_ttl_sec,
+                negative_key=marker_key if negative_marker else None,
             )
+            if not published:
+                raise _PolicyUnknown(f"{what}: stale republication conflict") from e
             return True
+        if not loaded:
+            raise _PolicyUnknown(f"{what}: generation conflict")
         deg.grace.reset()
-        if negative_marker:
-            if deg.policy.fresh(pk) is _bd.ABSENT:
-                await redis.set(marker_key, "1", ex=_NEGATIVE_MARKER_TTL)
-            else:
-                await redis.delete(marker_key)
+        # positive/negative 표지 쓰기는 hydration 함수가 fence CAS 로 이미 수행했다.
         if recheck:
             return bool(await redis.exists(config_key))
         return False
@@ -1540,7 +1809,7 @@ class BudgetService:
                 try:
                     async with asyncio.timeout(get_settings().budget_policy_refresh_timeout_sec):
                         async with session_factory() as s:
-                            await loader(s, ident)
+                            await loader(s, ident, redis=redis)
                     _bd.DEGRADED.grace.reset()
                 except (TimeoutError, SQLAlchemyError, OSError) as e:
                     _bd.DEGRADED.refresh_failed(pk)
@@ -1567,14 +1836,26 @@ class BudgetService:
         try:
             for pk, marker in keys:
                 if pc.fresh(pk) is _bd.ABSENT:
-                    await redis.set(marker, "1", ex=_NEGATIVE_MARKER_TTL)
+                    generation = pc.generation(pk)
+                    if generation is not None:
+                        config_key = marker[: -len(":none")]
+                        await _publish_absence_fenced(
+                            redis, marker,
+                            budget_generation_key("user", user_id),
+                            generation, config_key,
+                        )
                 elif pc.fresh(pk) is not None:
                     await redis.delete(marker)
         except Exception as e:
             logger.info("budget_absence_marker_write_failed", error=type(e).__name__)
 
-    async def _load_team_policy(self, db: AsyncSession, team_id: str) -> None:
+    async def _load_team_policy(self, db: AsyncSession, team_id: str, *, redis=None) -> None:
         """백그라운드 재조회 — TEAM 행 → 정책 캐시 (Redis 는 건드리지 않는다)."""
+        generation = None
+        if redis is not None:
+            generation = await _sample_generation(
+                redis, budget_generation_key("team", team_id)
+            )
         result = await db.execute(
             select(BudgetConfig)
             .where(BudgetConfig.scope == BudgetScope.TEAM)
@@ -1582,10 +1863,17 @@ class BudgetService:
             .where(BudgetConfig.is_active == True)  # noqa: E712
             .limit(1)
         )
-        _put_team_policy(team_id, result.scalar_one_or_none())
+        # fallback refresh 는 자기 쿼리 결과만 쓰고, 그 결과를 샘플한 generation 과
+        # 함께 보관한다 — 이후 fence 이동이 관측되면 stale 로 받지 않는다.
+        _put_team_policy(team_id, result.scalar_one_or_none(), generation=generation)
 
-    async def _load_user_policy(self, db: AsyncSession, user_id: str) -> None:
+    async def _load_user_policy(self, db: AsyncSession, user_id: str, *, redis=None) -> None:
         """백그라운드 재조회 — USER 총예산 + per-app + app-group 행 → 정책 캐시."""
+        generation = None
+        if redis is not None:
+            generation = await _sample_generation(
+                redis, budget_generation_key("user", user_id)
+            )
         result = await db.execute(
             select(BudgetConfig)
             .where(BudgetConfig.scope == BudgetScope.USER)
@@ -1602,7 +1890,7 @@ class BudgetService:
             for r in group_result.scalars().all()
             if getattr(r, "app_group", None) in APP_CLIENT_BY_GROUP
         }
-        _put_user_policy(user_id, list(result.scalars().all()), groups)
+        _put_user_policy(user_id, list(result.scalars().all()), groups, generation=generation)
 
     @staticmethod
     async def preload_policies(db: AsyncSession, user_ids: list[str], team_ids: list[str],
@@ -1660,6 +1948,8 @@ class BudgetService:
         request_id: str,
         client: str | None = None,
         marker_ttl: int = 14400,
+        session_factory=None,
+        db_degraded: bool = False,
     ) -> list[dict]:
         """Admission-time 최악비용 예약 (check-then-act 창 제거).
 
@@ -1698,6 +1988,8 @@ class BudgetService:
         user_config_key = f"budget:config:user:{{{user_id}}}"
         team_usage_key = f"budget:team:{{{team_id}}}:{period}"
         team_config_key = f"budget:config:team:{{{team_id}}}"
+        user_gen_key = budget_generation_key("user", user_id)
+        team_gen_key = budget_generation_key("team", team_id)
 
         # D-3 와 동일: 개인 config 없음 + 팀 기본 cap D → 합성 config 를 ARGV 로.
         # 읽기는 멱등이라 일시 오류 전부 재시도 — 이 블록은 per-scope try 밖이라
@@ -1775,15 +2067,15 @@ class BudgetService:
         # 같은 슬롯이라 reserve/settle eval 안에서 원자적으로 갱신된다.
         # rebuild 의 pending 합산은 이 해시(HKEYS+필드별 GET)로 끝내 키스페이스
         # SCAN 을 돌지 않는다(R22 r1 S1).
-        scope_specs: list[tuple[str, str, str, str, str, str, str]] = [
+        scope_specs: list[tuple[str, str, str, str, str, str, str, str]] = [
             ("team", team_usage_key, team_config_key,
              f"budget:pending:team:{{{team_id}}}:{request_id}",
              f"budget:resvsum:team:{{{team_id}}}:{period}",
-             f"budget:pendingidx:team:{{{team_id}}}", request_id),
+             f"budget:pendingidx:team:{{{team_id}}}", request_id, team_gen_key),
             ("user", user_usage_key, user_config_key,
              f"budget:pending:user:{{{user_id}}}:{request_id}",
              f"budget:resvsum:user:{{{user_id}}}:{period}",
-             f"budget:pendingidx:user:{{{user_id}}}", request_id),
+             f"budget:pendingidx:user:{{{user_id}}}", request_id, user_gen_key),
         ]
         if client in PER_APP_BUDGET_CLIENTS:
             scope_specs.append((
@@ -1794,10 +2086,78 @@ class BudgetService:
                 f"budget:resvsum:user:{{{user_id}}}:{client}:{period}",
                 f"budget:pendingidx:client:{{{user_id}}}",
                 f"{client}:{request_id}",
+                user_gen_key,
             ))
 
+        async def _absence_proven(config_key: str, gen_key: str, scope: str) -> bool:
+            """현재 generation 에 대해 증명된 부재인가 — invalidation gap 과 구분."""
+            if scope == "team":
+                try:
+                    cur_raw = await redis.get(gen_key)
+                except Exception:
+                    return False
+                # generation 이 한 번도 관측되지 않았다면 정책 변경의 증거가 없다 —
+                # 기존 team_budget_unset fail-closed 의미를 그대로 둔다.
+                return (_redis_text(cur_raw) or "0") == "0"
+            try:
+                cur_raw, marker_raw = await redis.mget(
+                    [gen_key, f"{config_key}:none"]
+                )
+            except Exception:
+                return False
+            cur = _redis_text(cur_raw) or "0"
+            if cur == "0":
+                # invalidation 이 아직 없던 owner — 부재는 정책 변경 증거가 없는
+                # 기존 Q/pass 의미로 받아들인다.
+                return True
+            if not marker_raw:
+                return False
+            marker_txt = _redis_text(marker_raw)
+            try:
+                marker = json.loads(marker_txt)
+            except (TypeError, ValueError):
+                marker = None
+            if isinstance(marker, dict):
+                return str(marker.get("_gen", "")) == cur
+            # 구버전 평문 표지는 generation 이 아직 없을 때만 증거로 받는다.
+            return cur == "0"
+
+        async def _revalidate_reserve_scope(scope: str, config_key: str) -> None:
+            if session_factory is None or db_degraded:
+                raise BudgetBackendUnavailableError(
+                    "budget reserve revalidation unavailable"
+                )
+            dbx = _DbAccess(None, session_factory, db_degraded=db_degraded)
+            if scope == "team":
+                pk = _bd.PolicyCache.team_key(team_id)
+                async def load(s):
+                    await self._hydrate_team_config_cache(redis, s, team_id)
+                what = "budget.reserve_team_config"
+                negative = False
+            elif scope == "user":
+                pk = _bd.PolicyCache.user_key(user_id)
+                async def load(s):
+                    await self.ensure_config_cached(redis, s, user_id, force=True)
+                what = "budget.reserve_user_config"
+                negative = True
+            else:
+                pk = _bd.PolicyCache.client_key(user_id, client or "")
+                async def load(s):
+                    await self._hydrate_client_config_cache(
+                        redis, s, user_id, client or ""
+                    )
+                what = "budget.reserve_client_config"
+                negative = True
+            await self._resolve_missing_config(
+                redis, dbx, pk=pk, config_key=config_key, load=load,
+                what=what, negative_marker=negative,
+            )
+
         committed: list[dict] = []
-        for scope, usage_key, config_key, marker_key, resvsum_key, idx_key, idx_field in scope_specs:
+        for (
+            scope, usage_key, config_key, marker_key, resvsum_key,
+            idx_key, idx_field, gen_key,
+        ) in scope_specs:
             fallback = user_fallback if scope == "user" else ""
             try:
                 # request_id 마커 멱등 — 재실행은 EXISTS 가드가 dedup_hit 재생으로
@@ -1810,12 +2170,39 @@ class BudgetService:
                 async with asyncio.timeout(4.0):
                     raw = await call_with_transient_retry(
                         redis.eval,
-                        script, 5,
-                        usage_key, config_key, marker_key, resvsum_key, idx_key,
+                        script, 6,
+                        usage_key, config_key, marker_key, resvsum_key, idx_key, gen_key,
                         scope, est_str, fallback, marker_ttl, idx_field,
                         idempotent=True,
                     )
                 result = json.loads(raw)
+                if result.get("config_stale") or (
+                    result.get("config_present") is False
+                    and not await _absence_proven(config_key, gen_key, scope)
+                ):
+                    # invalidation gap/stale cache 는 부재로 해석하지 않는다 —
+                    # authoritative DB 로 한 번 재검증하고 같은 scope eval 을 재시도한다.
+                    try:
+                        await _revalidate_reserve_scope(scope, config_key)
+                        raw = await call_with_transient_retry(
+                            redis.eval,
+                            script, 6,
+                            usage_key, config_key, marker_key, resvsum_key, idx_key, gen_key,
+                            scope, est_str, fallback, marker_ttl, idx_field,
+                            idempotent=True,
+                        )
+                        result = json.loads(raw)
+                    except (HotDbUnavailable, _PolicyUnknown, _PolicyConflict,
+                            BudgetBackendUnavailableError) as conflict:
+                        await self._refund_guarded(redis, committed)
+                        raise BudgetBackendUnavailableError(
+                            "budget policy generation conflict"
+                        ) from conflict
+                    if result.get("config_stale"):
+                        await self._refund_guarded(redis, committed)
+                        raise BudgetBackendUnavailableError(
+                            "budget policy generation conflict"
+                        )
             except asyncio.CancelledError:
                 # 하드 취소(클라이언트 단절·외부 deadline)는 아래 Exception
                 # 경로를 안 탄다 — 커밋된 스코프가 마커/resvsum/usage 에
@@ -1845,7 +2232,11 @@ class BudgetService:
                     # 취소 전파를 가리지 말고 마커 TTL 복구 경로에 맡긴다.
                     logger.warning("budget_refund_spawn_loop_closed")
                 raise
-            except Exception:
+            except Exception as reserve_eval_error:
+                if isinstance(reserve_eval_error, PermissionError):
+                    # generation conflict/backend-unavailable 은 인프라 fail-open 으로
+                    # 삼키지 않고 호출부의 503 계약으로 전파한다.
+                    raise
                 # Redis 일시 장애 — fail-open 방향으로 둔다. 예약 없이 진행하면
                 # 기존(체크만 하는) 동작과 같아지므로 안전하다. 커밋분은 되돌린다.
                 logger.exception("budget_reserve_eval_failed", scope=scope)
@@ -1875,6 +2266,18 @@ class BudgetService:
                 if _gs().rl_fail_mode.strip().lower() == "closed":
                     raise PermissionError("budget_backend_unavailable")
                 return []
+
+            if result.get("settled_before"):
+                # 같은 request_id 의 이전 시도는 이미 settle/refund 됐다 — 이 호출은
+                # 재생이 아니라 새 예약 시도이므로 마커를 분리해 한 번만 재시도한다.
+                # 반대로 마커가 살아 있는 재전송은 Lua dedup_hit 경로를 그대로 탄다.
+                await self._refund_guarded(redis, committed)
+                fresh_id = f"{request_id}#fresh-{uuid4()}"
+                return await self.reserve_budget(
+                    redis, user_id, team_id, period, estimate, fresh_id,
+                    client=client, marker_ttl=marker_ttl,
+                    session_factory=session_factory, db_degraded=db_degraded,
+                )
 
             if result.get("config_present") is False:
                 if scope == "team":
@@ -2306,6 +2709,8 @@ class BudgetService:
         redis,
         db: AsyncSession,
         user_id: str,
+        *,
+        force: bool = False,
     ) -> None:
         """예산 설정이 Redis에 없으면 DB에서 조회하여 캐시.
 
@@ -2314,13 +2719,27 @@ class BudgetService:
         Python 기본값을 쓰지만, thresholds 는 migration 0041 이후 DB 컬럼
         (``alert_thresholds``)이 원천이다 — 예전에 여기서 기본값을 쓴 것이 운영자 설정을
         캐시 TTL(300초)마다 되돌린 원인이었다.
+
+        Generation fence: Redis fence 를 **DB 읽기 전에** 샘플하고, 쓰기는 같은
+        generation 일 때만 원자적으로 수용한다. 불일치는 _PolicyConflict — 부재/구값을
+        확정하지 않고 호출자가 재검증한다.
         """
         config_key = f"budget:config:user:{{{user_id}}}"
+        marker_key = f"{config_key}:none"
+        gen_key = budget_generation_key("user", user_id)
         if redis is None:
             return
         cached = await redis.get(config_key)
-        if cached:
+        if cached and not force:
             return
+
+        fence = await _sample_generation(redis, gen_key)
+        try:
+            expired = db.expire_all()
+            if asyncio.iscoroutine(expired):
+                await expired
+        except Exception:
+            pass
 
         # client IS NULL = USER total config (per-app rows는 별도 키로 캐시됨).
         # 필터 없으면 app 예산 유저에서 MultipleResultsFound.
@@ -2332,39 +2751,38 @@ class BudgetService:
             .where(BudgetConfig.is_active == True)  # noqa: E712
         )
         config = result.scalar_one_or_none()
+        pk = _bd.PolicyCache.user_key(user_id)
         if not config:
-            # 개인 예산 없음도 '알던 값' 이다 — DB 장애 중 이 사용자를 유예 창으로 보내지 않고,
-            # 정상 시에도 요청마다 같은 부재 조회를 반복하지 않게 프로세스 캐시에 남긴다(1c).
-            _bd.DEGRADED.policy.put(_bd.PolicyCache.user_key(user_id), None)
-        if config:
-            # app_clients 는 DB의 활성 per-app budget row에서 재구성 — 이 캐시 재생성이
-            # admin-api가 user-config JSON에 써둔 app_clients 를 덮어쓰지 않도록(free gate 보존).
-            # 활성 per-app 행과 enforced app-group 행의 union — 한 왕복은 그대로다.
-            # group-only cap 도 app_clients 게이트에 들어가야 부모 USER config 가 있는
-            # 사용자의 요청이 client tier 를 평가한다. legacy 다른 group 이름은 제외한다.
-            app_cfg_rows = select(BudgetConfig.client).where(
-                BudgetConfig.scope == BudgetScope.USER,
-                BudgetConfig.scope_id == user_id,
-                BudgetConfig.client.isnot(None),
-                BudgetConfig.is_active == True,  # noqa: E712
-            )
-            app_group_rows = select(UserAppGroupBudget.app_group).where(
-                UserAppGroupBudget.user_id == user_id,
-                UserAppGroupBudget.app_group.in_(APP_GROUP_CLIENTS),
-            )
-            app_rows = await db.execute(union(app_cfg_rows, app_group_rows))
-            app_clients = [c for c in app_rows.scalars().all() if c]
-            # ⚠️ 운영자 설정이 되돌아간 지점이었다. 이 재수화는 Redis 설정 키가
-            #    만료(ex=300)될 때마다 돌고, 예전에는 DB 에 저장된 값이 없어서
-            #    DEFAULT_THRESHOLDS 를 써 넣었다 — admin-api 가 방금 써 둔 운영자
-            #    임계값을 5분마다 조용히 덮었다. migration 0041 이후 DB 가 원천이다
-            #    (_user_config_data → _row_thresholds).
-            config_data = _user_config_data(config, app_clients)
-            _bd.DEGRADED.policy.put(_bd.PolicyCache.user_key(user_id), config_data)
-            # TTL 300s to match team/client hydrate + admin warmers. Without it a
-            # lost invalidation could leave this parent config stale-forever
-            # (P0-③ review fix). admin DEL is the durable path; TTL is the backstop.
-            await redis.set(config_key, json.dumps(config_data), ex=300)
+            # 개인 예산 없음도 '알던 값' 이다 — 단 부재 표지 쓰기도 generation
+            # fence 를 통과해야 확정한다.
+            if not await _publish_absence_fenced(
+                redis, marker_key, gen_key, fence, config_key
+            ):
+                raise _PolicyConflict("user absence generation conflict")
+            _bd.DEGRADED.policy.put(pk, None, generation=fence)
+            return
+
+        # app_clients 는 DB의 활성 per-app budget row에서 재구성 — 이 캐시 재생성이
+        # admin-api가 user-config JSON에 써둔 app_clients 를 덮어쓰지 않도록(free gate 보존).
+        app_cfg_rows = select(BudgetConfig.client).where(
+            BudgetConfig.scope == BudgetScope.USER,
+            BudgetConfig.scope_id == user_id,
+            BudgetConfig.client.isnot(None),
+            BudgetConfig.is_active == True,  # noqa: E712
+        )
+        app_group_rows = select(UserAppGroupBudget.app_group).where(
+            UserAppGroupBudget.user_id == user_id,
+            UserAppGroupBudget.app_group.in_(APP_GROUP_CLIENTS),
+        )
+        app_rows = await db.execute(union(app_cfg_rows, app_group_rows))
+        app_clients = [c for c in app_rows.scalars().all() if c]
+        config_data = _user_config_data(config, app_clients)
+        if not await _publish_config_fenced(
+            redis, config_key, gen_key, fence, config_data,
+            ttl=300, negative_key=marker_key,
+        ):
+            raise _PolicyConflict("user config generation conflict")
+        _bd.DEGRADED.policy.put(pk, config_data, generation=fence)
 
     async def _hydrate_team_config_cache(
         self,
@@ -2374,16 +2792,18 @@ class BudgetService:
     ) -> None:
         """TEAM budget config cache miss 시 DB에서 조회해 Redis에 SET (best-effort).
 
-        admin-api startup warmup 의 안전망:
-        - init SQL seed 예산 또는 post-startup 신규 팀 등 admin-api warmup 이후에
-          생성된 TEAM 예산이 아직 Redis에 없는 경우를 처리.
-        - 키가 없으면 do-nothing → Lua 가 team_budget_unset 을 정상 반환.
-
         ⚠️ 예외는 삼키지 않고 전파한다 — '조회 실패' 와 '행 없음' 을 구분해야 한다.
-           DB 오류를 삼키면 키 부재로 보여 Lua 가 team_budget_unset(429) 를 내고,
-           인프라 장애가 예산 미설정으로 오보된다. 전파되면 check_budget 의
-           바깥 try 가 DB fallback 으로 보낸다.
+           generation fence 샘플은 DB 읽기보다 앞서고, SET 은 fence 가 바뀌지
+           않았을 때만 원자적으로 수용된다.
         """
+        gen_key = budget_generation_key("team", team_id)
+        fence = await _sample_generation(redis, gen_key)
+        try:
+            expired = db.expire_all()
+            if asyncio.iscoroutine(expired):
+                await expired
+        except Exception:
+            pass
         result = await db.execute(
             select(BudgetConfig)
             .where(BudgetConfig.scope == BudgetScope.TEAM)
@@ -2395,14 +2815,20 @@ class BudgetService:
         if config is None or config.max_budget_usd is None:
             # T=NULL 'D-only' 행 — 키 부재로 두어 Lua 가 team_budget_unset
             # 으로 fail-closed 판정하게 한다(§3-1: 행 없음과 동일 취급).
-            _bd.DEGRADED.policy.put(_bd.PolicyCache.team_key(team_id), None)
+            _bd.DEGRADED.policy.put(
+                _bd.PolicyCache.team_key(team_id), None, generation=fence
+            )
             return
 
         config_data = _team_config_data(config)
-        _bd.DEGRADED.policy.put(_bd.PolicyCache.team_key(team_id), config_data)
         config_key = f"budget:config:team:{{{team_id}}}"
-        # TTL은 admin-api BUDGET_CONFIG_CACHE_TTL 과 일치 (5분)
-        await redis.set(config_key, json.dumps(config_data), ex=300)
+        if not await _publish_config_fenced(
+            redis, config_key, gen_key, fence, config_data, ttl=300
+        ):
+            raise _PolicyConflict("team config generation conflict")
+        _bd.DEGRADED.policy.put(
+            _bd.PolicyCache.team_key(team_id), config_data, generation=fence
+        )
         logger.info(
             "team_budget_config_hydrated",
             team_id=team_id,
@@ -2418,26 +2844,36 @@ class BudgetService:
     ) -> None:
         """Per-app (user, client) budget config cache miss 시 DB에서 조회해 SET.
 
-        P0-③ 안전망: admin 의 best-effort SET 이 유실되어 per-app config 키가
-        없을 때, gateway 가 DB 의 활성 per-app BudgetConfig 행과 1:1 app-group 행을
-        min() 으로 합성해 키를 재생성한다 — per-app 한도와 group-only 한도가 우회되지
-        않도록 한다. 키 shape 은 기존 per-app 설정과 같다(limit_usd, lowercase policy,
-        thresholds). 키가 없으면(두 정책 행 모두 없음) do-nothing → Lua 가
-        config_present=false 로 pass-through 한다.
-
-        ⚠️ 예외는 삼키지 않고 전파한다 — 조회 실패를 '행 없음' 으로 읽으면
-           per-app 예산이 조용히 우회된다(P0-③ 가 막으려던 바로 그 구멍).
-           전파되면 check_budget 의 바깥 try 가 DB fallback 으로 보낸다.
+        부재 표지와 positive 캐시 모두 user-owner generation fence 로 원자
+        게시한다 — invalidation gap 을 '정말 없음' 으로 오독하지 않는다.
         """
+        config_key = f"budget:config:user:{{{user_id}}}:{client}"
+        marker_key = f"{config_key}:none"
+        gen_key = budget_generation_key("user", user_id)
+        fence = await _sample_generation(redis, gen_key)
+        try:
+            expired = db.expire_all()
+            if asyncio.iscoroutine(expired):
+                await expired
+        except Exception:
+            pass
         config = await _load_effective_client_policy(db, user_id, client)
+        pk = _bd.PolicyCache.client_key(user_id, client)
         if config is None:
-            _bd.DEGRADED.policy.put(_bd.PolicyCache.client_key(user_id, client), None)
+            if not await _publish_absence_fenced(
+                redis, marker_key, gen_key, fence, config_key
+            ):
+                raise _PolicyConflict("client absence generation conflict")
+            _bd.DEGRADED.policy.put(pk, None, generation=fence)
             return
 
         config_data = _client_config_data(config)
-        _bd.DEGRADED.policy.put(_bd.PolicyCache.client_key(user_id, client), config_data)
-        config_key = f"budget:config:user:{{{user_id}}}:{client}"
-        await redis.set(config_key, json.dumps(config_data), ex=300)
+        if not await _publish_config_fenced(
+            redis, config_key, gen_key, fence, config_data,
+            ttl=300, negative_key=marker_key,
+        ):
+            raise _PolicyConflict("client config generation conflict")
+        _bd.DEGRADED.policy.put(pk, config_data, generation=fence)
         logger.info(
             "client_budget_config_hydrated",
             user_id=user_id,

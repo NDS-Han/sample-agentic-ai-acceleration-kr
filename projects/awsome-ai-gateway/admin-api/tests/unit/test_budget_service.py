@@ -176,8 +176,9 @@ class TestSetTeamBudget:
 
         synced = {}
 
-        async def _capture_sync(sid, **kw):
-            synced.update(kw)
+        async def _capture_sync(*, config_key, payload_template, expected_generation, ttl):
+            import json as _json
+            synced.update(_json.loads(payload_template))
 
         written = []
 
@@ -187,7 +188,7 @@ class TestSetTeamBudget:
         with patch("app.services.budget_service.UserRepository") as MockUserRepo, \
              patch("app.services.budget_service.BudgetRepository") as MockBudgetRepo, \
              patch("app.services.budget_service.audit_logger") as mock_audit, \
-             patch.object(budget_service, "_sync_redis_thresholds", side_effect=_capture_sync), \
+             patch.object(budget_service._cache_mgr, "invalidate_team_config_with_publish", side_effect=_capture_sync), \
              patch("app.services.budget_service.defer_redis_write_until_commit", side_effect=_immediate):
             MockUserRepo.return_value.get_team = AsyncMock(return_value=_team_mock(team_id))
             repo = MockBudgetRepo.return_value
@@ -199,8 +200,8 @@ class TestSetTeamBudget:
             await budget_service.set_team_budget(mock_session, team_id=team_id, data=data, actor=admin_user)
 
         assert written[0].policy == BudgetPolicy.SOFT_WARNING
-        assert synced["policy"] == BudgetPolicy.SOFT_WARNING
-        assert synced["alert_thresholds"] == [50, 75]
+        assert synced["policy"] == "soft_warning"
+        assert synced["thresholds"] == [50, 75]
 
     async def test_omitted_policy_thresholds_fall_back_when_nothing_stored(
         self, budget_service: BudgetService, mock_session: AsyncMock, admin_user: CurrentUser
@@ -211,6 +212,7 @@ class TestSetTeamBudget:
 
         fake_redis = MagicMock()
         fake_redis.get = AsyncMock(return_value=None)
+        fake_redis.eval = AsyncMock(return_value=1)
         budget_service._cache_mgr._redis = fake_redis
 
         written = []
@@ -998,7 +1000,8 @@ async def test_sync_redis_thresholds_sets_5min_ttl(budget_service):
     """
     team_id = uuid.UUID("00000000-0000-4000-a000-000000000001")
     fake_redis = MagicMock()
-    fake_redis.set = AsyncMock()
+    fake_redis.get = AsyncMock(return_value=None)
+    fake_redis.eval = AsyncMock(return_value=1)
     budget_service._cache_mgr._redis = fake_redis
 
     await budget_service._sync_redis_thresholds(
@@ -1008,11 +1011,12 @@ async def test_sync_redis_thresholds_sets_5min_ttl(budget_service):
         alert_thresholds=[80, 90, 100],
     )
 
-    fake_redis.set.assert_awaited_once()
-    args, kwargs = fake_redis.set.await_args
-    assert args[0] == f"budget:config:team:{{{team_id}}}"
-    assert kwargs.get("ex") == BUDGET_CONFIG_CACHE_TTL, (
-        f"TEAM budget config cache 는 5분 TTL 이어야 함 (Z 정책)"
+    fake_redis.eval.assert_awaited_once()
+    args, kwargs = fake_redis.eval.await_args
+    assert args[2] == f"budget:configgen:team:{{{team_id}}}"
+    assert args[3] == f"budget:config:team:{{{team_id}}}"
+    assert args[6] == str(BUDGET_CONFIG_CACHE_TTL), (
+        "TEAM budget config cache 는 5분 TTL 이어야 함 (Z 정책)"
     )
 
 
@@ -1037,7 +1041,8 @@ async def test_warm_team_budget_cache_writes_all_active_team_configs(
     cfg2.policy = BudgetPolicy.HARD_BLOCK
 
     fake_redis = MagicMock()
-    fake_redis.set = AsyncMock()
+    fake_redis.get = AsyncMock(return_value=None)
+    fake_redis.eval = AsyncMock(return_value=1)
     budget_service._cache_mgr._redis = fake_redis
 
     with patch("app.services.budget_service.BudgetRepository") as BRepo:
@@ -1045,10 +1050,10 @@ async def test_warm_team_budget_cache_writes_all_active_team_configs(
         count = await budget_service.warm_team_budget_cache(mock_session)
 
     assert count == 2
-    assert fake_redis.set.call_count == 2
+    assert fake_redis.eval.call_count == 2
 
     # Redis Cluster hash-tag braces 포함 여부 확인
-    keys_called = [c.args[0] for c in fake_redis.set.call_args_list]
+    keys_called = [c.args[3] for c in fake_redis.eval.call_args_list]
     assert f"budget:config:team:{{{team_id_1}}}" in keys_called
     assert f"budget:config:team:{{{team_id_2}}}" in keys_called
 
@@ -1600,7 +1605,7 @@ class TestReviewFixes:
                 mock_session, team_id=team_id, value=Decimal("20"), actor=admin_user,
             )
 
-        mock_redis.delete.assert_awaited()
+        mock_redis.eval.assert_awaited()
 
     async def test_over_precision_rejected_by_service_not_schema(
         self, budget_service: BudgetService, mock_session: AsyncMock, admin_user: CurrentUser

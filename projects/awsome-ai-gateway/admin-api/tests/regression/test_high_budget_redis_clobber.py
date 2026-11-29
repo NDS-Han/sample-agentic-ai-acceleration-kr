@@ -124,7 +124,7 @@ def test_login_path_does_not_write_the_user_config_key():
     """``_cache_for_gateway`` 는 DEL 만 한다 — SET 의 모든 형태(raw set,
     병합 헬퍼)를 금지한다."""
     code = _executable_code(_SVC / "cli_service.py", "_cache_for_gateway")
-    assert "attr='delete'" in code, "로그인 경로가 키를 DEL 하지 않는다"
+    assert "bump_budget_generation_and_delete" in code, "로그인 경로가 fence bump+DEL helper를 쓰지 않는다"
     assert "write_user_budget_config" not in code, (
         "로그인 경로가 SET 헬퍼를 쓴다 — DEL-only 위반"
     )
@@ -135,7 +135,7 @@ def test_internal_issue_key_does_not_write_the_user_config_key():
     """``/internal/test/issue-key`` 도 DEL-only — 예전엔 ex= 없는 raw set
     으로 TTL 까지 버렸다."""
     code = _executable_code(_ROUTERS / "internal.py", "test_issue_key")
-    assert "attr='delete'" in code
+    assert "bump_budget_generation_and_delete" in code
     assert "attr='set'" not in code, "internal 경로가 raw redis.set 을 쓴다"
 
 
@@ -174,7 +174,6 @@ def test_admin_api_never_sets_the_user_config_key():
     안전해 대상이 아니다.
     """
     import ast
-    import re
 
     violations = []
     for py in (_SVC.parent).rglob("*.py"):

@@ -109,6 +109,150 @@ async def publish_gateway_model_invalidation(
                        clients=len(payload["routing_clients"]))
 
 
+
+# Budget policy coherence fence. The generation key shares the owner hash tag
+# with every config/usage key of that owner, so Redis Cluster keeps the fence
+# and the keys it guards in one hash slot.
+_BUDGET_USER_CONFIG_RE = __import__("re").compile(
+    r"^budget:config:user:\{([^{}]+)\}(?::([^:]+))?$"
+)
+_BUDGET_TEAM_CONFIG_RE = __import__("re").compile(
+    r"^budget:config:team:\{([^{}]+)\}$"
+)
+_BUDGET_GEN_PREFIX = "budgetcfg:"
+_BUDGET_BUMP_DEL_LUA = """
+local gen = redis.call('INCR', KEYS[1])
+for i = 2, #KEYS do
+  redis.call('DEL', KEYS[i])
+end
+return gen
+"""
+
+
+def budget_generation_key_for_config(key: str) -> str | None:
+    """Return the per-owner generation fence key for a budget config key."""
+    m = _BUDGET_USER_CONFIG_RE.match(key)
+    if m:
+        return f"budget:configgen:user:{{{m.group(1)}}}"
+    m = _BUDGET_TEAM_CONFIG_RE.match(key)
+    if m:
+        return f"budget:configgen:team:{{{m.group(1)}}}"
+    return None
+
+
+def budget_invalidation_keys_for_config(key: str) -> list[str]:
+    """Config key plus the negative markers guarded by the same owner fence."""
+    keys = [key]
+    m = _BUDGET_USER_CONFIG_RE.match(key)
+    if m:
+        uid, client = m.group(1), m.group(2)
+        if client:
+            keys.append(f"budget:config:user:{{{uid}}}:{client}:none")
+        else:
+            keys.append(f"budget:config:user:{{{uid}}}:none")
+    return keys
+
+
+def budget_invalidation_groups(keys: list[str]) -> tuple[dict[str, list[str]], list[str]]:
+    """Group budget config invalidations by owner fence; return (groups, other)."""
+    groups: dict[str, list[str]] = {}
+    other: list[str] = []
+    for key in keys:
+        gen = budget_generation_key_for_config(key)
+        if gen is None:
+            other.append(key)
+            continue
+        bucket = groups.setdefault(gen, [])
+        for k in budget_invalidation_keys_for_config(key):
+            if k not in bucket:
+                bucket.append(k)
+    return groups, other
+
+
+
+
+_TEAM_COMMIT_UPDATE_LUA = """
+local cur = redis.call('GET', KEYS[1]) or '0'
+local newgen = redis.call('INCR', KEYS[1])
+redis.call('DEL', KEYS[2])
+if cur == ARGV[1] then
+  local payload = string.gsub(ARGV[2], '__GEN__', tostring(newgen))
+  redis.call('SET', KEYS[2], payload, 'EX', tonumber(ARGV[3]))
+  return 1
+end
+return 0
+"""
+
+_TEAM_PUBLISH_IF_UNRACED_LUA = """
+local cur = tonumber(redis.call('GET', KEYS[1]) or '0')
+local expected = tonumber(ARGV[1]) or 0
+if cur ~= expected and (ARGV[4] ~= '1' or cur ~= expected + 1) then
+  return 0
+end
+local payload = string.gsub(ARGV[2], '__GEN__', tostring(cur))
+redis.call('SET', KEYS[2], payload, 'EX', tonumber(ARGV[3]))
+return 1
+"""
+
+
+async def read_budget_generation_fence(redis, config_key: str) -> str | None:
+    """Sample the owner fence before a budget mutation is committed.
+
+    ``None`` means Redis could not be read — callers must skip the positive
+    warm write but still attempt (and record) the invalidation action.
+    """
+    gen = budget_generation_key_for_config(config_key)
+    if gen is None:
+        return None
+    try:
+        raw = await redis.get(gen)
+    except Exception:
+        return None
+    if isinstance(raw, bytes):
+        raw = raw.decode()
+    return str(raw or "0")
+
+
+async def publish_team_config_if_unraced(redis, config_key: str,
+                                         payload_template: str,
+                                         expected_generation: str | None,
+                                         ttl: int,
+                                         *,
+                                         allow_own_increment: bool = False) -> bool:
+    """Publish an absolute team config only while no newer owner generation exists.
+
+    Warm/startup writes do not own any invalidation increment, so only an
+    unchanged fence may publish. Mutation-time warm writes use the combined
+    INCR+DEL+publish action instead of this helper; accepting expected+1 here
+    would make an unrelated single invalidation indistinguishable from the
+    writer's own increment.
+    """
+    if expected_generation is None:
+        return False
+    gen = budget_generation_key_for_config(config_key)
+    if gen is None:
+        return False
+    ok = await redis.eval(
+        _TEAM_PUBLISH_IF_UNRACED_LUA, 2, gen, config_key,
+        str(expected_generation), payload_template, str(ttl),
+        "1" if allow_own_increment else "0",
+    )
+    return bool(ok)
+
+
+async def bump_budget_generation_and_delete(redis, keys: list[str]) -> None:
+    """Atomically bump the owner fence and DEL all keys guarded by it.
+
+    The Lua script is the whole post-commit invalidation action for budget
+    config keys: generation increment and DEL are indivisible, so a reader can
+    never observe the old generation together with the missing config and
+    republish a stale DB snapshot as if it were current.
+    """
+    groups, _ = budget_invalidation_groups(keys)
+    for gen, grouped in groups.items():
+        await redis.eval(_BUDGET_BUMP_DEL_LUA, len(grouped) + 1, gen, *grouped)
+
+
 class CacheInvalidationManager:
     """Best-effort Redis DEL with failure logging and manual retry support."""
 
@@ -125,7 +269,12 @@ class CacheInvalidationManager:
         if not keys:
             return
 
-        for key in keys:
+        budget_groups, plain_keys = budget_invalidation_groups(keys)
+
+        # Plain keys keep the legacy DEL behaviour. Budget config keys are
+        # different: INCR(owner fence)+DEL must be one action, and failure of
+        # that whole action is what the recovery table records.
+        for key in plain_keys:
             try:
                 await self._redis.delete(key)
                 logger.debug("cache.invalidated", key=key)
@@ -133,6 +282,21 @@ class CacheInvalidationManager:
                 logger.warning("cache.invalidation_failed", key=key, exc_info=True)
                 if session:
                     await self._record_failure(session, key)
+
+        for gen, grouped in budget_groups.items():
+            try:
+                await self._redis.eval(
+                    _BUDGET_BUMP_DEL_LUA, len(grouped) + 1, gen, *grouped
+                )
+                logger.debug("cache.invalidated_budget_generation", key=gen, keys=len(grouped))
+            except Exception:
+                logger.warning("cache.budget_invalidation_failed", key=gen, exc_info=True)
+                if session:
+                    await self._record_failure(
+                        session,
+                        f"{_BUDGET_GEN_PREFIX}{gen}",
+                        context={"keys": list(grouped)},
+                    )
 
         await publish_gateway_auth_invalidation(self._redis, keys)
         await publish_gateway_model_invalidation(self._redis, keys)
@@ -264,8 +428,77 @@ class CacheInvalidationManager:
             pipe.sadd(new_key, *members)
             await pipe.execute()
             return
-        await self._redis.delete(key)
+        if key.startswith(_BUDGET_GEN_PREFIX):
+            gen = key[len(_BUDGET_GEN_PREFIX):]
+            keys = list((failure.context or {}).get("keys") or [])
+            if not keys:
+                raise RuntimeError(f"budget invalidation retry missing keys: {key}")
+            publish = (failure.context or {}).get("team_publish")
+            if publish is not None:
+                await self._redis.eval(
+                    _TEAM_COMMIT_UPDATE_LUA, 2, gen, keys[0],
+                    str((failure.context or {}).get("expected_generation", "0")),
+                    publish,
+                    str((failure.context or {}).get("ttl", 300)),
+                )
+            else:
+                await self._redis.eval(
+                    _BUDGET_BUMP_DEL_LUA, len(keys) + 1, gen, *keys
+                )
+            return
+        # Legacy rows contain the raw config key. Retrying them must replay the
+        # atomic bump+DEL action, not degrade to a DEL alone.
+        if budget_generation_key_for_config(key):
+            await bump_budget_generation_and_delete(self._redis, [key])
+        else:
+            await self._redis.delete(key)
         await publish_gateway_model_invalidation(self._redis, [key])
+
+    async def invalidate_team_config_with_publish(
+        self,
+        *,
+        config_key: str,
+        payload_template: str,
+        expected_generation: str | None,
+        ttl: int,
+    ) -> None:
+        """Post-commit team update as one action: bump+DEL+(conditional) publish.
+
+        If a newer generation is already present, the invalidation still happens
+        but the older commit's payload is not published; the gateway rehydrates
+        the newest DB row on the next miss. Failure records payload/fence context
+        so recovery replays the whole action rather than degrading to DEL alone.
+        """
+        gen = budget_generation_key_for_config(config_key)
+        if gen is None:
+            raise RuntimeError("team budget commit update needs a generation key")
+        # Fence sampling may have failed before the commit while Redis was down.
+        # The post-commit action must still be attempted (and failure recorded):
+        # use an impossible fence so the script performs INCR+DEL but cannot
+        # publish a positive payload whose baseline is unknown.
+        expected = str(expected_generation) if expected_generation is not None else "__unknown__"
+        try:
+            await self._redis.eval(
+                _TEAM_COMMIT_UPDATE_LUA, 2, gen, config_key,
+                expected, payload_template, str(ttl),
+            )
+        except Exception:
+            logger.warning("cache.team_budget_commit_update_failed", key=gen, exc_info=True)
+            from app.core.db import AsyncSessionLocal
+
+            async with AsyncSessionLocal() as s2:
+                await self._record_failure(
+                    s2,
+                    f"{_BUDGET_GEN_PREFIX}{gen}",
+                    context={
+                        "keys": [config_key],
+                        "team_publish": payload_template,
+                        "expected_generation": expected,
+                        "ttl": ttl,
+                    },
+                )
+                await s2.commit()
+            raise
 
     async def live_vk_hashes(self, team_id: uuid.UUID) -> list[str]:
         """``team:vk_hashes:{tid}`` 역인덱스에서 **살아있는** VK 해시만 반환한다.

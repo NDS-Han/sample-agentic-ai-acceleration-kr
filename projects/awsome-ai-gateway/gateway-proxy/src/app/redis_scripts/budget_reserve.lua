@@ -51,6 +51,7 @@ _fix_type('budget:settled:' .. string.sub(marker_key, 16), 'string')
 _fix_type(KEYS[4], 'string')
 if KEYS[5] then _fix_type(KEYS[5], 'hash') end
 
+local gen_key = KEYS[6]
 local scope_label = ARGV[1]
 local estimate = tonumber(ARGV[2]) or 0
 if estimate < 0 then estimate = 0 end  -- 음수 추정치가 usage 를 내리는 것 방어
@@ -143,8 +144,10 @@ if redis.call('GET', 'budget:settled:' .. string.sub(marker_key, 16)) then
 end
 
 local cfg_raw = redis.call('GET', config_key)
+local fallback_used = false
 if not cfg_raw and ARGV[3] and ARGV[3] ~= '' then
     cfg_raw = ARGV[3]
+    fallback_used = true
 end
 if not cfg_raw then
     -- 설정 없음 → 예약도 없다. 호출자가 scope 정책(user/client: pass, team: deny) 적용.
@@ -162,6 +165,27 @@ end
 if scope_label == 'team'
     and (config.limit_usd == nil or config.limit_usd == cjson.null) then
     return reply(true, false, nil, 0, 0, false)
+end
+
+-- owner generation fence — budget_check.lua 와 같은 계약. stale/untagged
+-- 캐시는 '없음' 이 아니라 config_stale=true 로 돌려 호출자가 DB 재검증을
+-- 하게 한다(예약 경로가 무제한 스코프로 오독하지 않게).
+local current_gen = '0'
+if gen_key then current_gen = redis.call('GET', gen_key) or '0' end
+local cfg_gen = config._gen
+if cfg_gen == cjson.null then cfg_gen = nil end
+if not fallback_used and ((cfg_gen ~= nil and tostring(cfg_gen) ~= tostring(current_gen))
+    or (cfg_gen == nil and tostring(current_gen) ~= '0')) then
+    return cjson.encode({
+        allowed = true,
+        reserved = false,
+        reason = cjson.null,
+        used_usd = 0,
+        limit_usd = 0,
+        scope = scope_label,
+        config_present = false,
+        config_stale = true,
+    })
 end
 
 local limit = tonumber(config.limit_usd) or 0

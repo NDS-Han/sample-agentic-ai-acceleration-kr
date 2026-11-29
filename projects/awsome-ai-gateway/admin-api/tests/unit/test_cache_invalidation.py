@@ -217,3 +217,91 @@ class TestLiveVkHashes:
         mgr = CacheInvalidationManager(redis)
 
         assert await mgr.live_vk_hashes(uuid.uuid4()) == []
+
+
+class TestBudgetGenerationInvalidation:
+    async def test_budget_config_invalidate_bumps_generation_and_deletes_atomically(self):
+        pytest.importorskip("fakeredis")
+        from fakeredis import aioredis as fr
+
+        redis = fr.FakeRedis(decode_responses=True)
+        key = "budget:config:user:{u1}"
+        await redis.set(key, '{"limit_usd":"100"}')
+        mgr = CacheInvalidationManager(redis)
+
+        await mgr.invalidate([key])
+
+        assert await redis.get("budget:configgen:user:{u1}") == "1"
+        assert await redis.get(key) is None
+        assert await redis.get(f"{key}:none") is None
+        await redis.aclose()
+
+    async def test_budget_failure_records_whole_action_context(self):
+        redis = AsyncMock()
+        redis.eval = AsyncMock(side_effect=Exception("Redis down"))
+        session = AsyncMock()
+        session.add = MagicMock()
+        mgr = CacheInvalidationManager(redis)
+
+        await mgr.invalidate(["budget:config:user:{u1}"], session=session)
+
+        recorded = session.add.call_args[0][0]
+        assert recorded.cache_key == "budgetcfg:budget:configgen:user:{u1}"
+        assert "budget:config:user:{u1}" in recorded.context["keys"]
+        assert "budget:config:user:{u1}:none" in recorded.context["keys"]
+
+    async def test_legacy_budget_failure_retry_replays_bump_not_plain_delete(self):
+        redis = AsyncMock()
+        redis.eval = AsyncMock(return_value=1)
+        mgr = CacheInvalidationManager(redis)
+        failure = MagicMock()
+        failure.cache_key = "budget:config:user:{u1}"
+        failure.context = {}
+
+        await mgr._retry_one(failure)
+
+        redis.eval.assert_awaited_once()
+        redis.delete.assert_not_awaited()
+
+    async def test_team_publish_failure_retry_replays_whole_commit_action(self):
+        from app.core.cache_invalidation import _TEAM_COMMIT_UPDATE_LUA
+
+        redis = AsyncMock()
+        redis.eval = AsyncMock(return_value=1)
+        mgr = CacheInvalidationManager(redis)
+        failure = MagicMock()
+        failure.cache_key = "budgetcfg:budget:configgen:team:{t1}"
+        failure.context = {
+            "keys": ["budget:config:team:{t1}"],
+            "team_publish": '{"limit_usd":"100","_gen":"__GEN__"}',
+            "expected_generation": "0",
+            "ttl": 300,
+        }
+
+        await mgr._retry_one(failure)
+
+        args = redis.eval.await_args.args
+        assert args[0] == _TEAM_COMMIT_UPDATE_LUA
+        assert args[2] == "budget:configgen:team:{t1}"
+        assert args[3] == "budget:config:team:{t1}"
+        redis.delete.assert_not_awaited()
+
+    async def test_team_publish_unsampled_fence_still_attempts_invalidation(self):
+        redis = AsyncMock()
+        redis.eval = AsyncMock(side_effect=ConnectionError("redis down"))
+        mgr = CacheInvalidationManager(redis)
+        recorded = []
+
+        async def _record(session, key, context=None):
+            recorded.append((key, context))
+
+        mgr._record_failure = _record
+        with pytest.raises(ConnectionError):
+            await mgr.invalidate_team_config_with_publish(
+                config_key="budget:config:team:{t1}",
+                payload_template='{"_gen":"__GEN__"}',
+                expected_generation=None,
+                ttl=300,
+            )
+        assert redis.eval.await_args.args[4] == "__unknown__"
+        assert recorded and recorded[0][1]["expected_generation"] == "__unknown__"

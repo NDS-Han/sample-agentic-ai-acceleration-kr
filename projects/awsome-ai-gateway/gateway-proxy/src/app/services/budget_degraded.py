@@ -56,6 +56,10 @@ class PolicyCache:
         self.cache: LocalCache[dict] = LocalCache(
             ttl=refresh_sec, max_stale=stale_max_sec, max_entries=max_entries, clock=clock
         )
+        #: policy key → Redis owner generation observed when this snapshot was read.
+        # LocalCache eviction has no hook; bound this side map explicitly.
+        self.generations: dict[tuple, str] = {}
+        self.max_entries = max_entries
 
     @staticmethod
     def team_key(team_id: str) -> tuple:
@@ -69,8 +73,17 @@ class PolicyCache:
     def client_key(user_id: str, client: str) -> tuple:
         return ("client", user_id, client)
 
-    def put(self, key: tuple, value: dict | None) -> None:
+    def put(self, key: tuple, value: dict | None, *, generation: str | None = None) -> None:
         self.cache.put(key, ABSENT if value is None else value)
+        if generation is None:
+            self.generations.pop(key, None)
+        else:
+            if len(self.generations) >= self.max_entries:
+                self.generations.clear()
+            self.generations[key] = str(generation)
+
+    def generation(self, key: tuple) -> str | None:
+        return self.generations.get(key)
 
     def fresh(self, key: tuple) -> dict | None:
         return self.cache.get_fresh(key)
@@ -178,6 +191,7 @@ class BudgetDegraded:
     def reset(self) -> None:
         self.refresh_retry_at.clear()
         self.policy.cache.clear()
+        self.policy.generations.clear()
         self.known.cache.clear()
         self.grace.started_at = None
         self.redis_breaker.reset()
