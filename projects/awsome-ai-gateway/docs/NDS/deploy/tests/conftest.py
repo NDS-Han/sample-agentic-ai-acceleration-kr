@@ -36,6 +36,8 @@ def _fail_closed_platform_boundaries(monkeypatch):
     def guarded_run(argv, *args, **kwargs):
         av = _argv_list(argv)
         exe = Path(av[0]).name.lower() if av else ""
+        if exe == "helm" and len(av) > 1 and av[1] == "template":
+            return real_run(argv, *args, **kwargs)
         if exe in _PLATFORM_COMMANDS:
             raise AssertionError(
                 "deploy 테스트가 mock 되지 않은 플랫폼 명령을 호출했습니다: "
