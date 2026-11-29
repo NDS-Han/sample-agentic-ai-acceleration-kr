@@ -792,8 +792,21 @@ async def test_mirror_app_group_budget_crud_and_has_total_budget(env):
     c, sm = env["client"], env["sm"]
     t = await _issue_mirror(c)
     h = {"Authorization": f"Bearer {t['token']}", "X-Forwarded-For": "10.0.0.3"}
-    uid, tid = await _mk_user(sm, provider="sts")
-    # app-group cap 은 부모 총액/per-app cap 없이도 저장되고 gateway 가 집행한다.
+    tid = await _mk_team(sm, f"AgB{uuid.uuid4().hex[:6]}")
+    uid, _ = await _mk_user(sm, provider="sts", team_id=tid)
+    # 부모 총액/per-app cap 이 없는 팀 멤버다 — app-group cap 은 그 둘 없이도 저장되고
+    # gateway 가 집행한다. scope='USER' 행은 부모 총액(client NULL)과 per-app 행을 모두 포함한다.
+    rows = await _q(
+        sm,
+        "SELECT client, max_budget_usd FROM budget.budget_configs WHERE scope='USER' AND scope_id=:i",
+        i=uid,
+    )
+    assert rows == []
+    r = await c.get(f"/aicm/v1/admin/budgets/user/{uid}/apps", headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["apps"] == []
+    assert r.json()["has_total_budget"] is False
+    env["redis"].deleted.clear()
     r = await c.put(
         f"/aicm/v1/admin/budgets/user/{uid}/app-group/cowork",
         json={"max_budget_usd": "12.3456"}, headers=h,
@@ -817,6 +830,28 @@ async def test_mirror_app_group_budget_crud_and_has_total_budget(env):
     await asyncio.sleep(0.05)
     assert expected.issubset(set(env["redis"].deleted)), env["redis"].deleted
     assert not any("budget:user:" in k for k in env["redis"].deleted), env["redis"].deleted
+    rows = await _q(sm, "SELECT app_group FROM budget.user_app_group_budgets WHERE user_id=:i", i=uid)
+    assert rows == []
+
+
+async def test_mirror_app_group_budget_teamless_user_is_forbidden_without_mutation(env):
+    c, sm = env["client"], env["sm"]
+    t = await _issue_mirror(c)
+    h = {"Authorization": f"Bearer {t['token']}", "X-Forwarded-For": "10.0.0.3"}
+    uid, _ = await _mk_user(sm, provider="sts")
+    env["redis"].deleted.clear()
+    r = await c.put(
+        f"/aicm/v1/admin/budgets/user/{uid}/app-group/cowork",
+        json={"max_budget_usd": "12.3456"}, headers=h,
+    )
+    assert r.status_code == 403, r.text
+    assert r.json()["error"]["code"] == "user_not_in_team"
+    rows = await _q(sm, "SELECT app_group FROM budget.user_app_group_budgets WHERE user_id=:i", i=uid)
+    assert rows == []
+    r = await c.get(f"/aicm/v1/admin/budgets/user/{uid}/app-groups", headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["app_groups"] == []
+    assert not any(str(uid) in k for k in env["redis"].deleted), env["redis"].deleted
 
 
 async def test_app_group_invalid_name_is_422_with_admin_mirror_parity(env):

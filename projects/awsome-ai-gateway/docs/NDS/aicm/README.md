@@ -45,6 +45,24 @@ Notable semantics:
   The mirror does not use the idempotency framework; all other contract mutations are naturally
   idempotent absolute-set operations, which is what makes the client retry policy safe.
 
+## User registration and team assignment before budget writes
+
+User budget writes are team-scoped. Before calling `PUT /admin/budgets/user/{id}`,
+`PUT /admin/budgets/user/{id}/app/{client}`, or
+`PUT /admin/budgets/user/{id}/app-group/{group}`, provision the user in the gateway and verify
+that the gateway user has a team. The client sequence is:
+
+1. Put the user in the correct Cognito team group, or ensure the SAML/ADFS group claim carries
+   the mapped team group.
+2. Call `POST /admin/users/sync-cognito/user/{username}` (or the group/full sync endpoint when
+   reconciling several users) to register or update the gateway user.
+3. Use the returned/listed gateway `user_id`; confirm with
+   `GET /admin/users?email=<gateway-email>` that `team_id` is non-null before the first budget write.
+
+If the user exists but has no team, the app-group `PUT` fails with 403 `user_not_in_team`; no
+group-budget row is written and no budget-cache invalidation is scheduled. Correct the group or
+team mapping and re-run sync before retrying the budget write.
+
 ## Authentication and token lifecycle
 
 Mirror calls use:
