@@ -27,6 +27,16 @@ render는 admin-api env로 `AICM_API_ENABLED` 와 `COGNITO_FEDERATED_PROVIDER_NA
 - `PUT /admin/budgets/spent`는 누적 사용액을 절대값으로 설정합니다. App-group은 `claude-code`와 `cowork`에 1:1로 적용되며 앱별 한도와 그룹 한도 중 작은 값이 유효합니다. 0은 해당 앱 차단이며, 삭제하면 독립적인 앱별 한도가 다시 적용됩니다.
 - 관리자·서비스 계정·시스템 사용자는 통합 주체의 변경으로부터 보호됩니다. 보호 대상이 포함된 사용자 예산 배치는 전체가 거부되며 감사 기록에 남습니다.
 
+## 사용자 등록과 팀 배정 순서
+
+사용자 예산 쓰기는 팀에 속한 사용자를 대상으로 합니다. 사용자 총액, 앱별 예산, app-group 예산의 `PUT`을 호출하기 전에 사용자를 gateway에 등록하고 팀 배정이 완료됐는지 확인하십시오.
+
+1. 사용자를 올바른 Cognito 팀 그룹에 넣거나, SAML/ADFS 그룹 클레임이 매핑된 팀 그룹을 전달하는지 확인합니다.
+2. `POST /admin/users/sync-cognito/user/{username}`을 호출해 gateway 사용자를 등록하거나 갱신합니다. 여러 사용자를 맞출 때는 그룹/전체 동기화를 사용합니다.
+3. 응답 또는 사용자 조회의 gateway `user_id`를 사용하고, 첫 예산 쓰기 전에 `GET /admin/users?email=<gateway-email>`에서 `team_id`가 null이 아닌지 확인합니다.
+
+팀이 없는 사용자에게 app-group `PUT`을 보내면 403 `user_not_in_team`으로 거부되고 group-budget 행은 저장되지 않으며 예산 캐시 무효화도 예약되지 않습니다. 그룹/팀 매핑을 고친 뒤 동기화를 다시 실행하고 나서 예산 쓰기를 재시도하십시오.
+
 ## Rollback — stage 3 → 2
 
 AICM을 끄는 순서가 먼저입니다. `features.aicm_adfs_provider` 를 비우고 배포해 scoped access가 닫혔는지 확인한 뒤에만 ADFS provider 제거나 그룹 권한 정본 변경을 진행합니다. 선택된 provider는 AICM이 켜져 있는 동안 teardown helper가 파일 변경 없이 거부합니다. stage-2로 되돌리면 복원된 `custom:groups` 매핑과 실제 테스트 로그인을 다시 확인합니다.

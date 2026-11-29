@@ -83,7 +83,7 @@
       "number": 14,
       "method": "PUT",
       "path": "/admin/budgets/user/{id}/app-group/{group}",
-      "semantics": ""
+      "semantics": "user must be registered and assigned to a team; teamless users get 403 user_not_in_team and no budget mutation"
     },
     {
       "number": 15,

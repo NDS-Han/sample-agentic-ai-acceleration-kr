@@ -1921,7 +1921,7 @@
         ]
       },
       "put": {
-        "description": "app-group budget upsert — 해당 앱의 per-app budget 과 min() 으로 gateway 집행.",
+        "description": "app-group budget upsert — 해당 앱의 per-app budget 과 min() 으로 gateway 집행.\n\n대상 사용자는 먼저 gateway 에 등록되고 team 에 배정돼 있어야 한다. team 이 없으면\n403 `user_not_in_team` 으로 거부하고 group budget 을 저장하지 않는다.",
         "operationId": "aicm_set_user_app_group_budget",
         "parameters": [
           {

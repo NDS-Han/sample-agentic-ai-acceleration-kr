@@ -352,7 +352,11 @@ async def set_user_app_group_budget(
     user: CurrentUser = Depends(require_admin_or_team_leader),
     session: AsyncSession = Depends(get_db_session),
 ):
-    """app-group budget upsert — 해당 앱의 per-app budget 과 min() 으로 gateway 집행."""
+    """app-group budget upsert — 해당 앱의 per-app budget 과 min() 으로 gateway 집행.
+
+    대상 사용자는 먼저 gateway 에 등록되고 team 에 배정돼 있어야 한다. team 이 없으면
+    403 `user_not_in_team` 으로 거부하고 group budget 을 저장하지 않는다.
+    """
     svc: BudgetService = request.app.state.budget_service
     await svc.set_user_app_group_budget(
         session,
