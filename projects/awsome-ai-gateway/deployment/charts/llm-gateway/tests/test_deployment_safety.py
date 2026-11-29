@@ -22,7 +22,9 @@
 
 from __future__ import annotations
 
+import ast
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -37,14 +39,45 @@ PROD_VALUES = CHART / "values-eks-fargate-prod.yaml"
 LOADTEST_VALUES = CHART / "values-eks-fargate-prod-loadtest.yaml"
 
 
-def _lifespan_drain_budget() -> int:
-    """gateway-proxy main.py 의 lifespan 종료 drain 예산을 소스에서 읽는다 —
-    하드코딩하면 코드가 바뀌어도 테스트가 조용히 녹는다(R24-N14r2)."""
-    import re
-    src = (CHART.parents[2] / "gateway-proxy" / "src" / "app" / "main.py").read_text()
-    m = re.search(r"_shutdown_deadline\s*=\s*\S+\s*\+\s*([\d.]+)", src)
-    assert m, "main.py 에 _shutdown_deadline 예산 상수를 찾지 못했다"
-    return int(float(m.group(1)))
+def _settings_numeric_default(field_name: str) -> float:
+    """gateway-proxy Settings 의 numeric default 를 AST 로 읽는다.
+
+    실행 환경이 아니라 선언된 기본값이 대상이므로 app 패키지를 import 하지
+    않는다(import 시 pydantic/env 의존이 테스트 경계를 넘는다)."""
+    src = CHART.parents[2] / "gateway-proxy" / "src" / "app" / "config.py"
+    tree = ast.parse(src.read_text(), filename=str(src))
+    for node in tree.body:
+        if not (isinstance(node, ast.ClassDef) and node.name == "Settings"):
+            continue
+        for stmt in node.body:
+            if not (isinstance(stmt, ast.AnnAssign)
+                    and isinstance(stmt.target, ast.Name)
+                    and stmt.target.id == field_name):
+                continue
+            value = stmt.value
+            if isinstance(value, ast.Call):
+                for kw in value.keywords:
+                    if kw.arg == "default":
+                        return float(ast.literal_eval(kw.value))
+            elif value is not None:
+                return float(ast.literal_eval(value))
+    raise AssertionError(f"config.py Settings.{field_name} 기본값을 찾지 못했다")
+
+
+def _lifespan_drain_budget(env: dict[str, str | None]) -> float:
+    """유효 lifespan 종료 예산 — Settings 기본값을 렌더된 env override 가 덮는다."""
+    key = "SHUTDOWN_LIFESPAN_BUDGET_SEC"
+    if key in env:
+        try:
+            return float(str(env[key]))
+        except (TypeError, ValueError):
+            raise AssertionError(f"{key}={env[key]!r} 는 숫자가 아니다") from None
+    return _settings_numeric_default("shutdown_lifespan_budget_sec")
+
+
+# 차트/코드 소유가 아니라 이 안전 계약이 요구하는 테스트 측 여유 — 앱 기본값이나
+# preStop/graceful 값을 다시 박아넣는 것이 아니므로 이름으로 의도를 고정한다.
+_SHUTDOWN_TEST_MARGIN_SEC = 5.0
 
 
 def _helm() -> str:
@@ -79,6 +112,31 @@ def _container_env(dep: dict) -> dict[str, str | None]:
     return {e["name"]: e.get("value") for e in containers[0].get("env", [])}
 
 
+def _effective_container_env(docs: list[dict], dep: dict) -> dict[str, str | None]:
+    """envFrom(ConfigMap) + 직접 env 의 유효값 — 직접 env 가 우선한다."""
+    configmaps = {
+        d.get("metadata", {}).get("name"): (d.get("data") or {})
+        for d in docs if d.get("kind") == "ConfigMap"
+    }
+    container = dep["spec"]["template"]["spec"]["containers"][0]
+    env: dict[str, str | None] = {}
+    for source in container.get("envFrom", []) or []:
+        name = (source.get("configMapRef") or {}).get("name")
+        env.update({k: str(v) for k, v in (configmaps.get(name) or {}).items()})
+    for item in container.get("env", []) or []:
+        env[item["name"]] = item.get("value")
+    return env
+
+
+def _prestop_sleep_seconds(container: dict) -> float:
+    cmd = ((((container.get("lifecycle") or {}).get("preStop") or {})
+            .get("exec") or {}).get("command")) or []
+    joined = " ".join(str(c) for c in cmd)
+    m = re.search(r"(?:^|\s)sleep\s+(\d+(?:\.\d+)?)", joined)
+    assert m, f"preStop sleep 예산을 읽지 못했다: {cmd!r}"
+    return float(m.group(1))
+
+
 def _external_secrets(docs: list[dict]) -> list[dict]:
     return [d for d in docs if d.get("kind") == "ExternalSecret"]
 
@@ -97,20 +155,17 @@ def test_gateway_grace_covers_prestop_plus_uvicorn_plus_lifespan(values: str):
     spec = dep["spec"]["template"]["spec"]
     grace = spec["terminationGracePeriodSeconds"]
 
-    prestop = 0
-    lifecycle = spec["containers"][0].get("lifecycle") or {}
-    cmd = (((lifecycle.get("preStop") or {}).get("exec") or {}).get("command")) or []
-    joined = " ".join(str(c) for c in cmd)
-    if "sleep" in joined:
-        prestop = int(joined.split("sleep")[-1].strip().strip("; "))
-    assert prestop == 15, f"preStop 이 {prestop}s — 산식 주석과 어긋남"
+    container = spec["containers"][0]
+    prestop = _prestop_sleep_seconds(container)
 
-    env = _container_env(dep)
-    graceful = int(env["UVICORN_GRACEFUL_SHUTDOWN_TIMEOUT"])
-    lifespan_budget = _lifespan_drain_budget()
-    assert grace >= prestop + graceful + lifespan_budget + 5, (
-        f"terminationGracePeriodSeconds({grace}) < "
-        f"preStop({prestop}) + graceful({graceful}) + lifespan({lifespan_budget}) + 5 — "
+    env = _effective_container_env(docs, dep)
+    graceful = float(env["UVICORN_GRACEFUL_SHUTDOWN_TIMEOUT"])
+    lifespan_budget = _lifespan_drain_budget(env)
+    margin = _SHUTDOWN_TEST_MARGIN_SEC
+    assert grace >= prestop + graceful + lifespan_budget + margin, (
+        f"{values}: terminationGracePeriodSeconds({grace}) < "
+        f"preStop({prestop}) + graceful({graceful}) + lifespan({lifespan_budget}) "
+        f"+ margin({margin}) — "
         "SIGKILL 이 lifespan drain 보다 먼저 와 부분 사용량·버퍼가 유실된다"
     )
 

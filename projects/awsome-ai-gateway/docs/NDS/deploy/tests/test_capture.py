@@ -190,22 +190,69 @@ def test_dropped_keys_catches_schema_default_blanks():
 # eks — 실제 dev values 파일로 helm 출력을 흉내내어 역변환 검증
 # ==============================================================================
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
-# 라이브 실측값은 .local.yaml(git 미추적 오버레이)에 둔다 — env_values_file 과 같은 우선순위
-DEV_VALUES = REPO_ROOT / "deployment/charts/llm-gateway/values-eks-fargate-dev.local.yaml"
-if not DEV_VALUES.exists():
-    DEV_VALUES = REPO_ROOT / "deployment/charts/llm-gateway/values-eks-fargate-dev.yaml"
+# 라이브 dev values/private .local overlay 는 재현 가능한 테스트 입력이 아니다.
+# capture 가 읽는 키는 전부 여기 합성 값으로 명시하고, AWS/helm/kubectl 경계는
+# 아래에서 mock 한다.
+SYNTHETIC_EKS_VALUES = {
+    "global": {"environment": "dev",
+               "imageRegistry": "123456789012.dkr.ecr.ap-south-1.amazonaws.com"},
+    "aws": {"region": "ap-south-1", "allowedAwsAccounts": ["123456789012"]},
+    "gatewayProxy": {
+        "image": {"tag": "gw-2026.01"},
+        "env": {"WEB_SEARCH_ENABLED": "true", "BEDROCK_THREAD_POOL_SIZE": "128"},
+        "autoscaling": {"minReplicas": 3, "maxReplicas": 9},
+    },
+    "adminApi": {
+        "image": {"tag": "api-2026.01"},
+        "env": {"LITELLM_PRICING_LAMBDA": "true",
+                "SERVICE_KEYS_ENABLED": "true"},
+        "oidc": {"issuerUrl": "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_TEST",
+                 "requiredGroup": "admins"},
+    },
+    "adminUi": {"image": {"tag": "ui-2026.01"},
+                "env": {"OIDC_CLIENT_ID": "synthetic-client"}},
+    "notificationWorker": {
+        "image": {"tag": "notify-2026.01"},
+        "email": {"provider": "ses",
+                  "ses": {"fromAddress": "ops@example.test"}},
+    },
+    "costRecorderWorker": {"image": {"tag": "cost-2026.01"}},
+    "scheduler": {"image": {"tag": "sched-2026.01"}},
+    "migration": {"image": {"tag": "mig-2026.01"}},
+    "redis": {"poolSize": 150},
+    "observability": {"otel": {"mode": "in-cluster"},
+                      "fargateLogging": {"enabled": "false"}},
+    "ingress": {
+        "annotations": {
+            "alb.ingress.kubernetes.io/certificate-arn":
+                "arn:aws:acm:ap-south-1:123456789012:certificate/synthetic",
+            "alb.ingress.kubernetes.io/inbound-cidrs": "65.2.11.169/32,10.0.0.0/8",
+            "alb.ingress.kubernetes.io/scheme": "internet-facing",
+        },
+        "gateway": {"host": "gateway-dev.ssir-dev.nds.remu.one"},
+        "adminUi": {"host": "admin-dev.ssir-dev.nds.remu.one"},
+        "adminApi": {"host": "admin-api-dev.ssir-dev.nds.remu.one"},
+    },
+    "externalSecrets": {"enabled": True},
+}
 
 
-def _fake_eks(monkeypatch):
-    import yaml as _yaml
-    vals = _yaml.safe_load(DEV_VALUES.read_text())
+def _fake_eks(monkeypatch, values=None):
+    import copy
+    vals = copy.deepcopy(values if values is not None else SYNTHETIC_EKS_VALUES)
     monkeypatch.setattr(capture, "_helm_values", lambda *a, **kw: vals)
     monkeypatch.setattr(capture, "_kubectl_json", lambda *a, **kw: {})
+    monkeypatch.setattr(capture, "_helm_app_version", lambda *a, **kw: "")
+    monkeypatch.setattr(capture, "_release_manifest_names", lambda *a, **kw: set())
+    monkeypatch.setattr(capture, "_r53_zone_id", lambda *a, **kw: "ZSYNTHETIC")
+    monkeypatch.setattr(capture, "_kube_context_cluster", lambda *a, **kw: "")
+    monkeypatch.setattr(capture, "_aws_json", lambda *a, **kw: {})
+    # checkout 안의 terraform env/.terraform 캐시를 읽지 않게 한다 — 이 테스트는
+    # no local settings/credentials 에서도 같은 capture 를 만들어야 한다.
+    monkeypatch.setattr(capture, "_auto_env_dir", lambda *a, **kw: None)
 
 
-@pytest.mark.skipif(not DEV_VALUES.exists(), reason="dev values 파일 없음")
-def test_eks_capture_from_real_dev_values(monkeypatch):
+def test_eks_capture_from_synthetic_values(monkeypatch):
     _fake_eks(monkeypatch)
     doc, notes = capture.capture_eks()
     assert doc["env"] == "dev"
@@ -230,9 +277,12 @@ def test_eks_capture_from_real_dev_values(monkeypatch):
     tags = doc["images"]["tags"]
     assert tags.get("gatewayProxy") == doc["images"]["tag"]
     assert "migration" in tags or "adminApi" in tags  # 멀티태그 실측이 맵에 담김
+    # 합성 AWS identity/backend 경계 — 로컬 credentials/.terraform 없이도 결정적.
+    assert doc["aws"]["account_id"] == "123456789012"
+    assert doc["domain"]["zone_id"] == "ZSYNTHETIC"
+    assert doc["deploy"]["tf_env_dir"] == ""
 
 
-@pytest.mark.skipif(not DEV_VALUES.exists(), reason="dev values 파일 없음")
 def test_eks_capture_emits_all_feature_keys(monkeypatch):
     _fake_eks(monkeypatch)
     doc, _ = capture.capture_eks()
@@ -243,16 +293,13 @@ def test_eks_capture_emits_all_feature_keys(monkeypatch):
     assert doc["features"]["pricing_lambda"] is True
 
 
-@pytest.mark.skipif(not DEV_VALUES.exists(), reason="dev values 파일 없음")
 def test_eks_capture_body_logging_on(monkeypatch):
     """FIREHOSE_STREAM_NAME env 가 있으면 body_logging=True 를 기록한다
     (없으면 위 테스트처럼 키 생략)."""
-    import yaml as _yaml
-    vals = _yaml.safe_load(DEV_VALUES.read_text())
-    vals.setdefault("gatewayProxy", {}).setdefault("env", {})[
-        "FIREHOSE_STREAM_NAME"] = "stream-x"
-    monkeypatch.setattr(capture, "_helm_values", lambda *a, **kw: vals)
-    monkeypatch.setattr(capture, "_kubectl_json", lambda *a, **kw: {})
+    import copy
+    vals = copy.deepcopy(SYNTHETIC_EKS_VALUES)
+    vals["gatewayProxy"]["env"]["FIREHOSE_STREAM_NAME"] = "stream-x"
+    _fake_eks(monkeypatch, vals)
     doc, _ = capture.capture_eks()
     assert doc["features"]["body_logging"] is True
 
@@ -857,6 +904,12 @@ def _no_auto_env_dir(monkeypatch, tmp_path):
     monkeypatch.setattr(capture, "_auto_env_dir", lambda *a, **kw: None)
     monkeypatch.setattr(capture, "_kube_context_cluster", lambda *a, **kw: "")
     monkeypatch.setattr(capture, "_gen_root", lambda: tmp_path / "no-gen")
+    # helm/AWS 의 나머지 읽기 경계도 기본은 합성 빈 응답이다. 개별 테스트가
+    # 기대값을 검증할 때만 같은 monkeypatch 로 덮어쓴다.
+    monkeypatch.setattr(capture, "_release_manifest_names", lambda *a, **kw: None)
+    monkeypatch.setattr(capture, "_helm_app_version", lambda *a, **kw: "")
+    monkeypatch.setattr(capture, "_aws_json", lambda *a, **kw: {})
+    monkeypatch.setattr(capture, "_tf_outputs", lambda *a, **kw: {})
 
 
 def test_r53_alias_target_strips_prefix_only(monkeypatch):

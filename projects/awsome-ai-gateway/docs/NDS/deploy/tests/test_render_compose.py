@@ -371,9 +371,10 @@ def test_port_conflict_free_port_not_flagged():
     assert f"network.ports.gateway={free}" not in cli._compose_port_conflicts(c)
 
 
-def test_port_conflict_busy_port_flagged():
+def test_port_conflict_busy_port_flagged(monkeypatch):
     import socket
     from deploy import cli
+    monkeypatch.setattr(cli, "_our_caddy_holds_port", lambda *a, **k: False)
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
     s.listen(1)
@@ -385,9 +386,10 @@ def test_port_conflict_busy_port_flagged():
         s.close()
 
 
-def test_port_conflict_domain_mode_checks_http_https():
+def test_port_conflict_domain_mode_checks_http_https(monkeypatch):
     import socket
     from deploy import cli
+    monkeypatch.setattr(cli, "_our_caddy_holds_port", lambda *a, **k: False)
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
     s.listen(1)
