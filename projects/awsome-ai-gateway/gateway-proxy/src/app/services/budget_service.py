@@ -2089,16 +2089,28 @@ class BudgetService:
                 user_gen_key,
             ))
 
-        async def _absence_proven(config_key: str, gen_key: str, scope: str) -> bool:
+        async def _absence_proven(
+            config_key: str, gen_key: str, scope: str,
+            *, authoritative_absence_generation: str | None = None,
+        ) -> bool:
             """현재 generation 에 대해 증명된 부재인가 — invalidation gap 과 구분."""
             if scope == "team":
                 try:
                     cur_raw = await redis.get(gen_key)
                 except Exception:
                     return False
+                cur = _redis_text(cur_raw) or "0"
                 # generation 이 한 번도 관측되지 않았다면 정책 변경의 증거가 없다 —
                 # 기존 team_budget_unset fail-closed 의미를 그대로 둔다.
-                return (_redis_text(cur_raw) or "0") == "0"
+                if cur == "0":
+                    return True
+                # 팀은 부재 표지 키가 없다. 이번 재검증의 authoritative 부재 관측만
+                # 그 generation 이 아직 현재일 때 증거로 받는다 — 프로세스 캐시나
+                # 단순 Redis 키 부재는 증거가 아니다.
+                return (
+                    authoritative_absence_generation is not None
+                    and authoritative_absence_generation == cur
+                )
             try:
                 cur_raw, marker_raw = await redis.mget(
                     [gen_key, f"{config_key}:none"]
@@ -2122,16 +2134,20 @@ class BudgetService:
             # 구버전 평문 표지는 generation 이 아직 없을 때만 증거로 받는다.
             return cur == "0"
 
-        async def _revalidate_reserve_scope(scope: str, config_key: str) -> None:
+        async def _revalidate_reserve_scope(scope: str, config_key: str) -> str | None:
             if session_factory is None or db_degraded:
                 raise BudgetBackendUnavailableError(
                     "budget reserve revalidation unavailable"
                 )
             dbx = _DbAccess(None, session_factory, db_degraded=db_degraded)
+            team_absence_generation = None
             if scope == "team":
                 pk = _bd.PolicyCache.team_key(team_id)
                 async def load(s):
-                    await self._hydrate_team_config_cache(redis, s, team_id)
+                    nonlocal team_absence_generation
+                    team_absence_generation = await self._hydrate_team_config_cache(
+                        redis, s, team_id
+                    )
                 what = "budget.reserve_team_config"
                 negative = False
             elif scope == "user":
@@ -2152,6 +2168,7 @@ class BudgetService:
                 redis, dbx, pk=pk, config_key=config_key, load=load,
                 what=what, negative_marker=negative,
             )
+            return team_absence_generation
 
         committed: list[dict] = []
         for (
@@ -2183,7 +2200,9 @@ class BudgetService:
                     # invalidation gap/stale cache 는 부재로 해석하지 않는다 —
                     # authoritative DB 로 한 번 재검증하고 같은 scope eval 을 재시도한다.
                     try:
-                        await _revalidate_reserve_scope(scope, config_key)
+                        authoritative_absence_generation = await _revalidate_reserve_scope(
+                            scope, config_key
+                        )
                         raw = await call_with_transient_retry(
                             redis.eval,
                             script, 6,
@@ -2200,7 +2219,10 @@ class BudgetService:
                         ) from conflict
                     if result.get("config_stale") or (
                         result.get("config_present") is False
-                        and not await _absence_proven(config_key, gen_key, scope)
+                        and not await _absence_proven(
+                            config_key, gen_key, scope,
+                            authoritative_absence_generation=authoritative_absence_generation,
+                        )
                     ):
                         # 재시도 결과에도 같은 증거 규칙 — 재확인 직후 두 번째
                         # 무효화가 config/부재 표지를 다시 지운 경우를 "정책 없음"으로
@@ -2796,12 +2818,16 @@ class BudgetService:
         redis,
         db: AsyncSession,
         team_id: str,
-    ) -> None:
+    ) -> str | None:
         """TEAM budget config cache miss 시 DB에서 조회해 Redis에 SET (best-effort).
 
         ⚠️ 예외는 삼키지 않고 전파한다 — '조회 실패' 와 '행 없음' 을 구분해야 한다.
            generation fence 샘플은 DB 읽기보다 앞서고, SET 은 fence 가 바뀌지
            않았을 때만 원자적으로 수용된다.
+
+        반환: 이번 authoritative 조회가 팀 총한도 부재(행 없음 또는 T=NULL)를
+        확인했으면 그 owner generation, 아니면 None. 이 값은 Redis 부재 표지가
+        아니라 호출자가 현재 generation 과 다시 대조해야 하는 이번 조회의 관측이다.
         """
         gen_key = budget_generation_key("team", team_id)
         fence = await _sample_generation(redis, gen_key)
@@ -2825,7 +2851,7 @@ class BudgetService:
             _bd.DEGRADED.policy.put(
                 _bd.PolicyCache.team_key(team_id), None, generation=fence
             )
-            return
+            return fence
 
         config_data = _team_config_data(config)
         config_key = f"budget:config:team:{{{team_id}}}"
@@ -2841,6 +2867,7 @@ class BudgetService:
             team_id=team_id,
             limit_usd=str(config.max_budget_usd),
         )
+        return None
 
     async def _hydrate_client_config_cache(
         self,
