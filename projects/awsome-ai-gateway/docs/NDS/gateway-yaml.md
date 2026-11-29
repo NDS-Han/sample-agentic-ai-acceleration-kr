@@ -88,6 +88,7 @@ features:
   observability: false        # OTel/Prometheus/Grafana (compose 전용 스위치)
   dev_login: false            # oidc 와 공존하는 개발자 로그인 — true 면 adminUi/adminApi 양쪽에 DEV_LOGIN_ENABLED=true 유지
   service_keys: false         # 서비스 계정(에이전트) 장기키 발급 — 기본 꺼짐. true 로 켜야 표지·발급 허용
+  aicm_adfs_provider: ""      # AICM stage-3 opt-in — 비우면 off. nonblank 면 infra.cognito_saml 의 기존 SAML provider 키와 정확히 일치해야 함
 
 observability:                # eks 전용 — 클러스터 내 Alertmanager (상세: observability.md §10)
   alerting:
@@ -439,6 +440,7 @@ domain:
 | `observability` | OTel/Prometheus/Loki/Tempo/Grafana | **compose 전용** — ecs/eks에서는 무시(validate가 경고) |
 | `dev_login` | 인증 없는 개발자 로그인 (oidc 와 공존) | 기본 false: oidc 설정 시 admin-ui `DEV_LOGIN_ENABLED` 를 끈다. true: adminUi+adminApi 양쪽에 켠다 — 인터넷 노출 시 `allowed_cidrs` 제한 필수 |
 | `service_keys` | 서비스 계정(에이전트) 장기 VK 발급 | **기본 false(opt-in)**. 미선언·false: `POST /admin/keys`·서비스 계정 표지·발급 엔드포인트를 403 거부, UI 발급 버튼 숨김(목록 응답 `service_keys_enabled`). true 로 명시해야 발급이 열린다. **기존 키는 폐기·만료 전까지 유효** — 발급만 차단. 기본 꺼짐은 앱 기본(`SERVICE_KEYS_ENABLED=False`) + 세 backend 렌더 + 헬름 차트 기본값이 함께 보장 — env 가 없어도 fail-closed |
+| `aicm_adfs_provider` | AICM stage-3 활성화 | **기본 빈 문자열(off)**. nonblank 값은 `infra.cognito_saml` 에 선언된 기존 ADFS/SAML provider 키와 **정확히** 일치해야 한다. 현재 EKS + 내부 admin ingress(`network.admin_internal` 또는 `network.mode=private`)만 지원하고, 공개 `dev`, 비정형 Cognito user-pool issuer(endpoint region 과 pool-ID prefix 불일치 포함), OIDC off, effective `oidc.groups_claim != cognito:groups` 조합은 render 전 검증에서 거부한다. provider 선택은 계정 linking/프로필 이관을 하지 않는다. 이 선언은 provider 존재의 **구성 증거**일 뿐 실제 SAML 로그인 성공 증명이 아니다. |
 
 ### `oidc`
 

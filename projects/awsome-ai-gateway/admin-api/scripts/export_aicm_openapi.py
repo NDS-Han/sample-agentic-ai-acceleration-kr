@@ -70,6 +70,18 @@ def render(spec: dict) -> str:
 
 def main() -> None:
     os.environ["AICM_API_ENABLED"] = "true"
+    # Synthetic fully-configured stage-3 settings — offline export must not
+    # depend on a live pool, but the activation gate still validates the same
+    # shape as production (named SAML provider + Cognito issuer + pool groups).
+    os.environ["COGNITO_FEDERATED_PROVIDER_NAME"] = "corp-adfs"
+    os.environ["OIDC_ISSUER_URL"] = (
+        "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_Example123"
+    )
+    os.environ["OIDC_GROUPS_CLAIM"] = "cognito:groups"
+    os.environ["COGNITO_USER_POOL_ID"] = "ap-northeast-2_Example123"
+    os.environ["COGNITO_REGION"] = "ap-northeast-2"
+    os.environ["OIDC_AUDIENCE"] = "synthetic-saml-login-client-id"
+    os.environ["APP_ENV"] = "prod"
     os.environ.setdefault("VIRTUAL_KEY_ENCRYPTION_KEY", "0" * 64)
     from app.main import create_app
 

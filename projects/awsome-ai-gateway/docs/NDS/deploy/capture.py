@@ -224,6 +224,9 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
                       or _is_true_env(api_env.get("DEV_LOGIN_ENABLED"))
                       or _is_true_env(ui_env.get("DEV_LOGIN_ENABLED"))),
         "service_keys": _is_true_env(sk_env),
+        # schema 키 전량 발산 계약 — AICM 은 eks 전용이라 compose 채택본은 항상
+        # off 다. 자동 추론 없이 빈 값으로 기록한다(eks 경로와 같은 계약).
+        "aicm_adfs_provider": "",
         "business_alerts": _capture_business_alerts(_env_map("notification-worker")),
         # alerting 은 compose 미지원 — 스키마가 비기본 키를 거부하므로 기본값
         # 블록만 기록한다 (키 존재를 사용자에게 보이되 채택은 무효가 아님).
@@ -751,6 +754,7 @@ def capture_ecs(env_dir: Path, region: str,
             # task def 읽기 실패(sizing_env={}) 또는 env 부재 — 앱 기본은
             # false(fail-closed)라 "못 읽으면 꺼짐"으로 기록한다. 보안 플래그를
             # true 로 추정해 채택 시 발급이 열리는 fail-open 방지.
+            "aicm_adfs_provider": "",
             "service_keys": (api_env_ok
                              and _is_true_env(
                                  sizing_env.get("SERVICE_KEYS_ENABLED"))),
@@ -1398,6 +1402,9 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         # values 에 손으로 false(비인용 bool)를 박아도 yaml 파서가 False 로
         # 넘기니 _is_true_env 의 문자열 정규화로 안전하다.
         "service_keys": _is_true_env(aenv.get("SERVICE_KEYS_ENABLED")),
+        # schema 키 전량 발산 계약 — 자동 추론은 하지 않고 빈 값(off)으로 기록한다.
+        # 라이브 AICM 흔적은 아래 notes 에서 수동 복원을 요구한다.
+        "aicm_adfs_provider": "",
     }
     # businessAlerts — 차트 네이티브 블록이 진원지. 미선언 구 차트/미적용 배포는
     # 전부 false 로 기록된다(스키마 키 전량 발산 계약).
@@ -1440,6 +1447,16 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         notes.append("dev login(DEV_LOGIN_ENABLED=true)이 켜져 있습니다 — "
                      "features.dev_login: true 로 기록했습니다. 의도가 아니면 "
                      "false 로 바꾸세요 (인증 없는 관리자 로그인)")
+
+    # AICM stage-3 는 provider 멤버십/네트워크/env 정책을 함께 검증해야 하므로
+    # env 만 보고 자동 채택하지 않는다. 라이브에 켜져 있으면 채택본이 꺼뜨릴 수
+    # 있음을 운영자에게 명시한다 — infra.cognito_saml 수동 이관 후 selector 복원.
+    _aicm_provider = str(aenv.get("COGNITO_FEDERATED_PROVIDER_NAME") or "")
+    if _is_true_env(aenv.get("AICM_API_ENABLED")) or _aicm_provider:
+        notes.append("AICM 활성 흔적(AICM_API_ENABLED/COGNITO_FEDERATED_PROVIDER_NAME)이 "
+                     "감지됐지만 capture 는 features.aicm_adfs_provider 를 자동 채택하지 않습니다 — "
+                     "infra.cognito_saml 수동 이관 후 같은 provider 이름으로 selector 를 복원하세요. "
+                     "복원하지 않으면 채택 apply 가 AICM 을 끕니다.")
 
     # ── oidc — adminApi.oidc + adminUi.env (admin-ui 는 env 직접 주입) ───────
     oidc = {}

@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
 
 import yaml
 import pytest
+from pathlib import Path
 
 from .. import schema
 from ..render import eks as eks_render
@@ -735,3 +739,139 @@ def test_saml_groups_claim_coherence_warning():
                 oidc={**BASE["oidc"], "groups_claim": "custom:groups"})
     cfg2 = schema.from_dict(doc2)
     assert not any("cognito_saml" in w for w in cfg2.warnings())
+
+
+# ── AICM stage-3 admin-api env derivation ────────────────────────────────
+def _stage3_doc(env="stage", network=None):
+    # BASE 의 장난감 issuer(ap-x)는 strict Cognito issuer 검증을 통과하지 못한다.
+    # stage-3 fixture 는 endpoint region 과 pool-id prefix 가 일치하는 실제 형태를 쓴다.
+    pool = "ap-south-1_StagePool1"
+    doc = dict(BASE, env=env,
+               network=network or {"mode": "public", "admin_internal": True},
+               oidc={**BASE["oidc"],
+                     "issuer_url": f"https://cognito-idp.ap-south-1.amazonaws.com/{pool}"},
+               infra={"cognito_saml": SAML_SPEC},
+               features={**BASE["features"], "aicm_adfs_provider": "ssir-adfs"})
+    return doc
+
+
+def test_aicm_stage3_renders_admin_api_env_provider(tmp_path):
+    _, out, _ = _render(tmp_path, _stage3_doc())
+    v = yaml.safe_load((out / "values.yaml").read_text())
+    env = v["adminApi"]["env"]
+    assert env["AICM_API_ENABLED"] == "true"
+    assert env["COGNITO_FEDERATED_PROVIDER_NAME"] == "ssir-adfs"
+    # Cognito sync 는 같은 pool 을 써야 한다 — 하위 env overlay 의 stale pool 이
+    # 남지 않도록 schema 검증을 통과한 issuer 의 pool/region 을 gen 레이어가 핀다.
+    assert env["COGNITO_USER_POOL_ID"] == "ap-south-1_StagePool1"
+    assert env["COGNITO_REGION"] == "ap-south-1"
+    assert v["adminApi"]["oidc"]["audience"] == "cid"
+
+
+@pytest.mark.parametrize("network", [
+    {"mode": "public", "admin_internal": True},
+    {"mode": "private"},
+], ids=["admin_internal", "private"])
+def test_aicm_stage3_pins_admin_ingress_internal_at_per_ingress_precedence(tmp_path, network):
+    _, out, _ = _render(tmp_path, _stage3_doc(network=network))
+    v = yaml.safe_load((out / "values.yaml").read_text())
+    for key in ("adminUi", "adminApi"):
+        assert v["ingress"][key]["annotations"][
+            "alb.ingress.kubernetes.io/scheme"] == "internal"
+    # gateway 데이터플레인은 admin_internal 조합에서 public 으로 남는다 — gen 레이어가
+    # gateway 전용 scheme 을 만들지 않고, private 에서만 기존 공통 internal 동작을 쓴다.
+    if network["mode"] == "private":
+        assert v["ingress"]["annotations"]["alb.ingress.kubernetes.io/scheme"] == "internal"
+    else:
+        assert "alb.ingress.kubernetes.io/scheme" not in v["ingress"]["annotations"]
+        assert "alb.ingress.kubernetes.io/scheme" not in (
+            v["ingress"].get("gateway", {}).get("annotations", {}))
+
+
+def _helm_binary():
+    exe = shutil.which("helm")
+    if exe is None:
+        if os.environ.get("CI"):
+            raise AssertionError("CI 인데 helm 이 없다 — ingress precedence 회귀가 미검증으로 지나간다.")
+        pytest.skip("helm 바이너리가 없다")
+    return exe
+
+
+def _helm_docs(*files):
+    chart = eks_render.REPO_ROOT / eks_render.CHART_DIR
+    cmd = [_helm_binary(), "template", "aicm-stage3-test", str(chart)]
+    for f in files:
+        cmd += ["-f", str(f)]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    assert proc.returncode == 0, f"helm template 실패:\n{proc.stderr[-2000:]}"
+    docs = [d for d in yaml.safe_load_all(proc.stdout) if d]
+    assert len(docs) > 5
+    return docs
+
+
+def _ingress_by_suffix(docs, suffix):
+    matches = [d for d in docs if d.get("kind") == "Ingress"
+               and d.get("metadata", {}).get("name", "").endswith(suffix)]
+    assert len(matches) == 1, f"{suffix} Ingress 가 {len(matches)}개"
+    return matches[0]
+
+
+def _deployment_env_by_suffix(docs, suffix):
+    matches = [d for d in docs if d.get("kind") == "Deployment"
+               and d.get("metadata", {}).get("name", "").endswith(suffix)]
+    assert len(matches) == 1, f"{suffix} Deployment 가 {len(matches)}개"
+    env = matches[0]["spec"]["template"]["spec"]["containers"][0].get("env", [])
+    return {e["name"]: e.get("value") for e in env if "name" in e}
+
+
+@pytest.mark.parametrize("network", [
+    {"mode": "public", "admin_internal": True},
+    {"mode": "private"},
+], ids=["admin_internal", "private"])
+def test_helm_template_stale_per_ingress_internet_facing_does_not_reopen_admin(tmp_path, network):
+    """실제 차트 merge 순서 회귀 — 하위 레이어의 stale per-ingress scheme 은
+    공통 annotation 을 이기지만, stage-3 gen 레이어의 per-ingress internal 핀을
+    이기지 못해야 한다. prod values 는 실제 운영 하위 레이어로 사용한다."""
+    _, out, _ = _render(tmp_path / "genout", _stage3_doc(network=network))
+    generated = out / "values.yaml"
+    prod = eks_render.REPO_ROOT / eks_render.CHART_DIR / "values-eks-fargate-prod.yaml"
+    stale = tmp_path / "stale-per-ingress.yaml"
+    stale.write_text(yaml.safe_dump({"ingress": {
+        "adminUi": {"annotations": {"alb.ingress.kubernetes.io/scheme": "internet-facing"}},
+        "adminApi": {"annotations": {"alb.ingress.kubernetes.io/scheme": "internet-facing"}},
+    }}))
+    docs = _helm_docs(prod, stale, generated)
+    for suffix in ("admin-ui", "admin-api"):
+        ing = _ingress_by_suffix(docs, suffix)
+        assert ing["metadata"]["annotations"][
+            "alb.ingress.kubernetes.io/scheme"] == "internal"
+    gateway = _ingress_by_suffix(docs, "gateway")
+    gateway_scheme = gateway["metadata"]["annotations"].get("alb.ingress.kubernetes.io/scheme")
+    if network["mode"] == "private":
+        assert gateway_scheme == "internal"
+    else:
+        # admin_internal 경로는 gateway 데이터플레인을 건드리지 않는다 — prod 하위
+        # 레이어의 기존 인터넷 노출 의도를 그대로 유지한다.
+        assert gateway_scheme != "internal"
+
+    # 같은 실제 렌더가 runtime activation 이 요구하는 값까지 내려오는지 확인한다 —
+    # schema 성공 문서가 flag-only/stale-pool override 가 아니라 working gate 를 만든다.
+    env = _deployment_env_by_suffix(docs, "admin-api")
+    assert env["APP_ENV"] == "stage"
+    assert env["AICM_API_ENABLED"] == "true"
+    assert env["COGNITO_FEDERATED_PROVIDER_NAME"] == "ssir-adfs"
+    assert env["COGNITO_USER_POOL_ID"] == "ap-south-1_StagePool1"
+    assert env["COGNITO_REGION"] == "ap-south-1"
+    assert env["OIDC_AUDIENCE"] == "cid"
+    assert env["OIDC_GROUPS_CLAIM"] == "cognito:groups"
+
+
+def test_aicm_disabled_render_explicitly_clears_stale_layer_values(tmp_path):
+    # generated values 는 마지막 helm 레이어다 — off 일 때도 false/빈 문자열을
+    # 명시해야 env overlay 의 stale true/provider 가 병합 결과에 살아남지 않는다.
+    _, out, _ = _render(tmp_path)
+    v = yaml.safe_load((out / "values.yaml").read_text())
+    env = v["adminApi"]["env"]
+    assert env["AICM_API_ENABLED"] == "false"
+    assert env["COGNITO_FEDERATED_PROVIDER_NAME"] == ""
+    assert env["SERVICE_KEYS_ENABLED"] == "false"

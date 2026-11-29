@@ -16,7 +16,6 @@ generate, don't mutate — env values 파일 자체는 건드리지 않는다.
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
 
@@ -133,6 +132,20 @@ def desired_values(cfg: GatewayConfig) -> dict:
         for key in ("adminUi", "adminApi"):
             v["ingress"].setdefault(key, {}).setdefault("annotations", {})[
                 "alb.ingress.kubernetes.io/scheme"] = "internal"
+    if cfg.features.aicm_adfs_provider:
+        # stage-3 의 검증 전제가 network.mode=private 여도 private 은 공통
+        # annotations 에만 scheme 을 둔다. 차트는 per-ingress annotations 를
+        # merge destination 으로 삼아 오래된 하위 레이어의 internet-facing 값이
+        # 공통 internal 을 이기므로, 자격 경로와 무관하게 admin 두 Ingress 는
+        # 항상 per-ingress precedence 로 internal 을 핀다. gateway 데이터플레인은
+        # 건드리지 않는다(admin_internal 조합은 public 유지, private 는 기존 공통
+        # annotation 동작 유지).
+        v.setdefault("ingress", {}).setdefault("enabled", True)
+        v["ingress"].setdefault("className", "alb")
+        v["ingress"].setdefault("annotations", {})
+        for key in ("adminUi", "adminApi"):
+            v["ingress"].setdefault(key, {}).setdefault("annotations", {})[
+                "alb.ingress.kubernetes.io/scheme"] = "internal"
     if cfg.domain.name:
         # TLS 는 ALB 의 certificate-arn 어노테이션이 담당 — tls.secretName 은
         # 비워두면 빈 문자열 블록이 생기므로 여기선 host 만 관리한다.
@@ -243,7 +256,7 @@ def desired_values(cfg: GatewayConfig) -> dict:
 
     # ── OIDC — adminApi/gatewayProxy/adminUi 세 곳에 동일 계약 ───────────────
     if cfg.oidc.enabled:
-        claim = "cognito:groups" if "cognito" in cfg.oidc.provider_name else "groups"
+        claim = schema.effective_oidc_groups_claim(cfg.oidc)
         # ⚠️ audience 미설정이면 verifier 가 aud 검증을 끈다 — 같은 user pool 의
         #    다른 app client 용 id_token 도 issuer 만 맞으면 통과한다. Cognito 의
         #    aud 는 app client_id 라 명시가 없으면 client_id 로 채운다.
@@ -251,8 +264,6 @@ def desired_values(cfg: GatewayConfig) -> dict:
              "audience": cfg.oidc.audience or cfg.oidc.client_id,
              "providerName": cfg.oidc.provider_name, "groupsClaim": claim,
              "requiredGroup": cfg.oidc.required_group}
-        if cfg.oidc.groups_claim:
-            o["groupsClaim"] = cfg.oidc.groups_claim
         if cfg.oidc.group_prefix:
             o["groupPrefix"] = cfg.oidc.group_prefix
         if cfg.oidc.reject_unmatched_groups is not None:
@@ -290,6 +301,30 @@ def desired_values(cfg: GatewayConfig) -> dict:
     # /admin/service-accounts 응답 필드로 숨긴다.
     v.setdefault("adminApi", {}).setdefault("env", {})[
         "SERVICE_KEYS_ENABLED"] = "true" if cfg.features.service_keys else "false"
+
+    # AICM stage-3 — schema 가 조합을 검증한 뒤에만 true/provider 를 내린다.
+    # 꺼짐에서도 두 키를 항상 명시해 gen 레이어가 env overlay 의 stale true/provider
+    # 를 지운다(미방출이면 helm 병합상 이전 값이 살아남는다).
+    _aicm_provider = cfg.features.aicm_adfs_provider
+    admin_env = {
+        "AICM_API_ENABLED": "true" if _aicm_provider else "false",
+        "COGNITO_FEDERATED_PROVIDER_NAME": _aicm_provider,
+    }
+    if _aicm_provider:
+        issuer_parts = schema.parse_cognito_user_pool_issuer(cfg.oidc.issuer_url)
+        if issuer_parts is None:
+            raise ValueError(
+                "features.aicm_adfs_provider 렌더에는 유효한 Cognito user-pool "
+                "issuer 가 필요합니다 — schema 검증을 통과한 gateway.yaml 인지 확인하세요")
+        issuer_region, issuer_pool = issuer_parts
+        # Cognito sync 도 같은 pool 을 쓴다. env overlay 의 stale/다른 pool 값이
+        # helm 병합으로 남지 않도록 schema 가 검증한 issuer 의 값을 gen 레이어에
+        # 명시 주입한다.
+        admin_env.update({
+            "COGNITO_USER_POOL_ID": issuer_pool,
+            "COGNITO_REGION": issuer_region,
+        })
+    v.setdefault("adminApi", {}).setdefault("env", {}).update(admin_env)
 
     # branding.name — admin-ui 런타임 env. 항상 명시값을 내려 env overlay 의
     # 이전 값이 남지 않게 한다(미선언이면 기본 브랜드명).

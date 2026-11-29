@@ -20,10 +20,22 @@ async def client(monkeypatch):
     from fastapi import FastAPI
     from httpx import ASGITransport, AsyncClient
 
+    from app.core.config import get_settings
     from app.core.db import get_db_session
     from app.main import register_exception_handlers
     from app.routers import aicm_admin as aicm
     from app.services.integration_token_service import IntegrationTokenRecord, IntegrationTokenService
+
+    s = get_settings()
+    monkeypatch.setattr(s, "AICM_API_ENABLED", True)
+    monkeypatch.setattr(s, "COGNITO_FEDERATED_PROVIDER_NAME", "corp-adfs")
+    monkeypatch.setattr(s, "OIDC_ISSUER_URL",
+                        "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_TestPool1")
+    monkeypatch.setattr(s, "OIDC_GROUPS_CLAIM", "cognito:groups")
+    monkeypatch.setattr(s, "COGNITO_USER_POOL_ID", "ap-northeast-2_TestPool1")
+    monkeypatch.setattr(s, "COGNITO_REGION", "ap-northeast-2")
+    monkeypatch.setattr(s, "OIDC_AUDIENCE", "saml-login-client-id")
+    monkeypatch.setattr(s, "APP_ENV", "prod")
 
     lineage = uuid.uuid4()
     records = {

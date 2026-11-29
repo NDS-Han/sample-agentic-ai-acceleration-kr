@@ -28,11 +28,25 @@ def _canonical(path: str) -> str:
                 .replace("{groupname}", "{groupname:path}"))
 
 
-def _app(monkeypatch, enabled=True):
+def _valid_aicm(monkeypatch, enabled=True):
     from app.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "AICM_API_ENABLED", enabled)
+    monkeypatch.setattr(settings, "COGNITO_FEDERATED_PROVIDER_NAME", "corp-adfs")
+    monkeypatch.setattr(settings, "OIDC_ISSUER_URL",
+                        "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_TestPool1")
+    monkeypatch.setattr(settings, "OIDC_GROUPS_CLAIM", "cognito:groups")
+    monkeypatch.setattr(settings, "COGNITO_USER_POOL_ID", "ap-northeast-2_TestPool1")
+    monkeypatch.setattr(settings, "COGNITO_REGION", "ap-northeast-2")
+    monkeypatch.setattr(settings, "OIDC_AUDIENCE", "saml-login-client-id")
+    monkeypatch.setattr(settings, "APP_ENV", "prod")
+
+
+def _app(monkeypatch, enabled=True):
     from app.main import create_app
 
-    monkeypatch.setattr(get_settings(), "AICM_API_ENABLED", enabled)
+    _valid_aicm(monkeypatch, enabled)
     return create_app()
 
 
@@ -85,13 +99,12 @@ async def mirror_client(monkeypatch):
     from fastapi import FastAPI
     from httpx import ASGITransport, AsyncClient
 
-    from app.core.config import get_settings
     from app.core.db import get_db_session, install_commit_before_response
     from app.main import register_exception_handlers
     from app.routers.aicm_admin import router
     from app.services.integration_token_service import IntegrationTokenRecord, IntegrationTokenService
 
-    monkeypatch.setattr(get_settings(), "AICM_API_ENABLED", True)
+    _valid_aicm(monkeypatch, True)
     good = uuid.uuid4()
     records = {
         "svc-" + "a" * 64: IntegrationTokenRecord(
