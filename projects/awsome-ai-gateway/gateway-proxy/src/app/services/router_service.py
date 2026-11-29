@@ -7,8 +7,9 @@ from decimal import Decimal
 from typing import Optional
 
 import structlog
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.model import ModelAlias, ModelPricing
 from app.observability.provider_metrics import record_cache_hit
@@ -392,14 +393,37 @@ async def _db_alias_provider(db: AsyncSession, alias: str) -> ProviderType | Non
     return ProviderType(row) if row else None
 
 
+def _active_models_with_pricing_stmt():
+    pricing_lateral = (
+        select(ModelPricing)
+        .where(
+            and_(
+                ModelPricing.model_alias == ModelAlias.alias,
+                ModelPricing.effective_from <= func.now(),
+                or_(
+                    ModelPricing.effective_until.is_(None),
+                    ModelPricing.effective_until > func.now(),
+                ),
+            )
+        )
+        .order_by(ModelPricing.effective_from.desc())
+        .limit(1)
+        .lateral()
+    )
+    pricing = aliased(ModelPricing, pricing_lateral)
+    return (
+        select(ModelAlias, pricing)
+        .outerjoin(pricing, true())
+        .where(ModelAlias.status == "ACTIVE")
+    )
+
+
 async def _db_active_models(db: AsyncSession) -> list[ModelConfigSchema]:
-    result = await db.execute(select(ModelAlias).where(ModelAlias.status == "ACTIVE"))
-    rows = result.scalars().all()
-    schemas: list[ModelConfigSchema] = []
-    for row in rows:
-        pricing_row = await _fetch_latest_pricing(db, row.alias)
-        schemas.append(_orm_to_schema(row, pricing_row))
-    return schemas
+    rows = (await db.execute(_active_models_with_pricing_stmt())).all()
+    return [
+        _orm_to_schema(alias_row, pricing_row)
+        for alias_row, pricing_row in rows
+    ]
 
 
 class RouterService:
