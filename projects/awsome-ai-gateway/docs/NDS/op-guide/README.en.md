@@ -894,7 +894,7 @@ Add a separate acceptance record for each environment. Include service images an
 | Ops runbook depth | [operations](runbooks/operations.en.md) |
 | Update/rollback/teardown | [update](runbooks/update.en.md) |
 | Cluster/engine upgrades | [EKS and Aurora upgrades](runbooks/upgrade-eks-cluster.en.md) |
-| Legacy EKS migration reference | [Pre-adoption EKS procedure](../review/upgrade-eks-legacy.en.md) |
+| Legacy EKS migration reference | [Pre-adoption EKS procedure](runbooks/upgrade-eks-legacy.en.md) |
 | DR | [dr-runbook](runbooks/dr-runbook.en.md) |
 | Observability & alerting | [observability](monitoring/observability.en.md) |
 | Load testing | [loadtest](loadtest.en.md) |

@@ -60,8 +60,7 @@ NDS Gateway connects Claude Code, Cowork, and Codex to a managed model gateway. 
 | R7 external cost reconciliation design | [English](reference/cost-reconciliation-r7.en.md) | [한국어](reference/cost-reconciliation-r7.md) |
 | NDS changes since upstream `e3a39757` | [English](upstream-diff/README.en.md) | [한국어](upstream-diff/README.md) |
 | Upstream synchronization | [English](upstream-diff/upstream-sync.en.md) | [한국어](upstream-diff/upstream-sync.md) |
-| Legacy EKS migration | [English](review/upgrade-eks-legacy.en.md) | [한국어](review/upgrade-eks-legacy.md) |
-| Review records by component | [English](review/README.en.md) | [한국어](review/README.md) |
+| Legacy EKS migration | [English](op-guide/runbooks/upgrade-eks-legacy.en.md) | [한국어](op-guide/runbooks/upgrade-eks-legacy.md) |
 
 ## Deployment at a glance
 

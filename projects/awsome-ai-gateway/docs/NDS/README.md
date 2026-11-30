@@ -61,8 +61,7 @@ Claude Code, Cowork, Codex를 연결하는 NDS Gateway의 배포·운영 문서�
 | R7 외부 비용 대조 설계 | [한국어](reference/cost-reconciliation-r7.md) | [English](reference/cost-reconciliation-r7.en.md) |
 | upstream `e3a39757` 이후 변경 내역 | [한국어](upstream-diff/README.md) | [English](upstream-diff/README.en.md) |
 | upstream 동기화 | [한국어](upstream-diff/upstream-sync.md) | [English](upstream-diff/upstream-sync.en.md) |
-| 레거시 EKS 전환 | [한국어](review/upgrade-eks-legacy.md) | [English](review/upgrade-eks-legacy.en.md) |
-| 기능별 리뷰 기록 | [한국어](review/README.md) | [English](review/README.en.md) |
+| 레거시 EKS 전환 | [한국어](op-guide/runbooks/upgrade-eks-legacy.md) | [English](op-guide/runbooks/upgrade-eks-legacy.en.md) |
 
 ## 어떤 경로로 배포할까
 

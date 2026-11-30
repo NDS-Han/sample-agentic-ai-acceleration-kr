@@ -3,8 +3,8 @@
 **한국어** · [English](upgrade-eks-legacy.en.md)
 
 이 문서는 `install-eks.sh`로 구축한 환경의 수동 업그레이드 기록입니다. 현재 운영
-환경의 편입과 업데이트는 [EKS 설치 및 업데이트](../install/install-eks.md)와
-[업데이트 런북](../op-guide/runbooks/update.md)을 따릅니다. 아래 절차는 아직 선언적 배포로 편입하지 않은
+환경의 편입과 업데이트는 [EKS 설치 및 업데이트](../../install/install-eks.md)와
+[업데이트 런북](update.md)을 따릅니다. 아래 절차는 아직 선언적 배포로 편입하지 않은
 환경에서 이전 마이그레이션 조건을 확인할 때 사용합니다.
 
 > **환경 변수로 파라미터화** — 맨 위 블록만 채우면 아래 명령을 그대로 붙여 쓸 수 있다.
@@ -190,5 +190,5 @@ bash deployment/scripts/smoke-test.sh --env prod --with-bedrock
 ```
 
 capture 가 라이브 이미지 태그·호스트(`domain.hosts`)·HPA/pool(`capacity_tier`
-또는 `deploy.sizing`)까지 역생성합니다 — 절차는 [install-eks.md](../install/install-eks.md)
+또는 `deploy.sizing`)까지 역생성합니다 — 절차는 [install-eks.md](../../install/install-eks.md)
 경로 B.
