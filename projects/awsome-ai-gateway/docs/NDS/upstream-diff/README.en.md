@@ -1,77 +1,78 @@
-# NDS Gateway changes since upstream
+# NDS Gateway change history
 
-[한국어](README.md) · **English** · [Operations handover](../op-guide/README.en.md)
+[한국어](README.md) · **English** · [NDS documentation index](../README.en.md) · [Operations handover](../op-guide/README.en.md)
 
-## Comparison range
+This comparison follows **Before → Problem → Solution** for changes between the fixed upstream baseline and `nds/dev`. Operators can start from symptoms and checks. Developers can follow each change to representative commits, implementation files, and regression tests.
 
-- Fixed upstream base: `e3a3975745716bc7413c125a50a6bac3fcd94c95`, upstream PR #17 merged on 14 July 2026 KST.
-- NDS endpoint: `98e825a011a79f56b89bb89ef61ffe95d612f15b`, the last commit on `codex/nds-bilingual-docs` before this report, on 28 November 2026 KST.
-- On 28 November, the upstream default branch resolved to the fixed base and the remote `origin/nds/dev` resolved to `93d502c6`. The local `nds/dev` resolved to `de4909bc`.
+## Comparison scope
 
-| Scope | Commits | Changed files | Lines added | Lines removed |
+| Item | Basis |
+|---|---|
+| Start | `e3a3975745716bc7413c125a50a6bac3fcd94c95` · 2026-07-14 00:02 KST · upstream PR #17 merge |
+| End | `5b58a469efbc9a00acd3972f14d2ba567b3c1a9e` · 2026-11-30 09:25 KST · the local `nds/dev` and remote-tracking `origin/nds/dev` refs observed during writing |
+| Coverage | All reachable history after the baseline, including NDS changes and subsequently merged upstream and team branches |
+| Deployment status | The endpoint is a source revision. Verify deployed tags, enabled features, and live ADFS sign-in through the handover procedures |
+
+Each component identifies capabilities present at the baseline. For changes revised over multiple iterations, the solution describes the final behavior and the problem may refer to an intermediate implementation. Measurements from commit notes or local tests are labeled with their context.
+
+## Detailed changes
+
+| Document | What operators can find | What developers can verify |
+|---|---|---|
+| [Identity and VK issuance burst guards](identity.en.md) | Reauthentication, 429s, key replacement, first login and team assignment, ADFS and emergency access | Five-second dedup and effective expiry, exchange limiting, Redis repair, Cognito groups, and AICM activation |
+| [Gateway Proxy, Redis, and budgets](gateway-proxy.en.md) | Latency and rollout, 429/503 responses, actual model and account, budget and search limits | Local caches, Redis pipeline/EVALSHA, shared breaker, SQL warmup, reservation and refund, policy generations |
+| [Cost ledger, aggregates, and alerts](workers-aux.en.md) | Screen and ledger differences, web-search costs, estimates, and alerts | Price tiers, lifecycle events, replay, sweeper, bulk INSERT, hybrid rollups, and reconciliation |
+| [Admin API, AICM, and data contracts](admin-api.en.md) | Policy inheritance, price approval, service-token issuance, audit, and rollback | The 26-operation mirror, protected targets, field ownership, post-commit caches, and schema |
+| [Admin console](admin-ui.en.md) | Dashboard, users, models, apps, budgets, keys, agents, monitoring, analytics, BI, audit, and integration | The policy, reporting time, and cost shown by each screen and its API origin |
+| [Deployment and AWS infrastructure](deployment.en.md) | Install, adoption, upgrades, DNS/TLS, Aurora and Redis capacity, and receivers | `gateway.yaml` and target outputs, state ownership, VPC CIDR smoke checks, offline release verification |
+| [Clients and employee rollout](clients.en.md) | Claude Code, Cowork, Codex, user configuration, rollout and recovery | API key helper, credential files and cache, packaging, and policy delivery |
+
+### Start from an operational symptom
+
+| Symptom | First check | Implementation evidence |
+|---|---|---|
+| Login or inference 401/429 spike as clients start | Separate IdP login from VK exchange, reuse, and replacement. Correlate source limits with proxy authentication | [Identity and VKs](identity.en.md) |
+| Latency or 503s after rollout | Inspect startup and readiness timing, catalog SQL, Redis breaker, DB and executor saturation, and provider errors | [Proxy](gateway-proxy.en.md) · [Deployment](deployment.en.md) |
+| Inference 429/503 just after a policy change | Check team and app caps, the applicable generation, and whether an uncertain policy caused a refund or an actual cap was reached | [Proxy budgets](gateway-proxy.en.md) · [Admin API](admin-api.en.md) |
+| Budget, Dashboard, and Analytics totals differ | Align reporting window, app, and user. Compare model and search charges, estimated rows, coverage, and last reconciliation | [Cost ledger](workers-aux.en.md) · [Console](admin-ui.en.md) |
+| ADFS assigns no team or role, or AICM access fails | Trace assertion through Cognito, JWT groups, and gateway provisioning. Check activation gate and token grant independently | [Identity](identity.en.md) · [AICM contract](../aicm/README.en.md) |
+
+## Comparison statistics
+
+| Scope | Commits | Files | Insertions | Deletions |
 |---|---:|---:|---:|---:|
-| Entire repository at the fixed endpoint | 1,638 | 2,135 | 399,066 | 16,830 |
-| Gateway project at that endpoint | 1,554¹ | 1,849 | 335,000 | 16,830 |
-| Remote `origin/nds/dev`, gateway file totals | 1,635² | 1,828 | 334,639 | 16,830 |
-| Local `nds/dev`, gateway file totals | 1,637² | 1,811 | 333,967 | 16,830 |
+| Entire repository | 1,661 | 2,151 | 402,991 | 16,855 |
+| `projects/awsome-ai-gateway` | 1,575 | 1,865 | 338,925 | 16,855 |
 
-¹ Path-filtered commit history. ² Full repository history for that endpoint. The full fixed range includes 90 merge commits. Counts exclude the base itself. File and line counts compare the two trees, so they include code, tests, docs and generated specifications at the endpoint. Binary changes count as files.
+The full range includes 97 merge commits. The project-only commit count is path-limited and subject to Git merge simplification. File and line statistics compare the endpoint trees with `-M` rename detection. Binaries count as files. The previous report's endpoint `98e825a0` is 23 reachable commits behind this one.
 
-## Net changes by component
-
-The following file and text counts group `git diff --numstat` by path in the gateway project. `docs/` includes documentation, captures, the deployment CLI and its tests.
-
-| Path | Files | Added | Removed |
+| Path within the gateway project | Files | Insertions | Deletions |
 |---|---:|---:|---:|
-| `docs/` | 349 | 69,873 | 1,202 |
+| `docs/` | 360 | 71,156 | 1,202 |
 | `admin-ui/` | 324 | 49,693 | 7,478 |
-| `gateway-proxy/` | 251 | 60,573 | 2,872 |
-| `admin-api/` | 236 | 60,803 | 2,555 |
-| `deployment/` | 152 | 16,384 | 1,325 |
+| `gateway-proxy/` | 253 | 61,981 | 2,878 |
+| `admin-api/` | 238 | 61,606 | 2,574 |
 | `installer/` and `cowork-installer/` | 156 | 31,676 | 0 |
-| Notification and cost workers | 120 | 19,950 | 511 |
+| `deployment/` | 153 | 16,815 | 1,325 |
+| Cost and notification workers | 120 | 19,950 | 511 |
 | `db/` | 75 | 8,266 | 162 |
-| `gateway-cli/`, `policy-helper/`, `gateway-clients/` | 53 | 4,246 | 395 |
-| Chat agent, pricing Lambda, load test and mock | 39 | 2,911 | 182 |
+| `tasks/` | 73 | 7,630 | 0 |
+| `gateway-cli/`, `gateway-clients/`, and `policy-helper/` | 53 | 4,246 | 395 |
+| `admin-chat-agent/`, `litellm-pricing-lambda/`, `loadtest/`, and `mock/` | 39 | 2,911 | 182 |
+| Project root files, `guides/`, `config/`, and `scripts/` | 21 | 2,995 | 148 |
 
-## What changed
+## Reproduce the full history
 
-| Area | Detail |
-|---|---|
-| [Deployment](deployment.en.md) | A common declarative model for Compose, ECS and EKS. Adds live capture, preview, scoped updates, SAML settings and operating validation. |
-| [Identity and credentials](identity.en.md) | Web sign-in can provision a user without issuing a VK. CLI exchange, bulk sync, agent credentials and separate integration tokens serve distinct workflows. |
-| [Administration API and schema](admin-api.en.md) | App and group budget settings, web-search quotas, protected AICM operations, ownership of individual fields, rollups and reconciliation migrations. |
-| [Gateway request path](gateway-proxy.en.md) | Effective client and model policy, model and app ARN routing, search limits, budget reservation and settlement, degraded operation and cost durability. |
-| [Administrator console](admin-ui.en.md) | App policy, agents and Audit Log workflows, organization policy inspection, cost and budget UI, localized views and lifecycle confirmations. |
-| [Client distribution](clients.en.md) | Windows and Linux distributions, the Cowork installer and managed profile, environment values and policy-helper integration. |
-| [Workers and observability](workers-aux.en.md) | Usage and cost rollups, replay and reconciliation, cost alerts, BI Insight, pricing sources and load testing. |
-
-The gateway project already had the core UI, API, proxy, CLI, Cognito OIDC, Codex routes, workers, and deployment directories at the base. The comparison describes how NDS extended these components. Added top-level items include the deployment entry point, installers, policy helper, pricing Lambda, mock service and streaming load tests.
-
-## Integration milestones
-
-| Commits | Change |
-|---|---|
-| `5faffc30`, `9664a2c3` | Introduced declarative deployment and consolidated the tool under `docs/NDS` |
-| `01b4b8d3`, `535684f6`, `a23e3932`, `92d64e0a` | Web-search provisioning, Route 53 and ACM workflow, and EKS/ECS capacity bands |
-| `033d0632`, `1ab19b29`, `81f8d8c6` | Configurable OIDC groups, web provisioning, and the EKS upgrade workflow |
-| `7105fa70`, `e3e266d1`, `13912dbe`, `d8bddad4` | Body-log viewer, user-model analytics, web-search costs, and quotas |
-| `87ff960b`, `11aad69c`, `23c0c6c8`, `93561142` | Cost precision, durable recording, reconciliation tuning, and web-search backfill |
-| `fafbf571`, `e5937270`, `3fb446f8`, `e47702c9` | Budget degradation, proxy isolation, model cache and startup warmup |
-| `26ba62b5`, `dab69252`, `7407f84d` | Redis hot path, administration queries and worker batching |
-| `e301ee8e`, `df3731a5`, `92e6178e`, `8040b1d5` | AICM ownership, legacy route removal, enforced app-group budgets, and token/settlement regression fixes |
-| `33ee0cfc`, `31072728`, `85f608a9`, `6d382cd4` | Alertmanager gate, cost alerts across all targets, ADFS setup and declarative SAML provider details |
-| `288660c5`, `de4909bc`, `98e825a0` | Current console captures, operations guidance and bilingual indexes |
-
-## Reproduce the comparison
-
-From the repository root:
+The detailed pages group successive fixes to the same behavior. From the repository root, these commands show every individual commit and its path changes.
 
 ```bash
-git rev-list --count e3a39757..98e825a0
-git log --first-parent --oneline e3a39757..98e825a0
-git diff --shortstat e3a39757..98e825a0 -- projects/awsome-ai-gateway
-git diff --name-status e3a39757..98e825a0 -- projects/awsome-ai-gateway
+git merge-base --is-ancestor e3a39757 5b58a469
+git log --topo-order --oneline e3a39757..5b58a469
+git log --first-parent --oneline e3a39757..5b58a469
+git rev-list --count e3a39757..5b58a469
+git rev-list --count e3a39757..5b58a469 -- projects/awsome-ai-gateway
+git diff --shortstat -M e3a39757 5b58a469
+git diff --numstat -M e3a39757 5b58a469 -- projects/awsome-ai-gateway
 ```
 
-The deployed development images have separate version pins. On 28 November 2026 KST, admin UI used `4fe6d927`, admin API, proxy, cost recorder and scheduler used `8040b1d5`, and notification-worker used `62493ba1`. Verify the service image and environment flags before applying the committed changes to an operational workflow. [Operations handover](../op-guide/README.en.md)
+[Upstream synchronization](upstream-sync.en.md) · [AWS infrastructure operations](../op-guide/aws-infrastructure-operations.en.md) · [Operations handover](../op-guide/README.en.md)

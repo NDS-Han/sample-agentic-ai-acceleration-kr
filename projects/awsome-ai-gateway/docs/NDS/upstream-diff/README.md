@@ -1,85 +1,78 @@
-# NDS Gateway 변경 내역 — upstream 대비 상세 비교
+# NDS Gateway 변경 내역
 
-**한국어** · [English](README.en.md) · [운영·배포 인수인계](../op-guide/README.md)
+**한국어** · [English](README.en.md) · [NDS 문서 목차](../README.md) · [운영 인수인계](../op-guide/README.md)
+
+고정 upstream 기준과 `nds/dev` 사이에 들어온 변경을 **기존 → 문제점 → 해결** 순서로 정리했습니다. 운영자는 증상과 확인 지점에서 읽기 시작하고, 개발자는 각 변경의 대표 커밋·구현 파일·회귀 테스트를 따라갈 수 있습니다.
 
 ## 비교 범위
 
 | 항목 | 기준 |
 |---|---|
-| 고정 upstream 기준 | `e3a3975745716bc7413c125a50a6bac3fcd94c95`. 2026년 7월 14일 KST, upstream PR #17 머지 |
-| NDS 비교 종료점 | `98e825a011a79f56b89bb89ef61ffe95d612f15b`. 2026년 11월 28일 KST, `codex/nds-bilingual-docs`의 이번 보고서 작성 직전 커밋 |
-| 확인한 원격 브랜치 | 2026년 11월 28일 KST 조회에서 upstream 기본 브랜치는 기준점 `e3a39757`, `origin/nds/dev`는 `93d502c6` |
-| 로컬 `nds/dev` | `de4909bc`. 이 브랜치에는 기존 관리자·운영 문서 변경이 포함되며, 한·영 문서 구성 커밋은 별도 문서 브랜치에 있음 |
+| 시작 | `e3a3975745716bc7413c125a50a6bac3fcd94c95` · 2026-07-14 00:02 KST · upstream PR #17 머지 |
+| 종료 | `5b58a469efbc9a00acd3972f14d2ba567b3c1a9e` · 2026-11-30 09:25 KST · 작업 시 확인한 로컬 `nds/dev`와 로컬 원격 추적 ref `origin/nds/dev` |
+| 범위 | 시작점 이후 전체 도달 이력. NDS 고유 변경과 이후 합쳐진 upstream·팀 브랜치를 포함 |
+| 적용 상태 | 소스 비교의 종료 커밋입니다. 배포 태그·활성 기능·ADFS 실제 로그인 등 환경 상태는 인수인계 절차로 검증 |
 
-커밋 수는 기준 커밋을 제외하고 종료점에서 도달할 수 있는 이력을 셉니다. 병합 커밋을 포함하며, 동일 커밋은 한 번만 셉니다. 파일과 줄 수는 양 끝의 트리를 비교한 순변경입니다. 중간의 반복 수정이나 되돌리기는 커밋 이력에 남고 순변경에서는 최종 결과만 반영됩니다.
+구성요소마다 기준에 이미 있던 기능을 밝혔습니다. 이후 여러 차례 수정된 기능은 최종 동작을 설명하고, 문제점에는 해당 변경의 직전 구현에서 드러난 경우도 포함합니다. 커밋 본문이나 로컬 테스트의 측정값은 해당 검증 범위로 표시합니다.
 
-| 범위 | 커밋 | 변경 파일 | 추가 줄 | 삭제 줄 |
-|---|---:|---:|---:|---:|
-| 전체 저장소 `e3a39757..98e825a0` | 1,638 | 2,135 | 399,066 | 16,830 |
-| 같은 범위에서 게이트웨이 프로젝트만 | 1,554¹ | 1,849 | 335,000 | 16,830 |
-| 원격 `origin/nds/dev` 종료점, 프로젝트 파일 통계 | 1,635² | 1,828 | 334,639 | 16,830 |
-| 로컬 `nds/dev` 종료점, 프로젝트 파일 통계 | 1,637² | 1,811 | 333,967 | 16,830 |
+## 상세 변경
 
-¹ `git rev-list --count <range> -- projects/awsome-ai-gateway`의 경로 제한 이력입니다. 병합 단순화의 영향을 받습니다. ² 해당 종료점까지의 전체 저장소 커밋 수입니다. 고정 종료점의 전체 이력에는 병합 커밋 90개가 포함됩니다. 줄 통계는 소스, 테스트, 문서, 생성 명세를 합한 값입니다. 바이너리는 파일 수에만 포함됩니다.
-
-## 구성요소별 순변경
-
-아래는 `git diff --numstat`을 프로젝트의 최상위 경로별로 묶은 상위 항목입니다. `docs/`에는 문서, 이미지와 `docs/NDS/deploy` 구현·테스트가 함께 들어 있습니다.
-
-| 경로 | 파일 | 추가 줄 | 삭제 줄 | 무엇을 찾아볼 수 있나 |
-|---|---:|---:|---:|---|
-| `docs/` | 349 | 69,873 | 1,202 | NDS 배포 CLI·검증, 운영·고객 문서와 캡처 |
-| `admin-ui/` | 324 | 49,693 | 7,478 | 앱·팀·사용자 정책, 예산·비용·감사·로그 콘솔 |
-| `gateway-proxy/` | 251 | 60,573 | 2,872 | 요청 경로, 정책 집행, 분산 정산과 회복 동작 |
-| `admin-api/` | 236 | 60,803 | 2,555 | 관리 API, AICM 경계, 인증·조회·운영 기능 |
-| `deployment/` | 152 | 16,384 | 1,325 | Terraform, Helm, 실제 배포와 점검 도구 |
-| `installer/`와 `cowork-installer/` | 156 | 31,676 | 0 | 여러 운영체제용 직원 설치와 관리 정책 |
-| `notification-worker/`와 `cost-recorder-worker/` | 120 | 19,950 | 511 | 비용 원장·이상 알림·사용량 집계 |
-| `db/` | 75 | 8,266 | 162 | 스키마·집계·정책 및 감사의 데이터 계약 |
-| `gateway-cli/`, `policy-helper/`, `gateway-clients/` | 53 | 4,246 | 395 | 장치 로그인, 정책 공급, 일부 앱 실행 경로 |
-| `admin-chat-agent/`, `litellm-pricing-lambda/`, `loadtest/`, `mock/` | 39 | 2,911 | 182 | BI Insight, 외부 단가, 부하 검증 |
-
-upstream에도 `deployment/`, 핵심 서비스, CLI, BI 에이전트와 워커가 있었습니다. 새 최상위 구성에는 `deploy`, `installer/`, `cowork-installer/`, `policy-helper/`, `litellm-pricing-lambda/`, `mock/`, `loadtest/` 등이 포함됩니다. 기존 Cognito OIDC와 Codex 라우팅, 웹 검색 관련 필드도 기준 트리에 일부 있으므로 아래 문서는 **NDS에서 추가한 부분과 확장한 부분**을 나눠 설명합니다.
-
-## 분야별 상세 설명
-
-| 분야 | 문서 | 설명할 내용 |
+| 문서 | 운영자가 찾는 내용 | 개발자가 확인하는 경계 |
 |---|---|---|
-| 배포 및 클라우드 소유권 | [배포](deployment.md) | 선언적 수명주기, 기존 배포 편입, TLS, 관리형 Terraform, 기능 플래그와 운영 검증 |
-| 로그인과 권한 | [인증·인가](identity.md) | Cognito 웹 등록, CLI VK, ADFS, 관리 주체와 서비스 키 경계 |
-| 관리·통합 계약 | [관리 API](admin-api.md) | AICM 미러, 보호 대상, 필드 소유권, 앱 그룹 예산, 데이터 마이그레이션 |
-| 요청 처리 | [Gateway Proxy](gateway-proxy.md) | 모델·앱·계정 라우팅, 예산 집행, 웹 검색, 계량과 장애 시 동작 |
-| 관리자 워크플로 | [관리자 UI](admin-ui.md) | 13개 관리자 메뉴, 유효 정책, 비용, 웹 검색 쿼터와 관측 |
-| 직원·클라이언트 | [클라이언트](clients.md) | 설치기, 세 가지 앱, 자격 증명과 정책 관리 |
-| 백그라운드·관측 | [워커와 부속 서비스](workers-aux.md) | 집계, 비용 대조, 알림, BI Insight, 복구와 용량 측정 |
+| [인증·VK 발급 폭주 가드](identity.md) | 재로그인·429·키 교체, 첫 로그인과 팀 배정, ADFS와 비상 계정 | 5초 중복 제거와 유효 만료, 교환 제한, Redis 매핑 복구, Cognito 그룹과 AICM 활성화 |
+| [Gateway Proxy·Redis·예산 집행](gateway-proxy.md) | 지연·롤아웃·429/503, 실제 모델과 계정, 예산·검색 한도 | 로컬 캐시, Redis pipeline/EVALSHA, 공용 breaker, SQL warmup, 예약·환불·정책 세대 |
+| [비용 원장·집계·알림](workers-aux.md) | 화면과 원장 차이, 검색 비용, 추정 사용량, 비용 경보 | 가격 티어, 시작·종료 이벤트, 재처리·sweeper·bulk INSERT, 하이브리드 롤업과 대사 |
+| [관리 API·AICM·데이터 계약](admin-api.md) | 정책 상속, 모델·단가 승인, 서비스 토큰 발급, 감사, 이전 버전 롤백 | 26개 미러 계약, 보호 대상·필드 소유권, 커밋 후 캐시, 스키마 |
+| [관리자 콘솔](admin-ui.md) | Dashboard, Users/Teams, 모델·앱·예산, 키·Agents, Monitoring, Analytics, BI, Audit, Integration | 화면이 표시하는 유효 정책·시간대·비용과 API 원본 |
+| [배포·AWS 인프라](deployment.md) | 설치·편입·업데이트, DNS/TLS, Aurora·Redis 용량, 수신 알림 | `gateway.yaml`과 타깃별 산출물, state 소유권, 실제 VPC CIDR smoke, 오프라인 검증 |
+| [클라이언트·직원 배포](clients.md) | Claude Code·Cowork·Codex, 사용자 설정·배포·복구 | API key helper, 자격 파일·캐시, 패키징과 정책 공급 |
 
-## 주요 이정표
+### 증상에서 시작하기
 
-이 표는 설명을 위한 대표 커밋입니다. 각 커밋 이후의 수정·병합도 위 범위에 포함됩니다.
+| 운영 증상 | 먼저 확인할 것 | 구현 근거 |
+|---|---|---|
+| 출근 직후 로그인 또는 추론 401/429 급증 | IdP 로그인과 VK 교환·재사용·교체를 분리하고, 출발지의 교환 제한과 프록시 인증 결과를 비교 | [인증·VK](identity.md) |
+| 롤아웃 직후 지연 또는 503 | startup·readiness 시각, 카탈로그 조회, Redis breaker·DB pool·executor 포화와 공급자 오류 확인 | [Proxy](gateway-proxy.md) · [배포](deployment.md) |
+| 정책 저장 직후 호출 429/503 | 적용된 팀·앱 cap, 현재 정책 세대 확인, 설정 불확실로 환불된 경로와 실제 초과 구분 | [Proxy 예산](gateway-proxy.md) · [관리 API](admin-api.md) |
+| 예산·Dashboard·Analytics 금액 불일치 | 같은 보고 기간·앱·사용자, 모델/검색 비용, 추정 행, 원본 대비 롤업 커버리지와 마지막 대사 확인 | [비용 원장](workers-aux.md) · [콘솔](admin-ui.md) |
+| ADFS 로그인 후 팀·역할 없음 또는 AICM 접근 거부 | assertion → Cognito → JWT 그룹 → 사용자 등록, 별도로 환경 활성 게이트와 토큰 범위 확인 | [인증](identity.md) · [AICM 계약](../aicm/README.md) |
 
-| 커밋 | 의미 |
-|---|---|
-| `5faffc30` · `9664a2c3` | `gateway.yaml` 기반 배포 도구 도입, `docs/NDS`에 통합 |
-| `01b4b8d3` · `535684f6` · `a23e3932` · `92d64e0a` | 웹 검색 프로비저닝, Route 53/ACM, EKS/ECS 용량 밴드 |
-| `033d0632` · `1ab19b29` · `81f8d8c6` | OIDC 그룹 설정, 웹 로그인 등록, EKS 버전 업그레이드 경로 |
-| `7105fa70` · `e3e266d1` · `13912dbe` · `d8bddad4` | 본문 로그 뷰어, 사용자별 모델 분석, 웹 검색 비용과 쿼터 |
-| `87ff960b` · `11aad69c` · `23c0c6c8` · `93561142` | 비용 정밀성·내구성·대조 및 웹 검색 과거 이력 보정 |
-| `fafbf571` · `e5937270` · `3fb446f8` · `e47702c9` | Redis 장애 시 예산 보호, 요청 격리, 모델 캐시와 시작 warmup |
-| `26ba62b5` · `dab69252` · `7407f84d` | Redis 핫패스 최적화, 관리자 조회, 비용 워커 배치 처리 |
-| `e301ee8e` · `df3731a5` · `92e6178e` · `8040b1d5` | AICM 관리 필드·레거시 경로 제거·앱 그룹 집행·토큰 및 정산 계약 회귀 수정 |
-| `33ee0cfc` · `31072728` · `85f608a9` · `6d382cd4` | Alertmanager 게이트, 대상별 비용 알림 배선, ADFS 설치 도구와 SAML provider_details 선언 |
-| `288660c5` · `de4909bc` · `98e825a0` | dev 콘솔 캡처 74장과 관리자 HTML, 운영 문서 최신화, 한·영 목차 |
+## 비교 통계
 
-## 통계와 변경을 재현하는 방법
+| 범위 | 커밋 | 파일 | 추가 줄 | 삭제 줄 |
+|---|---:|---:|---:|---:|
+| 전체 저장소 | 1,661 | 2,151 | 402,991 | 16,855 |
+| `projects/awsome-ai-gateway` | 1,575 | 1,865 | 338,925 | 16,855 |
 
-저장소 루트에서 실행합니다.
+전체 1,661개에는 병합 97개가 포함됩니다. 프로젝트 커밋 수는 경로 제한 이력이며 Git의 병합 단순화가 적용됩니다. 파일과 줄 수는 `-M`으로 이름 이동을 인식한 양 끝 트리의 순변경입니다. 바이너리는 파일에만 포함됩니다. 직전 보고서 기준 `98e825a0` 이후 추가 도달 이력은 23개입니다.
+
+| 게이트웨이 프로젝트 내 경로 | 파일 | 추가 줄 | 삭제 줄 |
+|---|---:|---:|---:|
+| `docs/` | 360 | 71,156 | 1,202 |
+| `admin-ui/` | 324 | 49,693 | 7,478 |
+| `gateway-proxy/` | 253 | 61,981 | 2,878 |
+| `admin-api/` | 238 | 61,606 | 2,574 |
+| `installer/` · `cowork-installer/` | 156 | 31,676 | 0 |
+| `deployment/` | 153 | 16,815 | 1,325 |
+| 비용·알림 워커 | 120 | 19,950 | 511 |
+| `db/` | 75 | 8,266 | 162 |
+| `tasks/` | 73 | 7,630 | 0 |
+| `gateway-cli/` · `gateway-clients/` · `policy-helper/` | 53 | 4,246 | 395 |
+| `admin-chat-agent/` · `litellm-pricing-lambda/` · `loadtest/` · `mock/` | 39 | 2,911 | 182 |
+| 프로젝트 루트 파일 · `guides/` · `config/` · `scripts/` | 21 | 2,995 | 148 |
+
+## 전체 이력 재현
+
+상세 문서는 중간 시도와 수정이 같은 기능에 속하면 한 항목으로 설명합니다. 모든 개별 커밋과 경로는 저장소 루트에서 다음 명령으로 확인할 수 있습니다.
 
 ```bash
-git rev-list --count e3a39757..98e825a0
-git log --first-parent --oneline e3a39757..98e825a0
-git diff --shortstat e3a39757..98e825a0
-git diff --shortstat e3a39757..98e825a0 -- projects/awsome-ai-gateway
-git diff --name-status e3a39757..98e825a0 -- projects/awsome-ai-gateway
+git merge-base --is-ancestor e3a39757 5b58a469
+git log --topo-order --oneline e3a39757..5b58a469
+git log --first-parent --oneline e3a39757..5b58a469
+git rev-list --count e3a39757..5b58a469
+git rev-list --count e3a39757..5b58a469 -- projects/awsome-ai-gateway
+git diff --shortstat -M e3a39757 5b58a469
+git diff --numstat -M e3a39757 5b58a469 -- projects/awsome-ai-gateway
 ```
 
-이 보고서는 소스 비교입니다. 2026년 11월 28일 dev 실측에서는 관리자 UI `4fe6d927`, 핵심 API·프록시·비용 워커·스케줄러 `8040b1d5`, 알림 워커 `62493ba1`로 나뉘었습니다. 변경별 적용 여부는 서비스 태그와 환경 설정을 확인합니다. [운영·배포 인수인계](../op-guide/README.md)
+[Upstream 동기화 절차](upstream-sync.md) · [AWS 인프라 운영](../op-guide/aws-infrastructure-operations.md) · [운영 인수인계](../op-guide/README.md)
