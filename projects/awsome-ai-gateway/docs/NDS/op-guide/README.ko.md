@@ -4,7 +4,7 @@
 
 SSIR 게이트웨이를 인수하는 운영자가 환경과 권한을 확인하고, 변경·장애·복구를 수행하는 데 쓰는 문서입니다. 콘솔의 버튼과 화면은 [관리자 상세 가이드](../guides/admin-guide.ko.md)에서, 기준 upstream 이후의 변경 이유와 범위는 [upstream 비교](../upstream-diff/README.md)에서 확인할 수 있습니다.
 
-AWS 콘솔에서의 서비스별 점검과 환경 인벤토리는 [AWS 인프라 운영 가이드](../aws-infrastructure-operations.md)를 사용합니다.
+AWS 콘솔에서의 서비스별 점검과 환경 인벤토리는 [AWS 인프라 운영 가이드](aws-infrastructure-operations.md)를 사용합니다.
 
 ## 0. 인수 첫날에 확인할 것
 
@@ -39,18 +39,18 @@ AWS 콘솔에서의 서비스별 점검과 환경 인벤토리는 [AWS 인프라
 | notification-worker, 관측 스택 | 비용·예산 이벤트 알림, 메트릭·CloudWatch·Slack·SNS 경로 |
 | Bedrock·외부 모델·검색 | 계정별 구독과 역할, 허용 모델 ARN, 호출 출구와 공급자 오류 |
 
-장애를 접수하면 먼저 로그인·관리 경로와 모델 호출 경로를 구분합니다. 호출은 정상이고 비용만 늦을 때에는 비용 워커와 집계를 먼저 확인합니다. [전체 구성과 설치](../gateway-yaml.md) · [관측·알림](../observability.md)
+장애를 접수하면 먼저 로그인·관리 경로와 모델 호출 경로를 구분합니다. 호출은 정상이고 비용만 늦을 때에는 비용 워커와 집계를 먼저 확인합니다. [전체 구성과 설치](../install/gateway-yaml.md) · [관측·알림](monitoring/observability.md)
 
 ## 2. 배포 환경과 호스트
 
 | 상황 | 배포 경로 | 시작 문서 |
 |---|---|---|
-| 단일 호스트 평가 | Compose, t0 | [Compose 설치](../install-compose.md) |
-| ECS Fargate 운영 | ECS, 용량 밴드·태스크 상태 확인 | [ECS 설치](../install-ecs.md) |
-| SSIR 인수 또는 EKS 배포 | EKS, Terraform과 Helm 대상 분리 | [EKS 설치](../install-eks.md) |
-| 기존 가동 환경 편입 | 대상 유지, doctor capture → 검토 → plan | [업데이트](../update.md) |
+| 단일 호스트 평가 | Compose, t0 | [Compose 설치](../install/install-compose.md) |
+| ECS Fargate 운영 | ECS, 용량 밴드·태스크 상태 확인 | [ECS 설치](../install/install-ecs.md) |
+| SSIR 인수 또는 EKS 배포 | EKS, Terraform과 Helm 대상 분리 | [EKS 설치](../install/install-eks.md) |
+| 기존 가동 환경 편입 | 대상 유지, doctor capture → 검토 → plan | [업데이트](runbooks/update.md) |
 
-명령은 게이트웨이 프로젝트 루트에서 실행합니다. `deployment/gateway.yaml`을 기본으로 사용하며, 대상이 여러 개면 승인된 경로를 `--config`로 명시합니다. EKS에서는 절차에 맞는 context를 명시합니다. 도구·계정·역할은 [배포 호스트 준비](../install-prereq.md)에서 확인합니다.
+명령은 게이트웨이 프로젝트 루트에서 실행합니다. `deployment/gateway.yaml`을 기본으로 사용하며, 대상이 여러 개면 승인된 경로를 `--config`로 명시합니다. EKS에서는 절차에 맞는 context를 명시합니다. 도구·계정·역할은 [배포 호스트 준비](../install/install-prereq.md)에서 확인합니다.
 
 ```bash
 aws sts get-caller-identity
@@ -60,7 +60,7 @@ kubectl --context "<eks-context>" -n llm-gateway get pods
 ./deploy doctor --config "<config-path>" --context "<eks-context>"
 ```
 
-위 Kubernetes 예시는 EKS용입니다. 실제 네임스페이스가 다르면 환경 인벤토리의 값을 사용합니다. 신규 설치 전 `./deploy bootstrap --config "<config-path>" --plan`으로 계획을 확인합니다. 기존 환경은 `./deploy doctor --capture --target eks --context "<eks-context>" --out "<private-capture-path>"`로 현재 상태를 읽어 선언을 대조합니다. capture 파일을 제한된 위치에 보관하고 도메인·CIDR·ARN·상태 저장소·플래그를 확인합니다. 미확인 값은 실제 서비스 상태를 찾아 확인한 뒤 반영합니다. [설정 스키마](../gateway-yaml.md)
+위 Kubernetes 예시는 EKS용입니다. 실제 네임스페이스가 다르면 환경 인벤토리의 값을 사용합니다. 신규 설치 전 `./deploy bootstrap --config "<config-path>" --plan`으로 계획을 확인합니다. 기존 환경은 `./deploy doctor --capture --target eks --context "<eks-context>" --out "<private-capture-path>"`로 현재 상태를 읽어 선언을 대조합니다. capture 파일을 제한된 위치에 보관하고 도메인·CIDR·ARN·상태 저장소·플래그를 확인합니다. 미확인 값은 실제 서비스 상태를 찾아 확인한 뒤 반영합니다. [설정 스키마](../install/gateway-yaml.md)
 
 ## 3. 변경·릴리스·롤백
 
@@ -77,7 +77,7 @@ kubectl --context "<eks-context>" -n llm-gateway rollout status deployment/gatew
 ./deployment/scripts/smoke-test.sh --env "<dev-or-prod>" --context "<eks-context>"
 ```
 
-Terraform 환경과 상태 소유권은 인수인계 항목입니다. 관리 overlay가 담당하는 Cognito·IRSA·로그·알림 등을 수동 변경한 경우 선언과 상태를 다시 맞춥니다. VPC·EKS·Aurora·ElastiCache 작업은 환경별 Terraform 계획을 확인합니다. `./deploy upgrade eks --to "<next-minor>" --plan` 경로는 한 번에 한 minor이며, 제어판·애드온·노드와 워크로드를 단계별로 확인합니다. 철거는 `teardown`과 `teardown --infra`의 범위가 달라 계획·백업·복구 의존성을 검토합니다. [업데이트와 롤백](../update.md) · [EKS 업그레이드](../upgrade-eks-cluster.md)
+Terraform 환경과 상태 소유권은 인수인계 항목입니다. 관리 overlay가 담당하는 Cognito·IRSA·로그·알림 등을 수동 변경한 경우 선언과 상태를 다시 맞춥니다. VPC·EKS·Aurora·ElastiCache 작업은 환경별 Terraform 계획을 확인합니다. `./deploy upgrade eks --to "<next-minor>" --plan` 경로는 한 번에 한 minor이며, 제어판·애드온·노드와 워크로드를 단계별로 확인합니다. 철거는 `teardown`과 `teardown --infra`의 범위가 달라 계획·백업·복구 의존성을 검토합니다. [업데이트와 롤백](runbooks/update.md) · [EKS 업그레이드](runbooks/upgrade-eks-cluster.md)
 
 ## 4. 인증·입사·퇴사 처리
 
@@ -85,14 +85,14 @@ Terraform 환경과 상태 소유권은 인수인계 항목입니다. 관리 ove
 
 1. 직원의 권한 소스를 확인합니다. 네이티브 풀은 Cognito 그룹, ADFS 연동 환경은 매핑된 SAML 속성 및 토큰 그룹이 기준입니다. 설정의 `oidc.groups_claim`, `required_group`, `group_prefix`, `reject_unmatched_groups`, 관리자 그룹을 확인합니다.
 2. 웹 로그인은 JWT를 검증하고 사용자·팀·역할을 등록합니다. 재로그인은 이 경로를 다시 실행합니다. 대량 조정은 **Users/Teams → Sync Cognito**로 실행하고 변경 건수·오류와 표본 사용자의 실제 배정을 확인합니다. 수동 팀 배정은 원본과 감사 로그를 확인한 뒤 수정합니다.
-3. 직원에게 [직원 PC 가이드](../client-setup.md)와 환경에 맞는 `./deploy client-values` 결과를 제공합니다. `gateway-cli login`은 별도로 VK를 발급합니다. 사용자 한 명을 대상으로 할당 팀과 앱을 확인하고 작은 요청 한 건을 호출합니다.
+3. 직원에게 [직원 PC 가이드](../guides/clients/client-setup.md)와 환경에 맞는 `./deploy client-values` 결과를 제공합니다. `gateway-cli login`은 별도로 VK를 발급합니다. 사용자 한 명을 대상으로 할당 팀과 앱을 확인하고 작은 요청 한 건을 호출합니다.
 4. 조직 이동이나 퇴사 시 권한 원본을 바꾸고 게이트웨이에서 팀·활성 상태·가상키를 확인합니다. 필요한 키를 폐기하고, 한 번 더 기존 자격으로 거부되는지 확인한 뒤 감사 로그에 변경을 남깁니다.
 
 ### ADFS → Cognito
 
 ADFS 측에는 RP Identifier `urn:amazon:cognito:sp:<pool-id>`와 HTTPS ACS `https://<cognito-domain>/saml2/idpresponse`를 각각 전달합니다. SSIR SSO 담당자에게 그룹 claim 이름과 실제 값 형식을 확인합니다. 예를 들어 `ds_dm`을 그룹 값으로 받기로 했다면 assertion의 원본 속성에서 Cognito `custom:groups`로 매핑되고, 로그인한 사용자의 토큰에 기대 값이 들어있는지 확인합니다. 풀 속성이 가변이며 해당 앱 클라이언트에 필요한 읽기·쓰기 권한이 있어야 합니다. 비교 종료점의 Terraform 모듈에는 `custom:groups`가 읽기 목록에 있고 쓰기 목록에는 없습니다. 실제 앱 클라이언트와 선언을 대조한 뒤 연동을 검증합니다.
 
-테스트 계정으로 **ADFS 로그인 → Cognito 사용자 속성 → 토큰 클레임 → 게이트웨이 팀·역할**을 순차 확인합니다. 누락 지점에 따라 ADFS claim rule, Cognito 매핑·앱 클라이언트 권한 또는 게이트웨이 그룹 규칙을 수정합니다. 관리자와 일반 직원, 거부되어야 할 사용자 권한을 각각 확인합니다. Cognito 앱 클라이언트에 지원되는 IdP를 바꾸기 전 승인된 비상 계정의 접근도 확인합니다. [ADFS 런북](../adfs-sso.md) · [그룹 매핑](../ad-sync.md)
+테스트 계정으로 **ADFS 로그인 → Cognito 사용자 속성 → 토큰 클레임 → 게이트웨이 팀·역할**을 순차 확인합니다. 누락 지점에 따라 ADFS claim rule, Cognito 매핑·앱 클라이언트 권한 또는 게이트웨이 그룹 규칙을 수정합니다. 관리자와 일반 직원, 거부되어야 할 사용자 권한을 각각 확인합니다. Cognito 앱 클라이언트에 지원되는 IdP를 바꾸기 전 승인된 비상 계정의 접근도 확인합니다. [ADFS 런북](../guides/identity/adfs-sso.md) · [그룹 매핑](../guides/identity/ad-sync.md)
 
 ### 자격 증명 구분
 
@@ -125,7 +125,7 @@ ADFS 측에는 RP Identifier `urn:amazon:cognito:sp:<pool-id>`와 HTTPS ACS `htt
 | 분기 | Aurora 시점 복구 또는 Compose 백업 복구를 리허설하고, SSO·비상 계정·복구 역할을 시험합니다. |
 | 변경 직후 | rollout, 스모크, 실제 사용 1건, Analytics/원장 반영과 감사 이벤트를 확인합니다. |
 
-CloudWatch·SNS는 인프라, Prometheus·Alertmanager는 앱 메트릭, notification-worker의 비용 정확도 Slack은 원장 대사를 대상으로 합니다. 각 기능과 구독이 활성화돼 있고 의도한 담당자가 시험 알림을 받았는지 확인합니다. EKS Alertmanager는 관측 스택의 `observability.alerting.enabled` 및 해당 namespace의 Slack Secret을, 비용 알림은 `features.business_alerts`와 대상별 워커 설정을 확인합니다. 수집 이력과 사고 시간을 함께 확인할 수 있도록 보존 기간을 인계합니다. [관측 런북](../observability.md)
+CloudWatch·SNS는 인프라, Prometheus·Alertmanager는 앱 메트릭, notification-worker의 비용 정확도 Slack은 원장 대사를 대상으로 합니다. 각 기능과 구독이 활성화돼 있고 의도한 담당자가 시험 알림을 받았는지 확인합니다. EKS Alertmanager는 관측 스택의 `observability.alerting.enabled` 및 해당 namespace의 Slack Secret을, 비용 알림은 `features.business_alerts`와 대상별 워커 설정을 확인합니다. 수집 이력과 사고 시간을 함께 확인할 수 있도록 보존 기간을 인계합니다. [관측 런북](monitoring/observability.md)
 
 비용 분석이 늦으면 먼저 시간대와 데이터 흐름을 확인합니다. 비용 워커 기본 시간대는 배포의 `REPORTING_TIMEZONE`을 따릅니다. 기본 hourly 집계는 매시 05분, daily는 00:10, 대사는 01:00입니다. reconciliation, ROI, 키 purge 등의 실행 여부는 배포 설정으로 확인합니다. 본문 로그는 비마스킹 payload를 저장할 수 있으므로 승인된 대상·기간에만 사용하고 조회·종료 사실을 기록합니다.
 
@@ -145,7 +145,7 @@ CloudWatch·SNS는 인프라, Prometheus·Alertmanager는 앱 메트릭, notific
 | 집계 지연·비용 차이 | 보고 시간대와 기간을 맞춘 후 스트림 지연, cost-recorder, rollup, reconciliation, 추정·backfill 표시 확인 |
 | 알림 미수신 | 원본 이벤트가 발생했는지 먼저 확인하고, 해당 경로의 플래그·채널·대상·구독 상태를 추적 |
 
-[운영 런북](../operations.md) · [부하 검증](../loadtest.md)
+[운영 런북](runbooks/operations.md) · [부하 검증](loadtest.md)
 
 ## 7. 데이터 복구와 인계
 
@@ -176,4 +176,4 @@ CloudWatch·SNS는 인프라, Prometheus·Alertmanager는 앱 메트릭, notific
 - [ ] DNS·네트워크·ADFS·AWS 인프라·DB·비용 담당자와 온콜, 알림 수신자·보존 기간을 기록했습니다.
 - [ ] 백업 복구 리허설, 알림 전달 최종 확인과 미해결 항목의 담당자·기한을 기록했습니다.
 
-[재해 복구](../dr-runbook.md) · [환경별 세부 배포 명령과 설정](README.md) · [NDS 문서 목차](../README.md)
+[재해 복구](runbooks/dr-runbook.md) · [환경별 세부 배포 명령과 설정](README.md) · [NDS 문서 목차](../README.md)

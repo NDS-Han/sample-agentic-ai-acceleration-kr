@@ -20,7 +20,7 @@ dev 관리자 콘솔에서 계정, 모델, 앱 정책, 예산, 자격 증명과 
 2. 관리자 권한이 적용되면 **Dashboard**가 열립니다. 비밀번호를 잊었다면 **Forgot your password?**에서 이메일을 입력하고 재설정 안내를 따릅니다.
 3. **User registration failed**에서는 그룹과 팀 매핑을 확인합니다. **403**에서는 필요한 페이지 역할이 있는지 확인합니다.
 
-첫 웹 로그인에서 게이트웨이 사용자와 팀·역할이 등록됩니다. CLI용 Virtual Key는 `gateway-cli login`으로 발급받습니다. [로그인 화면과 오류 안내](login.md) · [ADFS 그룹 매핑](../ad-sync.md)
+첫 웹 로그인에서 게이트웨이 사용자와 팀·역할이 등록됩니다. CLI용 Virtual Key는 `gateway-cli login`으로 발급받습니다. [로그인 화면과 오류 안내](login.md) · [ADFS 그룹 매핑](identity/ad-sync.md)
 
 ## Dashboard
 
@@ -31,7 +31,7 @@ dev 관리자 콘솔에서 계정, 모델, 앱 정책, 예산, 자격 증명과 
 1. 조직 트리에서 부서와 팀을 펼치거나 **Search organization**으로 사용자를 찾습니다.
 2. 팀 또는 사용자 상세의 **App access**, **Allowed models**, **Rate limit**에서 설정과 상속 여부를 확인합니다. 사용자에게 적용되는 조합은 **Show full model × app table**에 표시됩니다.
 3. 팀 상세의 **Change leader**에서 리더를 변경할 수 있습니다. **Force re-authentication for team**은 팀의 활성 키에 영향을 주므로 확인 창에서 대상을 검토합니다.
-4. **Sync Cognito**는 Cognito에 있는 사용자와 그룹을 일괄 반영합니다. 첫 웹 로그인에 따른 등록과 배치 동기화는 [운영 런북](../operations.md)을 참고합니다.
+4. **Sync Cognito**는 Cognito에 있는 사용자와 그룹을 일괄 반영합니다. 첫 웹 로그인에 따른 등록과 배치 동기화는 [운영 런북](../op-guide/runbooks/operations.md)을 참고합니다.
 
 [Users/Teams 화면](screenshots/admin/02-users-teams.png)
 
@@ -76,7 +76,7 @@ dev 관리자 콘솔에서 계정, 모델, 앱 정책, 예산, 자격 증명과 
 
 서버 앱은 **Integration**에서 Claude, OpenAI, LangChain 예제를 선택합니다. **Agents**에서 발급받은 장기 VK를 비밀 저장소에서 불러와 Bearer 자격 증명으로 사용합니다. 등록된 별칭과 API 계열에 맞는 엔드포인트로 연결을 확인합니다.
 
-직원 PC는 **CLI**의 운영체제별 안내를 따릅니다. `gateway-cli login`에서 브라우저 인증을 마치고 Gateway URL을 설정한 뒤 `gateway-cli status`로 확인합니다. [Integration 화면](screenshots/admin/12-integration.png) · [CLI 화면](screenshots/admin/13-cli.png) · [직원 PC 연결](../client-setup.md)
+직원 PC는 **CLI**의 운영체제별 안내를 따릅니다. `gateway-cli login`에서 브라우저 인증을 마치고 Gateway URL을 설정한 뒤 `gateway-cli status`로 확인합니다. [Integration 화면](screenshots/admin/12-integration.png) · [CLI 화면](screenshots/admin/13-cli.png) · [직원 PC 연결](clients/client-setup.md)
 
 ## 문제 해결
 

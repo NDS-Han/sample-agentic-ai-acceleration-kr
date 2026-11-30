@@ -279,7 +279,7 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
             f"새 볼륨으로 뜹니다 — 기존 DB 데이터·시크릿이 이어지지 않습니다. "
             f"채택 전에 ① 기존 .env 를 deployment/gen/{env_name}/.env 로 복사하고 "
             f"② 기존 볼륨(<old-project>_pgdata)을 옮기거나 DB 덤프로 이관하세요 "
-            f"(update.md '수작업 compose 온보딩' 절).")
+            f"(docs/NDS/op-guide/runbooks/update.md '수작업 compose 온보딩' 절).")
 
     doc = {
         "version": 1,

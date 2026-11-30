@@ -12,4 +12,4 @@
 
 `./deploy client-values`에서 나온 환경 정보를 직원에게 줍니다. 사용자 자격과 OTEL bearer 헤더는 사용자 범위에만 저장합니다. 관리 설정은 일반적으로 여러 사용자가 읽을 수 있고, CLI 비밀 파일은 0600·원자적 쓰기를 사용합니다. 배포 검증은 관리자 설정 및 직원 로그인, 키 발급 후 호출, 앱별 오류와 사용량 반영, 제거 후 원복으로 구성합니다. 설치 파일이나 콘텐츠의 현재 운영 배포 여부는 배포 소유자와 확인합니다.
 
-[직원 설정](../client-setup.md) · [설치 소스](../../../installer) · [Cowork 설치기](../../../cowork-installer) · [정책 헬퍼](../../../policy-helper)
+[직원 설정](../guides/clients/client-setup.md) · [설치 소스](../../../installer) · [Cowork 설치기](../../../cowork-installer) · [정책 헬퍼](../../../policy-helper)

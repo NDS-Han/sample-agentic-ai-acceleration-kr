@@ -141,7 +141,7 @@ awk -v e="$EMAIL" '/^    emails:$/{print;f=1;next} f&&/^      - /{print "      -
 #    Ingress 전용 겹(`ingress.adminUi|adminApi.annotations` — 6칸)에는 admin
 #    콘솔을 관리자 대역으로 좁혀 둔 값이 들어 있을 수 있는데, 들여쓰기를 안
 #    가리면 sed 가 그 줄까지 같은 값으로 덮어 **보안 통제가 조용히 풀린다**
-#    (operations.md §8-S). 아래 else 의 awk 도 같은 자리(4칸)에 넣으므로
+#    (docs/NDS/op-guide/runbooks/operations.md §8-S). 아래 else 의 awk 도 같은 자리(4칸)에 넣으므로
 #    두 분기가 일관된다.
 if grep -qE '^    alb\.ingress\.kubernetes\.io/inbound-cidrs: ' "$V"; then
   sed -i 's#^\(    alb\.ingress\.kubernetes\.io/inbound-cidrs: \).*#\1"'"$CIDRS"'"#' "$V"

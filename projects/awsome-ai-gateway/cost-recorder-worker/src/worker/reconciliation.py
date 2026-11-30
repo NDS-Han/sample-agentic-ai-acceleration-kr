@@ -46,7 +46,7 @@ dead_letters_open
 
 R5(게이트웨이 finalize/XADD/spool 카운터 vs 워커 기록)는 프로세스 지표 간 대조라
 이 잡이 아니라 대시보드 식으로 둔다(REPORT). R7(Bedrock 호출 로그·CUR 대조)은 설계만 —
-``docs/NDS/cost-reconciliation-r7.en.md``.
+``docs/NDS/reference/cost-reconciliation-r7.en.md``.
 
 CLI: ``python -m worker.reconciliation [--date YYYY-MM-DD]`` — 결과 JSON 출력,
 불일치가 있으면 exit 1.

@@ -3,7 +3,7 @@
 **한국어** · [English](README.en.md)
 
 > **독자**: Cowork를 게이트웨이에 붙이는 사람 — 설치는 아래 표에서 갈래를 고릅니다.
-> **전제**. [HTTPS 게이트웨이 도메인](../domain.md)이 필요합니다.
+> **전제**. [HTTPS 게이트웨이 도메인](../install/domain.md)이 필요합니다.
 
 
 Cowork 를 게이트웨이에 붙이는 방법은 두 갈래다. **지금 새로 배포한다면 설치기(installer) 계열**을 읽는다.
@@ -38,4 +38,4 @@ Cowork 를 게이트웨이에 붙이는 방법은 두 갈래다. **지금 새로
 ---
 
 - 설치기 소스는 `nds/dev`의 [`cowork-installer/installer/`](../../../cowork-installer/installer/)에 있습니다. [빌드 가이드](installer/cowork-installer-build-windows.md)에 따라 대상 배포의 값으로 빌드합니다.
-- 모델 등록, 클라이언트 값 조회, IP 허용은 [클라이언트 관리자 가이드](../client-admin.md)와 [운영 런북](../operations.md)을 참고합니다.
+- 모델 등록, 클라이언트 값 조회, IP 허용은 [클라이언트 관리자 가이드](../guides/clients/client-admin.md)와 [운영 런북](../op-guide/runbooks/operations.md)을 참고합니다.

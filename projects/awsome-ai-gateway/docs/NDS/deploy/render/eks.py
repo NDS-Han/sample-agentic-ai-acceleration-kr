@@ -868,7 +868,7 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
             "observability install(install-eks.sh ensure_observability 또는 "
             "deployment/observability/kube-prometheus-stack/install.sh)로 반영됩니다. "
             f"Slack Secret: {_oa.slack_secret_name or 'alertmanager-slack-' + cfg.env} "
-            "(ns observability, key api_url) — docs/NDS/observability.md §10")
+            "(ns observability, key api_url) — docs/NDS/op-guide/monitoring/observability.md §10")
 
     values_path = out_dir / "values.yaml"
     values_path.write_text(

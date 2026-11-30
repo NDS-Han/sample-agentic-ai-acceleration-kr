@@ -25,7 +25,7 @@ defaultRules:
 # install.sh 가 env 별 Secret(alertmanager-slack-<env>, key api_url)을 찾았을 때만
 # alertmanager-slack.yaml 을 덧씌워 켠다. Webhook URL 은 git·values 어디에도 없다 —
 # 파드가 Secret 을 파일로 마운트하고 Alertmanager 가 api_url_file 로 읽는다.
-# 다른 수신자(Teams, webhook, PagerDuty, …)는 docs/NDS/alerting-receivers.md 의 예시.
+# 다른 수신자(Teams, webhook, PagerDuty, …)는 docs/NDS/op-guide/monitoring/alerting-receivers.md 의 예시.
 alertmanager:
   enabled: true
   alertmanagerSpec:

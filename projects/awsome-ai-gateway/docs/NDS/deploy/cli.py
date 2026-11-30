@@ -1203,7 +1203,7 @@ def _post_apply_notes(cfg: schema.GatewayConfig) -> None:
                   f" --env {cfg.env}\n"
                   "  · 크로스계정 라우팅 — 시드의 claude-code/cowork 행은 account_role_arn 이 "
                   "비어 있어 기본 in-account 입니다. 크로스계정이 필요하면 실제 ARN 을 입력하세요"
-                  " (/apps → 크로스 계정 라우팅 카드, 또는 SQL — docs/NDS/operations.md §3)")
+                  " (/apps → 크로스 계정 라우팅 카드, 또는 SQL — docs/NDS/op-guide/runbooks/operations.md §3)")
 
 
 def _teardown_compose(cfg: schema.GatewayConfig, args) -> int:
@@ -1852,7 +1852,7 @@ def _detect_gen_dir(args) -> tuple[Path, str]:
 
 
 # 캡처 yaml 의 키별 주석 — "왜 이 값이 명시됐는지/어긋나면 뭐가 깨지는지"만 단다.
-# 일반 스키마 설명은 gateway-yaml.md 역할이라 넣지 않는다.
+# 일반 스키마 설명은 docs/NDS/install/gateway-yaml.md 에서 다룬다.
 _CAPTURE_COMMENTS: dict[str, str] = {
     "deploy.release": "캡처된 실제 릴리스 — 기본값과 다른 배포도 이 대상을 가리킨다",
     "deploy.namespace": "캡처된 실제 네임스페이스",
@@ -2352,7 +2352,7 @@ def cmd_client_values(args) -> int:
         return x if x else "<TODO>"
 
     console.print(Panel.fit(
-        "직원에게 전달할 블록 — docs/NDS/client-setup.md §0 의 export 4줄\n\n"
+        "직원에게 전달할 블록 — docs/NDS/guides/clients/client-setup.md §0 의 export 4줄\n\n"
         f'export OIDC_ISSUER_URL="{_v(issuer)}"\n'
         f'export OIDC_CLIENT_ID="{_v(cid)}"\n'
         f'export ADMIN_API_URL="{_v(adm)}"\n'

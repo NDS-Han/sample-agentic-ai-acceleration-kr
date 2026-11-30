@@ -12,4 +12,4 @@
 
 Hand employees the environment settings from `./deploy client-values`. User credentials and OTEL bearer headers stay at user scope. Managed settings can be readable by multiple users, while CLI secret files use mode 0600 and atomic writes. Verify managed settings, employee sign-in, VK issuance, a request in each supported app, usage capture and removal behavior. Verify current package and helper distribution with the deployment owner.
 
-[Employee setup](../client-setup.en.md) · [Installer](../../../installer) · [Cowork installer](../../../cowork-installer) · [Policy helper](../../../policy-helper)
+[Employee setup](../guides/clients/client-setup.en.md) · [Installer](../../../installer) · [Cowork installer](../../../cowork-installer) · [Policy helper](../../../policy-helper)

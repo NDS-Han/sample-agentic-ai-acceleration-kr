@@ -26,4 +26,4 @@ User/app and team budgets reserve spend before processing and settle using the k
 
 ## Body logs and client policy
 
-Body logging requires infrastructure and an administrative runtime switch. It can write unmasked payloads through Firehose to S3, with audited viewing. `/v1/policy` serves policy fragments to the optional VK-authenticated helper. If a governance provider is configured, check its availability and the actual response when troubleshooting a fragment request. [Observability](../observability.en.md) · [Client distribution](clients.en.md)
+Body logging requires infrastructure and an administrative runtime switch. It can write unmasked payloads through Firehose to S3, with audited viewing. `/v1/policy` serves policy fragments to the optional VK-authenticated helper. If a governance provider is configured, check its availability and the actual response when troubleshooting a fragment request. [Observability](../op-guide/monitoring/observability.en.md) · [Client distribution](clients.en.md)
