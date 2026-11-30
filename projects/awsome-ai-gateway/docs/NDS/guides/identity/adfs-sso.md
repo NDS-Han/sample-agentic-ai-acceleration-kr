@@ -63,10 +63,45 @@ python3 deployment/scripts/setup-adfs-sso.py setup \
   이다. 이것이 설치자 기본값(`--groups-claim`)과 일치해야 하며, 고객사가 다른 URI
   (예: `http://schemas.microsoft.com/ws/2008/06/identity/claims/groups`)를 쓰면
   설치 시 `--groups-claim` 으로 맞춰야 한다 — attribute mapping 의 값이 이 URI 이다.
-- **형식과 길이**. Cognito가 다중 값을 대괄호로 감싸면 현재 그룹 파서가 양 끝의
-  대괄호와 인코딩을 제거하지 않습니다. 게이트웨이용 그룹만 골라 `;`로 연결한
-  단일 문자열을 보내고 2,048자 이내인지 확인합니다. 제한을 넘으면 Cognito가 로그인 중
-  오류를 반환할 수 있습니다. [AWS 속성 매핑 문서](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-specifying-attribute-mapping.html)
+- **형식과 길이**. Cognito가 다중 값을 대괄호로 감싸면 현재 그룹 파서는 양 끝의
+  대괄호와 인코딩을 보존합니다. 여러 그룹을 게이트웨이에 전달해야 하는 환경에서는
+  필요한 그룹만 골라 `;`로 연결한 문자열을 사용할 수 있습니다. Cognito 매핑 속성은
+  2,048자 이내여야 합니다. 아래 SSIR 운영안은 한 개의 그룹 값으로 팀과 역할을 결정합니다.
+  [AWS 속성 매핑 문서](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-specifying-attribute-mapping.html)
+
+## SSIR 단일 그룹으로 팀과 역할 매핑
+
+AD FS와 Cognito의 SAML 로그인은 성공했습니다. 두 그룹에 속한 계정으로 확인한
+SAML 응답에서 `temp`에는 `SSIR_Claude_Admin`과 `SSIR_Claude_Users`가 모두
+있었지만, 게이트웨이에 매핑하는 `http://schemas.sec.com/2018/05/identity/claims/DM`에는
+`SSIR_Claude_Admin`만 있었습니다. Cognito의 `custom:groups`에도 Admin 값 하나가
+저장됐습니다. SSIR은 이 상태에서 그룹 하나로 팀과 역할을 결정하는 방식을 채택했습니다.
+
+| Cognito에 저장된 SAML 그룹 | 게이트웨이 소속 팀 | 그룹 기준 역할 |
+|---|---|---|
+| `SSIR_Claude_Admin` | `Claude / Users` | `ADMIN` |
+| `SSIR_Claude_Users` | `Claude / Users` | `DEVELOPER` |
+
+NDS EKS 배포의 `gateway.yaml`에 다음 값을 지정하고, 기존 `oidc.admin_groups` 목록에
+`SSIR_Claude_Admin`을 포함합니다. 별칭은 로그인과 Cognito 동기화에서 팀을 선택할 때만
+적용합니다. 역할은 원래 SAML 그룹으로 판정합니다.
+
+```yaml
+oidc:
+  groups_claim: custom:groups
+  group_prefix: SSIR_
+  team_group_aliases:
+    SSIR_Claude_Admin: SSIR_Claude_Users
+```
+
+팀이 추가되면 `SSIR_Claude_Platform`은 `Claude / Platform`으로,
+`SSIR_Claude_Data`는 `Claude / Data`로 직접 매핑됩니다. 게이트웨이 계정에는 소속 팀
+하나가 지정됩니다. 관리자를 팀별로 배정하려면 팀을 구분할 정보가 필요하고, 팀 내부 관리
+권한은 게이트웨이의 `TEAM_LEADER` 역할로 부여할 수 있습니다.
+
+dev 배포 후 Admin 전용 계정과 Users 전용 계정으로 각각 `gateway-cli login`을 실행해
+Virtual Key 발급을 확인합니다. 이어서 Claude CLI에서 Users 팀이 허용한 모델로 짧은 요청을
+보내 응답을 확인합니다. 대시보드에서는 두 계정의 소속 팀과 역할도 확인합니다.
 
 ## 핵심 정합성 — groups_claim
 

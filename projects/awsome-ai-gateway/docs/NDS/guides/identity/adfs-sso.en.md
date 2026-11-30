@@ -20,9 +20,32 @@ python3 deployment/scripts/setup-adfs-sso.py setup \
 
 Use `--metadata-file` when the metadata is supplied as a local XML file. Match the source claim explicitly if the IdP uses a different URI. Review and adopt any existing provider before applying, then run `./deploy render`, `./deploy apply --plan` and `./deploy doctor` around the approved change.
 
-Use unqualified ADFS group names. Select only gateway groups and send them as one semicolon-separated string. Group mapping requires mutable `custom:groups` and app-client **WriteAttributes** to populate it, plus **ReadAttributes** to expose it in the token. The repository Terraform module currently lists `custom:groups` in read attributes. Review deployed and declared settings and protect the role-bearing attribute from end-user changes. [AWS attribute mapping reference](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-specifying-attribute-mapping.html)
+Use unqualified ADFS group names. To deliver multiple groups to the current Gateway parser, send the applicable groups in a semicolon-separated string within Cognito's 2,048-character limit. The SSIR configuration below uses a single group per sign-in. Group mapping requires mutable `custom:groups` and app-client **WriteAttributes** to populate it, plus **ReadAttributes** to expose it in the token. The repository Terraform module currently lists `custom:groups` in read attributes. Review deployed and declared settings and protect the role-bearing attribute from end-user changes. [AWS attribute mapping reference](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-specifying-attribute-mapping.html)
 
 Verify the hosted sign-in button, a federated user's first login and group claim, their gateway team and role, a separate CLI login, and the native emergency account. [Group mapping and provisioning](ad-sync.en.md)
+
+## SSIR team and role mapping from a single group
+
+AD FS sign-in through Cognito succeeded. In the captured assertion, `temp` contained both SSIR groups. The mapped group claim, `http://schemas.sec.com/2018/05/identity/claims/DM`, contained only `SSIR_Claude_Admin`. Cognito stored that one value in `custom:groups`. SSIR chose to derive the team and role from a single group value.
+
+| Group stored by Cognito | Gateway team | Group-derived role |
+|---|---|---|
+| `SSIR_Claude_Admin` | `Claude / Users` | `ADMIN` |
+| `SSIR_Claude_Users` | `Claude / Users` | `DEVELOPER` |
+
+Set the following in the NDS EKS deployment's `gateway.yaml` and include `SSIR_Claude_Admin` in the existing `oidc.admin_groups` list. Sign-in and Cognito sync use the alias for team selection. The original group determines the role.
+
+```yaml
+oidc:
+  groups_claim: custom:groups
+  group_prefix: SSIR_
+  team_group_aliases:
+    SSIR_Claude_Admin: SSIR_Claude_Users
+```
+
+Additional teams map directly from their group names. For example, `SSIR_Claude_Platform` maps to `Claude / Platform` and `SSIR_Claude_Data` to `Claude / Data`. A Gateway account belongs to one team. Assigning administrators to different teams requires a team-specific group or attribute. Use `TEAM_LEADER` for team management permissions.
+
+After deploying to dev, run `gateway-cli login` separately with an Admin-only and a Users-only account. Confirm Virtual Key issuance, then make a short Claude CLI request with a model the Users team allows. Confirm both accounts' team assignments and roles in the dashboard.
 
 ## Staged rollout and AICM
 
