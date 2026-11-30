@@ -236,11 +236,13 @@ def test_oidc_group_keys_render_and_default_claim_inference(tmp_path):
     doc = dict(BASE, oidc={**BASE["oidc"],
                            "groups_claim": "custom:groups",
                            "group_prefix": "SSIR_",
+                           "team_group_aliases": {"SSIR_Claude_Admin": "SSIR_Claude_Users"},
                            "reject_unmatched_groups": False})
     _, out, _ = _render(tmp_path, doc)
     o = yaml.safe_load((out / "values.yaml").read_text())["adminApi"]["oidc"]
     assert o["groupsClaim"] == "custom:groups"
     assert o["groupPrefix"] == "SSIR_"
+    assert o["teamGroupAliases"] == {"SSIR_Claude_Admin": "SSIR_Claude_Users"}
     assert o["rejectUnmatchedGroups"] is False
 
     # 미선언 — provider_name(oidc:cognito)에서 cognito:groups 유추, 나머지 키 부재
@@ -248,6 +250,7 @@ def test_oidc_group_keys_render_and_default_claim_inference(tmp_path):
     o2 = yaml.safe_load((out2 / "values.yaml").read_text())["adminApi"]["oidc"]
     assert o2["groupsClaim"] == "cognito:groups"
     assert "groupPrefix" not in o2 and "rejectUnmatchedGroups" not in o2
+    assert "teamGroupAliases" not in o2
 
 
 def test_service_keys_disabled_by_default(tmp_path):

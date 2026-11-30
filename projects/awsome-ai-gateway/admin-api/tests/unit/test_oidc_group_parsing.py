@@ -47,6 +47,26 @@ def test_parse_group(group_name: str, expected: tuple[str | None, str] | None) -
     assert OIDCService._parse_group(group_name) == expected
 
 
+@pytest.mark.parametrize(
+    "group,role",
+    [("SSIR_Claude_Admin", "ADMIN"), ("SSIR_Claude_Users", "DEVELOPER")],
+)
+def test_team_alias_preserves_original_group_for_roles(monkeypatch, group, role):
+    from app.core import oidc_identity
+    from app.core.config import Settings
+    from app.services import cognito_sync_service, oidc_service
+
+    monkeypatch.setenv("OIDC_TEAM_GROUP_ALIASES", '{"SSIR_Claude_Admin":"SSIR_Claude_Users"}')
+    settings = Settings(OIDC_GROUP_PREFIX="SSIR_", ADMIN_GROUPS=["SSIR_Claude_Admin"])
+    monkeypatch.setattr(oidc_service, "get_settings", lambda: settings)
+    monkeypatch.setattr(cognito_sync_service, "get_settings", lambda: settings)
+    monkeypatch.setattr(oidc_identity, "get_settings", lambda: settings)
+
+    assert OIDCService._parse_group(group) == ("Claude", "Users")
+    assert cognito_sync_service.CognitoSyncService._parse_group(group) == ("Claude", "Users")
+    assert oidc_identity.derive_role("", [group]).name == role
+
+
 # ── _upsert_user: 로그인 시 수동 지정 TEAM_LEADER 보존 ────────────────────────
 # TEAM_LEADER 는 Cognito 그룹이 아니라 admin-ui("팀 리더 지정")에서만 부여된다 —
 # derive_role 은 ADMIN/DEVELOPER 만 반환한다. 재로그인이 그 값을 DEVELOPER 로

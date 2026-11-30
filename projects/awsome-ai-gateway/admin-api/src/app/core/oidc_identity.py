@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.models.auth import UserRole
 
 
@@ -74,6 +74,20 @@ def flatten_groups(raw) -> list[str]:
     items = raw if isinstance(raw, list) else [raw]
     return [g.strip() for x in items
             for g in re.split(r"[;,]", str(x)) if g.strip()]
+
+
+def parse_team_group(group_name: str, settings: Settings) -> tuple[str | None, str] | None:
+    """Resolve a team from a group, using aliases only for team selection."""
+    group_name = settings.OIDC_TEAM_GROUP_ALIASES.get(group_name, group_name)
+    prefix = settings.OIDC_GROUP_PREFIX
+    if not group_name.startswith(prefix):
+        return None
+    parts = group_name[len(prefix):].split("_")
+    if len(parts) == 1 and parts[0]:
+        return None, parts[0]
+    if len(parts) == 2 and all(parts):
+        return parts[0], parts[1]
+    return None
 
 
 def team_resolution_groups(groups: list[str]) -> list[str]:

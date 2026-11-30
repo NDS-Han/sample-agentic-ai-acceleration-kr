@@ -26,6 +26,7 @@ def _settings(monkeypatch):
     s.COGNITO_USER_POOL_ID = "pool-1"
     s.OIDC_PROVIDER_NAME = "cognito"
     s.OIDC_GROUP_PREFIX = "Claude_"
+    s.OIDC_TEAM_GROUP_ALIASES = {}
     s.DEFAULT_TEAM_ID = str(uuid.uuid4())
     s.DEFAULT_DEPT_ID = str(uuid.uuid4())
     s.ADMIN_EMAILS = []

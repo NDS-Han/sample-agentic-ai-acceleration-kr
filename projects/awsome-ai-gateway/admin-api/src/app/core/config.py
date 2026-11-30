@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # 흔히 쓰는 비-IANA 약어/레거시 alias → 정규 IANA 이름 힌트 (검증은 그대로 엄격하게
@@ -290,6 +290,7 @@ class Settings(BaseSettings):
     # 팀명/부서명에 underscore 사용 금지 (Cognito group 네이밍 규약).
     # ClaudeAdmin 은 팀 매핑 제외 (ADMIN_GROUPS 부트스트랩 전용, _parse_group 이 None 반환).
     OIDC_GROUP_PREFIX: str = "Claude_"
+    OIDC_TEAM_GROUP_ALIASES: dict[str, str] = Field(default_factory=dict)
 
     # 매칭되는 그룹이 하나도 없을 때 동작
     #   False           → DEFAULT_TEAM_ID 로 fallback

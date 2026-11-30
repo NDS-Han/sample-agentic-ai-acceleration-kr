@@ -277,6 +277,8 @@ def desired_values(cfg: GatewayConfig) -> dict:
         if cfg.oidc.admin_emails:
             ab["emails"] = cfg.oidc.admin_emails
         v.setdefault("adminApi", {})["oidc"] = dict(o)
+        if cfg.oidc.team_group_aliases:
+            v["adminApi"]["oidc"]["teamGroupAliases"] = cfg.oidc.team_group_aliases
         v.setdefault("gatewayProxy", {})["oidc"] = dict(o)
         ui_env = {"OIDC_CLIENT_ID": cfg.oidc.client_id}
         if cfg.oidc.authorize_url:

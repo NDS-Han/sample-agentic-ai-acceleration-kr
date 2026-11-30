@@ -77,6 +77,7 @@ async def test_cognito_sync_transfer_side_effects(monkeypatch):
     s.DEFAULT_TEAM_ID = str(uuid.uuid4())
     s.OIDC_PROVIDER_NAME = "cognito"
     s.OIDC_GROUP_PREFIX = "Claude_"
+    s.OIDC_TEAM_GROUP_ALIASES = {}
     s.ADMIN_EMAILS = []
     s.ADMIN_GROUPS = []
     monkeypatch.setattr(mod, "get_settings", lambda: s)
@@ -214,6 +215,7 @@ async def test_sync_all_stale_team_drains_pending_cache_work(monkeypatch):
     s.DEFAULT_TEAM_ID = str(uuid.uuid4())
     s.OIDC_PROVIDER_NAME = "cognito"
     s.OIDC_GROUP_PREFIX = "Claude_"
+    s.OIDC_TEAM_GROUP_ALIASES = {}
     s.ADMIN_EMAILS = []
     s.ADMIN_GROUPS = []
     # stale-team 클린업은 opt-in 플래그 뒤로 갔다(R21 S7) — drain 검증은

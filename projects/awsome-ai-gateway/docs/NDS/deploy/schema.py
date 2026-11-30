@@ -392,6 +392,7 @@ class OidcConfig:
     required_group: str = ""    # 비우면 인증된 모든 사용자 통과
     groups_claim: str = ""      # 비우면 provider_name 에서 유추 (cognito → cognito:groups)
     group_prefix: str = ""      # 그룹→부서/팀 파싱 prefix — 비우면 차트 기본 "Claude_"
+    team_group_aliases: dict[str, str] = field(default_factory=dict)  # EKS 팀 선택용 그룹 별칭
     reject_unmatched_groups: bool | None = None  # None 이면 차트 기본 true
     admin_groups: list[str] = field(default_factory=list)  # ADMIN_GROUPS 정확일치
     admin_emails: list[str] = field(default_factory=list)  # ADMIN_EMAILS
@@ -1402,7 +1403,7 @@ _CLIENT_KEYS = frozenset(("models_profile",))
 _BRANDING_KEYS = frozenset(("name", "managed_login"))
 _OIDC_KEYS = frozenset(("issuer_url", "audience", "client_id", "client_secret",
                         "authorize_url", "token_url", "provider_name", "required_group",
-                        "vk_ttl_hours", "groups_claim", "group_prefix",
+                        "vk_ttl_hours", "groups_claim", "group_prefix", "team_group_aliases",
                         "reject_unmatched_groups", "admin_groups", "admin_emails"))
 _INFRA_KEYS = frozenset(("azs", "vpc_cidr", "cognito_domain_suffix", "db", "cache",
                         "cognito_groups", "cognito_saml", "bedrock_allowed_model_arns",
@@ -1431,6 +1432,10 @@ def from_dict(raw: dict) -> GatewayConfig:
     clients = _require_mapping(raw.get("clients"), "clients", errors)
     branding = _require_mapping(raw.get("branding"), "branding", errors)
     oidc = _require_mapping(raw.get("oidc"), "oidc", errors)
+    team_group_aliases = _require_mapping(oidc.get("team_group_aliases"), "oidc.team_group_aliases", errors)
+    if any(not isinstance(name, str) or not name.strip()
+           for pair in team_group_aliases.items() for name in pair):
+        errors.append("oidc.team_group_aliases 에는 비어 있지 않은 그룹 이름을 지정해야 합니다.")
     infra = _require_mapping(raw.get("infra"), "infra", errors)
     _obs = _require_mapping(raw.get("observability"), "observability", errors)
     _obs_alert = _require_mapping(_obs.get("alerting"), "observability.alerting", errors)
@@ -1652,6 +1657,7 @@ def from_dict(raw: dict) -> GatewayConfig:
             required_group=_opt_str(oidc.get("required_group"), ""),
             groups_claim=_opt_str(oidc.get("groups_claim"), ""),
             group_prefix=_opt_str(oidc.get("group_prefix"), ""),
+            team_group_aliases=dict(team_group_aliases),
             reject_unmatched_groups=(
                 None if oidc.get("reject_unmatched_groups") is None
                 else _safe_bool(oidc.get("reject_unmatched_groups"), errors,

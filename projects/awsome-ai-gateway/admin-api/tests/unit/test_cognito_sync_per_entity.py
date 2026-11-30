@@ -36,6 +36,7 @@ def _settings(monkeypatch):
     s.DEFAULT_TEAM_ID = str(uuid.uuid4())
     s.OIDC_PROVIDER_NAME = "cognito"
     s.OIDC_GROUP_PREFIX = "Claude_"
+    s.OIDC_TEAM_GROUP_ALIASES = {}
     s.ADMIN_EMAILS = []
     s.ADMIN_GROUPS = []
     import app.services.cognito_sync_service as mod

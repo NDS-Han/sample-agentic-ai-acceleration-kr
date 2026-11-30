@@ -341,6 +341,10 @@ imagePullSecrets:
   value: {{ .Values.adminApi.oidc.groupsClaim | quote }}
 - name: OIDC_GROUP_PREFIX
   value: {{ .Values.adminApi.oidc.groupPrefix | default "Claude_" | quote }}
+{{- with .Values.adminApi.oidc.teamGroupAliases }}
+- name: OIDC_TEAM_GROUP_ALIASES
+  value: {{ . | toJson | quote }}
+{{- end }}
 - name: OIDC_REJECT_UNMATCHED_GROUPS
   value: {{ .Values.adminApi.oidc.rejectUnmatchedGroups | quote }}
 - name: OIDC_REQUIRED_GROUP

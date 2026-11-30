@@ -1829,21 +1829,9 @@ class CognitoSyncService:
     @staticmethod
     def _parse_group(group_name: str) -> tuple[str | None, str] | None:
         """Cognito 그룹명 → (department_name | None, team_name) 또는 None."""
-        settings = get_settings()
-        prefix = settings.OIDC_GROUP_PREFIX
-        if not group_name.startswith(prefix):
-            return None
-        tail = group_name[len(prefix):]
-        if not tail:
-            return None
-        parts = tail.split("_")
-        if len(parts) == 1:
-            team = parts[0]
-            return (None, team) if team else None
-        if len(parts) == 2:
-            dept, team = parts
-            return (dept, team) if (dept and team) else None
-        return None
+        from app.core.oidc_identity import parse_team_group
+
+        return parse_team_group(group_name, get_settings())
 
     async def _ensure_team(
         self, repo: UserRepository, session, dept_name: str | None, team_name: str

@@ -1477,6 +1477,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         for vk_, dk in (("audience", "audience"),
                         ("groupsClaim", "groups_claim"),
                         ("groupPrefix", "group_prefix"),
+                        ("teamGroupAliases", "team_group_aliases"),
                         ("rejectUnmatchedGroups", "reject_unmatched_groups")):
             lv = _val(v, "adminApi", "oidc", vk_)
             if lv not in (None, ""):
