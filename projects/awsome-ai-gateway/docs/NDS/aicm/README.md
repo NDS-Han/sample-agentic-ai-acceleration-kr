@@ -15,10 +15,44 @@ render는 admin-api env로 `AICM_API_ENABLED` 와 `COGNITO_FEDERATED_PROVIDER_NA
 ## 연결
 
 - 기본 주소는 `https://<gateway-host>/aicm/v1`입니다. 계약에 포함된 기존 `/admin/...` 경로를 그 아래에서 사용합니다.
-- 사람이 로그인한 관리자가 `POST /admin/service-tokens`에서 AICM scope를 지정해 통합 토큰을 발급합니다. 호출 시 `Authorization: Bearer svc-...` 헤더를 사용합니다.
+- 관리자는 [AICM 서비스 토큰 발급 절차](#aicm-서비스-토큰-발급)를 따릅니다. AICM은 미러 호출에 `Authorization: Bearer svc-...` 헤더를 사용합니다.
 - 지원 scope는 `users:read`, `users:write`, `users:sync`, `budgets:read`, `budgets:write`, `models:read`, `tokens:read`, `tokens:rotate`입니다. 발급할 때 CIDR 및 요청 한도를 지정할 수 있습니다.
 - AICM 토큰은 계약의 미러 경로에서 사용합니다. 일반 관리자 JWT와 범용 서비스 토큰은 각 인증 흐름에 맞는 별도의 주소를 사용합니다.
 - 기능이 꺼져 있는 동안 기존 AICM-scoped 토큰은 계속 거부됩니다. 기능을 다시 켜면 만료·폐기되지 않은 토큰은 다시 유효해질 수 있으므로, rollback이 영구 무효화여야 하면 사람 관리자가 `DELETE /admin/service-tokens/{token_id}` 로 필요한 계보를 폐기하고 재활성화 전에 남은 scope/CIDR을 검토합니다.
+
+## AICM 서비스 토큰 발급
+
+AICM 활성 조건을 충족한 내부 환경에서 진행합니다. `ADMIN_API_URL`에는 해당 환경의 Admin API 기본 주소를, `ADMIN_JWT`에는 로그인한 사람 관리자의 JWT를 설정합니다. 발급 요청은 `POST /admin/service-tokens`로 보냅니다.
+
+아래 예시는 모델 조회 전용 토큰을 30일 동안 발급합니다. `scopes`에는 AICM이 호출할 API에 필요한 권한을 하나 이상 지정합니다. `192.0.2.10/32`는 문서용 예시이므로 Admin API가 확인하는 AICM 호출 출발지 CIDR로 바꿉니다. `allowed_cidrs`를 생략하거나 빈 배열로 두면 이 토큰에 IP 제한이 적용되지 않습니다. `expiry_days`는 1~365일로 지정할 수 있으며 기본값은 90일입니다. 쓰기 요청 한도를 조정할 때는 `rate_limit_per_min`을 추가합니다.
+
+```bash
+response_file="$(mktemp)"
+curl --fail --silent --show-error --request POST \
+  --header "Authorization: Bearer ${ADMIN_JWT}" \
+  --header 'Content-Type: application/json' \
+  --output "$response_file" \
+  --data-binary @- "${ADMIN_API_URL%/}/admin/service-tokens" <<'JSON'
+{
+  "name": "aicm-model-read",
+  "expiry_days": 30,
+  "scopes": ["models:read"],
+  "allowed_cidrs": ["192.0.2.10/32"]
+}
+JSON
+```
+
+1. 응답에서 `integration`이 `aicm`인지 확인하고 `scopes`, `allowed_cidrs`, `expires_at`을 검토합니다. `id`는 토큰을 식별하거나 폐기할 때 사용합니다.
+2. 응답의 `token`에 한 번 표시되는 `svc-` 원문을 승인된 비밀 저장소에 저장한 뒤 임시 응답 파일을 삭제합니다.
+3. 허용한 출발지에서 비밀 저장소의 토큰을 `AICM_SERVICE_TOKEN`으로 읽어 아래 조회를 실행합니다. 성공하면 HTTP `200`과 모델 목록이 반환됩니다.
+
+```bash
+curl --fail --silent --show-error \
+  --header "Authorization: Bearer ${AICM_SERVICE_TOKEN}" \
+  "${ADMIN_API_URL%/}/aicm/v1/admin/models"
+```
+
+발급에서 `403`이 반환되면 사람 관리자 권한과 AICM 활성 상태를 확인합니다. 조회에서 `403`이 반환되면 토큰에 `models:read`가 있는지와 출발지 IP가 발급 시 지정한 CIDR에 포함되는지 확인합니다.
 
 ## 정책과 예산
 

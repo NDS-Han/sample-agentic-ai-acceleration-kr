@@ -99,6 +99,40 @@ and review remaining scoped tokens, scopes, and CIDRs before re-enable.
 > (they had zero consumers — AICM manages Cognito directly via AWS SDK and calls only the mirror).
 > Legacy `itg-` tokens no longer authenticate anywhere.
 
+## Issue an AICM service token
+
+Use an internal environment where AICM activation is complete. Set `ADMIN_API_URL` to the Admin API base URL for that environment and `ADMIN_JWT` to the JWT of a signed-in human administrator. Send the issuance request to `POST /admin/service-tokens`.
+
+This example issues a token for model lookup with a 30-day lifetime. Include at least one scope and grant the scopes needed for the APIs AICM will call. Replace the example `192.0.2.10/32` with the AICM source CIDR observed by the Admin API. Omitting `allowed_cidrs` or specifying an empty list leaves the token without an IP restriction. `expiry_days` accepts 1–365 days and defaults to 90. To override the write request limit, set `rate_limit_per_min`.
+
+```bash
+response_file="$(mktemp)"
+curl --fail --silent --show-error --request POST \
+  --header "Authorization: Bearer ${ADMIN_JWT}" \
+  --header 'Content-Type: application/json' \
+  --output "$response_file" \
+  --data-binary @- "${ADMIN_API_URL%/}/admin/service-tokens" <<'JSON'
+{
+  "name": "aicm-model-read",
+  "expiry_days": 30,
+  "scopes": ["models:read"],
+  "allowed_cidrs": ["192.0.2.10/32"]
+}
+JSON
+```
+
+1. Confirm that `integration` is `aicm`, then review `scopes`, `allowed_cidrs`, and `expires_at`. Keep the `id` for identification and revocation.
+2. Save the full `svc-` value from the one-time `token` field in the approved secret store, then delete the temporary response file.
+3. From an allowed source, load the stored token as `AICM_SERVICE_TOKEN` and run the lookup below. HTTP `200` returns the model list.
+
+```bash
+curl --fail --silent --show-error \
+  --header "Authorization: Bearer ${AICM_SERVICE_TOKEN}" \
+  "${ADMIN_API_URL%/}/aicm/v1/admin/models"
+```
+
+For a `403` at issuance, check the human administrator's permissions and the AICM activation state. For a `403` on the lookup, check that the token has `models:read` and that the request comes from an allowed CIDR.
+
 ## Rate limits and retries
 
 Per-token-lineage fixed-window rate limits are enforced in read/write/sync classes. HTTP 429 responses
