@@ -263,7 +263,7 @@ resource "aws_cognito_user_pool_client" "cli" {
   ]
 
   read_attributes  = ["email", "email_verified", "name", "custom:groups"]
-  write_attributes = ["email", "name"]
+  write_attributes = ["email", "name", "custom:groups"]
 }
 
 # ------------------------------------------------------------------------------
