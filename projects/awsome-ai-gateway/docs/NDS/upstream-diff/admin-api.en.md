@@ -16,7 +16,7 @@ Existing endpoints grew full and per-entity Cognito sync, effective organization
 - The mirror restricts writes against protected administrator, system and service accounts. Batch user spend seeding is atomic and audited.
 - With `AICM_MANAGED_LOCK_ENABLED`, a human edit to a managed field can return a conflict. Review ownership and the `RELEASE_AICM_MANAGED_FIELD` audit action before release.
 
-[Mirror allowlist](../../../admin-api/src/app/routers/aicm_admin.py) · [Managed-field router](../../../admin-api/src/app/routers/managed_fields.py) · [Integration client contract](../aicm/README.md)
+[Mirror allowlist](../../../admin-api/src/app/routers/aicm_admin.py) · [Managed-field router](../../../admin-api/src/app/routers/managed_fields.py) · [Integration client contract](../aicm/README.en.md)
 
 ## Budget and schema
 
@@ -28,4 +28,4 @@ Existing endpoints grew full and per-entity Cognito sync, effective organization
 | 0064–0065 | Scoped integration tokens and idempotency schema. The final mirror does not use the idempotency table |
 | 0069–0071 | Cost-alert configuration, app-group budgets and AICM field ownership |
 
-There are 45 more numbered migration files, from 27 to 72. The new range is 0024–0071 with 0066–0068 absent at the endpoint. Claude Code and Cowork group caps interact with their respective user app caps. Zero is a block and deleting the group cap removes that constraint. Record the schema revision and prior image compatibility before a change. [Migration files](../../../db/versions) · [Operations handover](../op-guide/README.md)
+There are 45 more numbered migration files, from 27 to 72. The new range is 0024–0071 with 0066–0068 absent at the endpoint. Claude Code and Cowork group caps interact with their respective user app caps. Zero is a block and deleting the group cap removes that constraint. Record the schema revision and prior image compatibility before a change. [Migration files](../../../db/versions) · [Operations handover](../op-guide/README.en.md)

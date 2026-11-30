@@ -16,7 +16,7 @@
 - 보호 대상인 관리자·시스템·서비스 계정에 대한 AICM 변경을 제한합니다. 사용자의 누적 spend 일괄 입력은 원자적이고 감사 대상으로 기록됩니다.
 - `AICM_MANAGED_LOCK_ENABLED`를 켜면 AICM 소유 필드의 사람 변경은 충돌로 응답할 수 있습니다. 필요한 경우 소유권과 `RELEASE_AICM_MANAGED_FIELD` 감사 이력을 확인하고 해제합니다.
 
-[미러 allowlist](../../../admin-api/src/app/routers/aicm_admin.py) · [필드 소유권 라우터](../../../admin-api/src/app/routers/managed_fields.py) · [연동 고객 계약](../aicm/README.ko.md)
+[미러 allowlist](../../../admin-api/src/app/routers/aicm_admin.py) · [필드 소유권 라우터](../../../admin-api/src/app/routers/managed_fields.py) · [연동 고객 계약](../aicm/README.md)
 
 ## 예산 및 스키마
 
@@ -28,4 +28,4 @@
 | 0064–0065 | 범위가 제한된 통합 토큰과 idempotency 스키마. 최종 미러는 이 idempotency 테이블을 사용하지 않음 |
 | 0069–0071 | 비용 알림 설정, 앱 그룹 예산, AICM 필드 소유권 |
 
-마이그레이션 파일은 기준 27개에서 종료점 72개로 45개 증가했습니다. 새 번호는 0024–0071이며 0066–0068은 종료점에 없습니다. Claude Code/Cowork별 앱 그룹 예산은 기존 사용자 앱 예산과 함께 적용하며, `0`과 그룹 제한 삭제가 서로 다른 의미를 가집니다. 변경 계획에는 현재 DB 리비전과 직전 이미지의 스키마 호환성을 포함합니다. [마이그레이션](../../../db/versions) · [운영 인수인계](../op-guide/README.ko.md)
+마이그레이션 파일은 기준 27개에서 종료점 72개로 45개 증가했습니다. 새 번호는 0024–0071이며 0066–0068은 종료점에 없습니다. Claude Code/Cowork별 앱 그룹 예산은 기존 사용자 앱 예산과 함께 적용하며, `0`과 그룹 제한 삭제가 서로 다른 의미를 가집니다. 변경 계획에는 현재 DB 리비전과 직전 이미지의 스키마 호환성을 포함합니다. [마이그레이션](../../../db/versions) · [운영 인수인계](../op-guide/README.md)

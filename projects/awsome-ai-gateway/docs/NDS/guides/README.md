@@ -9,7 +9,7 @@
 - [관리자 UI 및 기능](admin-ui.md)
 - [관리자 화면 모음](admin-screens.md)
 - [모델 관리](models.md)
-- [운영 가이드](../op-guide/README.ko.md)
+- [운영 가이드](../op-guide/README.md)
 
 2026년 11월 28일 dev에 배포된 관리자 UI `4fe6d927`을 기준으로, 로그인 화면 2장과 관리자 메뉴 13개의 화면 72장을 제공합니다. PPT 제작에 사용할 [영문 관리자 가이드(HTML)](admin-guide.en.html)는 `screenshots` 폴더와 함께 보관하고 브라우저에서 엽니다.
 

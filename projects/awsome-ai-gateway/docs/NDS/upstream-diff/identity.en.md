@@ -21,4 +21,4 @@ Test one user's assertion, then Cognito profile, configured JWT group claim, and
 
 ## Credential boundaries
 
-Employee VKs use the CLI exchange. Long-lived service-account VKs are issued in **Agents**, and employee login blocks service accounts. Ordinary and AICM scoped service tokens share a `svc-` prefix and have separate authorization boundaries. Dev login is gated for evaluation. Logout clears the local session and invokes Cognito sign-out. Verify the IdP session separately when federating through ADFS. [Administration API](admin-api.en.md) · [Operations handover](../op-guide/README.md)
+Employee VKs use the CLI exchange. Long-lived service-account VKs are issued in **Agents**, and employee login blocks service accounts. Ordinary and AICM scoped service tokens share a `svc-` prefix and have separate authorization boundaries. Dev login is gated for evaluation. Logout clears the local session and invokes Cognito sign-out. Verify the IdP session separately when federating through ADFS. [Administration API](admin-api.en.md) · [Operations handover](../op-guide/README.en.md)

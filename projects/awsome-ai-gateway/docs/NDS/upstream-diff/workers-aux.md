@@ -24,4 +24,4 @@ v2 일·월·시간 집계, dirty mark 및 대사 상태로 지연·재계산을
 - **BI Insight**는 기존 chat agent를 확장해 AgentCore Runtime·DB reader 설정을 배포 수명주기에 넣고 `/chat` 보고서 흐름에 연결합니다.
 - **mock과 부하 테스트**는 내부 스테이지에서 SSE, 동시 로그인, executor 포화와 Redis/DB 용량을 재현하는 데 사용합니다. 모의 호출의 결과와 실제 공급자의 지연·비용을 별도로 확인합니다.
 
-[알림 워커](../../../notification-worker) · [부하 검증](../op-guide/loadtest.md) · [운영 인수인계](../op-guide/README.ko.md)
+[알림 워커](../../../notification-worker) · [부하 검증](../op-guide/loadtest.md) · [운영 인수인계](../op-guide/README.md)

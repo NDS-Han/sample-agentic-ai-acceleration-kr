@@ -1,6 +1,6 @@
 # AWS infrastructure operations guide
 
-[한국어](aws-infrastructure-operations.md) · **English** · [Operations and deployment handover](README.md) · [NDS documentation](../README.en.md)
+[한국어](aws-infrastructure-operations.md) · **English** · [Operations and deployment handover](README.en.md) · [NDS documentation](../README.en.md)
 
 Use this guide to take over the AWS infrastructure for NDS Gateway, check service health, triage incidents, and verify changes and recovery. Run the checks for each environment and its deployed resources. Use the [administrator guide](../guides/admin-guide.en.html) for gateway users, models, and policies.
 
@@ -89,4 +89,4 @@ Record the account and Region, start time and timezone, affected resources, AWS 
 | Quarterly or at handover | Aurora restore drill, on-call test notification, emergency operator access and cross-account model verification |
 | Before and after a change | Record ownership and current state, review configuration and plan, apply, then verify resource health and affected workflows |
 
-Compare console observations with `gateway.yaml`, Terraform and any platform-team configuration. For an emergency console change, record the reason, scope, approval and rollback criteria, then reconcile configuration and state before the next deployment. Close the change or incident when the affected resources are healthy and the relevant sign-in, representative request, cost recording and alert verification pass. [Operations handover](README.md) · [Deployment changes](runbooks/update.en.md)
+Compare console observations with `gateway.yaml`, Terraform and any platform-team configuration. For an emergency console change, record the reason, scope, approval and rollback criteria, then reconcile configuration and state before the next deployment. Close the change or incident when the affected resources are healthy and the relevant sign-in, representative request, cost recording and alert verification pass. [Operations handover](README.en.md) · [Deployment changes](runbooks/update.en.md)

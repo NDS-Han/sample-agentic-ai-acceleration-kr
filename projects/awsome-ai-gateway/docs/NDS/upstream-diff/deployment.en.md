@@ -21,4 +21,4 @@ EKS and ECS capacity bands give initial pod/task bounds. Compare real database a
 - Review dependencies for each enabled feature. Web search can require AgentCore Gateway, BI Insight AgentCore Runtime and DB reader access, external pricing Lambda, body logs Firehose/S3 and alerting a backend-specific secret and destination.
 - Record ownership of the managed overlay and the separately maintained VPC, EKS or database state. Verify the actual resource and data scope before teardown.
 
-[Deploy CLI](../deploy/cli.py) · [Terraform modules](../../../deployment/terraform/modules) · [ADFS](../guides/identity/adfs-sso.en.md) · [Operations handover](../op-guide/README.md)
+[Deploy CLI](../deploy/cli.py) · [Terraform modules](../../../deployment/terraform/modules) · [ADFS](../guides/identity/adfs-sso.en.md) · [Operations handover](../op-guide/README.en.md)

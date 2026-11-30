@@ -25,7 +25,7 @@ NDS Gateway connects Claude Code, Cowork, and Codex to a managed model gateway. 
 | Employee setup for Claude Code, Cowork, and Codex | [English](guides/clients/client-setup.en.md) | [한국어](guides/clients/client-setup.md) |
 | Client distribution for administrators | [English](guides/clients/client-admin.en.md) | [한국어](guides/clients/client-admin.md) |
 | Cowork installation and removal index | [English](cowork/README.en.md) | [한국어](cowork/README.md) |
-| AICM API integration contract | [English](aicm/README.md) | [한국어](aicm/README.ko.md) |
+| AICM API integration contract | [English](aicm/README.en.md) | [한국어](aicm/README.md) |
 
 ## Administrator console
 
@@ -41,7 +41,7 @@ NDS Gateway connects Claude Code, Cowork, and Codex to a managed model gateway. 
 
 | Guide | English | 한국어 |
 |---|---|---|
-| Operations and deployment handover | [English](op-guide/README.md) | [한국어](op-guide/README.ko.md) |
+| Operations and deployment handover | [English](op-guide/README.en.md) | [한국어](op-guide/README.md) |
 | Operations runbook | [English](op-guide/runbooks/operations.en.md) | [한국어](op-guide/runbooks/operations.md) |
 | AWS infrastructure operations | [English](op-guide/aws-infrastructure-operations.en.md) | [한국어](op-guide/aws-infrastructure-operations.md) |
 | Observability and alerts | [English](op-guide/monitoring/observability.en.md) | [한국어](op-guide/monitoring/observability.md) |

@@ -2,7 +2,7 @@
 
 [한국어](operations.md) · **English** · [NDS documentation](../../README.en.md)
 
-Use [Administration](../../guides/admin-guide.en.html) for screen-by-screen tasks and [Handover](../README.md) for the full infrastructure and access checklist.
+Use [Administration](../../guides/admin-guide.en.html) for screen-by-screen tasks and [Handover](../README.en.md) for the full infrastructure and access checklist.
 
 ## Onboard or offboard a user
 

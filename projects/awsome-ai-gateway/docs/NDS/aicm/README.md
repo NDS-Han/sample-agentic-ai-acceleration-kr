@@ -1,134 +1,49 @@
-# AICM integration guide — `/aicm/v1`
+# AICM 통합 가이드
 
-[한국어](README.ko.md) · **English**
+**한국어** · [English](README.en.md) · [NDS 문서](../README.md)
 
-[`aicm-v1-openapi.json`](aicm-v1-openapi.json) is the machine-readable API contract. The
-[`aicm-client-contract.json`](aicm-client-contract.json) file lists the mirrored client operations. The surface is
-mounted only when `AICM_API_ENABLED=true` **and** the centralized stage-3 activation checks are valid.
+[AICM OpenAPI 계약](aicm-v1-openapi.json)과 [클라이언트 계약](aicm-client-contract.json)이 실제 요청 및 응답 스키마의 기준입니다. API는 `AICM_API_ENABLED=true`이고 stage-3 활성 조건이 모두 유효한 환경에만 마운트됩니다. 내부 prod에서 통합을 검증하며, 공개 dev는 기능이 꺼진 상태를 확인하는 환경입니다.
 
-> **환경 결정(2026-11-26):** AICM 통합 시험은 내부(prod) 환경에서만 한다. dev 는 공개 환경이므로
-> `admin-api: AICM_API_ENABLED=false` 를 영구적으로 유지한다. dev 에서는 플래그가 꺼진 상태(404/비마운트)만
-> 검증하고, 어떤 검증 목적으로도 dev 에서 이 플래그를 켜지 않는다.
+## Stage-3 활성 조건과 운영 증명
 
-## Stage-3 activation and operational proof
+정식 활성 경로는 `gateway.yaml` 의 `features.aicm_adfs_provider: <provider-key>` 입니다. 값은 `infra.cognito_saml` 에 선언된 기존 ADFS/SAML provider 키와 정확히 일치해야 하며, native Cognito 단독 환경에서는 AICM을 켤 수 없습니다. 이번 첫 구현은 EKS 전용이고 내부 admin ingress가 필요하며, 공개 `dev` 환경은 정책상 off입니다. stage-3에서는 `cognito:groups` pool 그룹이 권한 정본입니다.
 
-The supported activation path is `features.aicm_adfs_provider: <provider-key>` in `gateway.yaml`. The key must exactly match an existing `infra.cognito_saml` ADFS/SAML provider; Cognito-native alone is not a valid AICM combination. The first implementation is EKS-only, requires internal administrator ingress, keeps public `dev` off by policy, and uses `cognito:groups` pool groups as the authorization authority.
+render는 admin-api env로 `AICM_API_ENABLED` 와 `COGNITO_FEDERATED_PROVIDER_NAME` 을 파생하고, 검증된 Cognito issuer 의 pool/region을 `COGNITO_USER_POOL_ID`/`COGNITO_REGION` 에 고정해 내립니다. off에서는 `false`/빈 문자열을 명시해 stale 값을 지웁니다. 런타임도 같은 조건을 한곳에서 판정합니다: provider 이름이 비어 있거나 native `COGNITO` 이거나, issuer가 두 공식 Cognito user-pool issuer 형식(`cognito-idp.<region>...` 또는 `issuer-cognito-idp.<region>...`)이 아니거나, endpoint region과 pool ID prefix가 다르거나, `COGNITO_USER_POOL_ID`/`COGNITO_REGION` 이 issuer와 다르거나, `OIDC_AUDIENCE` 가 비어 있거나, `OIDC_GROUPS_CLAIM` 이 `cognito:groups` 가 아니거나, `APP_ENV` 가 dev/development이면 미러 라우트·scoped 발급·integration 인증이 모두 fail-closed로 닫힙니다. 잘못 켠 flag는 나머지 admin-api를 내리지 않고 startup diagnostic 한 건을 남깁니다.
 
-Rendering derives `AICM_API_ENABLED` and `COGNITO_FEDERATED_PROVIDER_NAME` and pins the validated issuer pool/region into `COGNITO_USER_POOL_ID`/`COGNITO_REGION`; the disabled render explicitly emits `false` and an empty provider so stale lower-layer values do not survive Helm values merging. At runtime the mirror routes, scoped issuance, and integration authentication share one fail-closed activation decision. The issuer must use either official Cognito user-pool issuer form (`cognito-idp.<region>...` or `issuer-cognito-idp.<region>...`, including the China suffix where applicable), its endpoint region must match the pool-ID prefix, pool/region/audience must be coherent, pool groups must be the authority, and `APP_ENV=dev`/`development` cannot activate the feature. A manual flag-only or stale override does not mount AICM; ordinary admin-api remains available and startup emits one actionable diagnostic.
+이 값들은 실제 로그인 증명이 아니며 provider 선택은 계정 linking을 수행하지 않습니다. 운영 게이트는 선택한 provider가 의도한 Cognito pool/client에 활성화됐는지, 실제 ADFS 세션이 성공하는지, break-glass native 관리자와 기존 Virtual Key/CLI 자격 증명이 유지되는지 별도로 확인해야 합니다. 동일인의 native/federated 계정 중복은 자동 병합 없이 운영자가 처리합니다. 요청 경로에는 AWS 조회가 추가되지 않습니다.
 
-These settings are configuration evidence only, and provider selection does not perform account linking or profile migration. Operations must separately verify the named provider on the intended Cognito pool/client, complete a real ADFS login, test emergency native access and existing Virtual Key/CLI credentials, and handle duplicate native/federated identities manually. No per-request AWS lookup is added. For rollback, disable AICM before removing ADFS or changing group authority, verify scoped access is closed, then restore and test the stage-2 group mapping.
+## 연결
 
-## Option A admin mirror
+- 기본 주소는 `https://<gateway-host>/aicm/v1`입니다. 계약에 포함된 기존 `/admin/...` 경로를 그 아래에서 사용합니다.
+- 사람이 로그인한 관리자가 `POST /admin/service-tokens`에서 AICM scope를 지정해 통합 토큰을 발급합니다. 호출 시 `Authorization: Bearer svc-...` 헤더를 사용합니다.
+- 지원 scope는 `users:read`, `users:write`, `users:sync`, `budgets:read`, `budgets:write`, `models:read`, `tokens:read`, `tokens:rotate`입니다. 발급할 때 CIDR 및 요청 한도를 지정할 수 있습니다.
+- AICM 토큰은 계약의 미러 경로에서 사용합니다. 일반 관리자 JWT와 범용 서비스 토큰은 각 인증 흐름에 맞는 별도의 주소를 사용합니다.
+- 기능이 꺼져 있는 동안 기존 AICM-scoped 토큰은 계속 거부됩니다. 기능을 다시 켜면 만료·폐기되지 않은 토큰은 다시 유효해질 수 있으므로, rollback이 영구 무효화여야 하면 사람 관리자가 `DELETE /admin/service-tokens/{token_id}` 로 필요한 계보를 폐기하고 재활성화 전에 남은 scope/CIDR을 검토합니다.
 
-AICM only changes its gateway client base URL:
+## 정책과 예산
 
-```text
-apiBase = https://<gateway-host>/aicm/v1
-```
+- 앱·모델 허용 목록의 빈 배열은 전체 허용입니다. 금액은 소수점 네 자리까지 지원합니다.
+- 팀 예산을 `unlimited`로 선언하면 계약에 정의된 최대 금액을 저장합니다. 일반 한도는 팀의 실제 예산값을 지정합니다.
+- `PUT /admin/budgets/spent`는 누적 사용액을 절대값으로 설정합니다. App-group은 `claude-code`와 `cowork`에 1:1로 적용되며 앱별 한도와 그룹 한도 중 작은 값이 유효합니다. 0은 해당 앱 차단이며, 삭제하면 독립적인 앱별 한도가 다시 적용됩니다.
+- 관리자·서비스 계정·시스템 사용자는 통합 주체의 변경으로부터 보호됩니다. 보호 대상이 포함된 사용자 예산 배치는 전체가 거부되며 감사 기록에 남습니다.
 
-The existing paths stay `/admin/...` underneath. Exactly the allowlisted contract endpoints in
-`aicm-client-contract.json` are exposed as `/aicm/v1/admin/...`; no other admin path is mounted.
-The mirror reuses the same handlers and schemas as `/admin`, so request bodies, response bodies,
-status codes (including 204), error envelope, query parameters, and `x-request-id` propagation match.
+## 사용자 등록과 팀 배정 순서
 
-Notable semantics:
+사용자 예산 쓰기는 팀에 속한 사용자를 대상으로 합니다. 사용자 총액, 앱별 예산, app-group 예산의 `PUT`을 호출하기 전에 사용자를 gateway에 등록하고 팀 배정이 완료됐는지 확인하십시오.
 
-- `[]` in allowed-clients/allowed-models means allow-all (the existing gateway semantics).
-- `max_budget_usd` accepts up to four decimal places.
-- Team budget `"unlimited"` is accepted for `PUT /admin/budgets/team/{team_id}`. It is stored as
-  the maximum `NUMERIC(12,4)` cap (`99999999.9999`) so the gateway hot path is unchanged; in
-  practice this unlocks team-level blocking. Do not use that literal as a normal cap.
-- `PUT /admin/budgets/spent` is an absolute cumulative seed. Reconciliation treats successful
-  `SEED_BUDGET_SPENT` audit deltas as expected ledger input, so a correct seed does not become a
-  reconciliation mismatch.
-- App-group budgets are **enforced**. The only valid app-group names are `claude-code` and
-  `cowork`; each maps one-to-one to the same-named app. The effective app limit is
-  `min(user per-app budget, user app-group budget)`, and a group budget alone is still enforced.
-  `PUT` with `max_budget_usd: "0"` revokes/blocks that app. `DELETE` removes only the group limit,
-  so an independent per-app budget applies again. Spend counters, reservations, user-total budgets,
-  team rules, usage accounting, and reconciliation are unchanged.
-- `GET /admin/budgets/summary/team/{team_id}/users?period=YYYY-MM&limit=10000` is the single-page
-  team member summary endpoint.
-- `POST /admin/service-tokens/rotate` is self-rotation and must never be retried automatically.
-  The mirror does not use the idempotency framework; all other contract mutations are naturally
-  idempotent absolute-set operations, which is what makes the client retry policy safe.
+1. 사용자를 올바른 Cognito 팀 그룹에 넣거나, SAML/ADFS 그룹 클레임이 매핑된 팀 그룹을 전달하는지 확인합니다.
+2. `POST /admin/users/sync-cognito/user/{username}`을 호출해 gateway 사용자를 등록하거나 갱신합니다. 여러 사용자를 맞출 때는 그룹/전체 동기화를 사용합니다.
+3. 응답 또는 사용자 조회의 gateway `user_id`를 사용하고, 첫 예산 쓰기 전에 `GET /admin/users?email=<gateway-email>`에서 `team_id`가 null이 아닌지 확인합니다.
 
-## User registration and team assignment before budget writes
+팀이 없는 사용자에게 app-group `PUT`을 보내면 403 `user_not_in_team`으로 거부되고 group-budget 행은 저장되지 않으며 예산 캐시 무효화도 예약되지 않습니다. 그룹/팀 매핑을 고친 뒤 동기화를 다시 실행하고 나서 예산 쓰기를 재시도하십시오.
 
-User budget writes are team-scoped. Before calling `PUT /admin/budgets/user/{id}`,
-`PUT /admin/budgets/user/{id}/app/{client}`, or
-`PUT /admin/budgets/user/{id}/app-group/{group}`, provision the user in the gateway and verify
-that the gateway user has a team. The client sequence is:
+## Rollback — stage 3 → 2
 
-1. Put the user in the correct Cognito team group, or ensure the SAML/ADFS group claim carries
-   the mapped team group.
-2. Call `POST /admin/users/sync-cognito/user/{username}` (or the group/full sync endpoint when
-   reconciling several users) to register or update the gateway user.
-3. Use the returned/listed gateway `user_id`; confirm with
-   `GET /admin/users?email=<gateway-email>` that `team_id` is non-null before the first budget write.
+AICM을 끄는 순서가 먼저입니다. `features.aicm_adfs_provider` 를 비우고 배포해 scoped access가 닫혔는지 확인한 뒤에만 ADFS provider 제거나 그룹 권한 정본 변경을 진행합니다. 선택된 provider는 AICM이 켜져 있는 동안 teardown helper가 파일 변경 없이 거부합니다. stage-2로 되돌리면 복원된 `custom:groups` 매핑과 실제 테스트 로그인을 다시 확인합니다.
 
-If the user exists but has no team, the app-group `PUT` fails with 403 `user_not_in_team`; no
-group-budget row is written and no budget-cache invalidation is scheduled. Correct the group or
-team mapping and re-run sync before retrying the budget write.
+## 오류, 재시도와 운영
 
-## Authentication and token lifecycle
-
-Mirror calls use:
-
-```text
-Authorization: Bearer svc-<64 hex lowercase chars>
-```
-
-This is not a generic service token. It must be an AICM-scoped integration token issued by a human
-admin through `POST /admin/service-tokens` with a `scopes` array (human admin JWT; the legacy
-`/aicm/v1/service-tokens` bootstrap route was removed). Valid scopes: `users:read`, `users:write`,
-`users:sync`, `budgets:read`, `budgets:write`, `models:read`, `tokens:read`, `tokens:rotate`.
-`allowed_cidrs` and `rate_limit_per_min` may be set at issuance only together with scopes.
-
-AICM-scoped `svc-` tokens are accepted only on `/aicm/v1/admin/*` contract routes. They are rejected
-on every real `/admin/*` route. Generic `svc-` tokens and human JWTs are rejected on the mirror.
-Rotation preserves the AICM scopes, CIDR restrictions, lineage, and `svc-` prefix. Token issuance
-remains human-admin-only; service tokens cannot issue new service tokens. While the feature is off,
-an existing AICM-scoped token remains unusable. If the feature is re-enabled, a token that has not
-expired or been revoked may become usable again; when rollback must permanently invalidate it, a
-human administrator must revoke the required lineage with `DELETE /admin/service-tokens/{token_id}`
-and review remaining scoped tokens, scopes, and CIDRs before re-enable.
-
-> **Legacy removal:** the phase-0a lifecycle routes (`/aicm/v1/users/provision`, `/deactivate`,
-> legacy `/aicm/v1/service-tokens` operations) and the stripped-path legacy surface were removed
-> (they had zero consumers — AICM manages Cognito directly via AWS SDK and calls only the mirror).
-> Legacy `itg-` tokens no longer authenticate anywhere.
-
-## Rate limits and retries
-
-Per-token-lineage fixed-window rate limits are enforced in read/write/sync classes. HTTP 429 responses
-carry `Retry-After`. Recommended client behavior is the contract behavior:
-
-- 401: refresh/rotate credential state, then retry once.
-- 408, 429, or 5xx: exponential backoff, at most three tries.
-- Never retry `POST /admin/service-tokens/rotate` automatically.
-- Propagate `x-request-id` on every call.
-
-Cognito sync endpoints can be long-running. The service batches commits, uses a PostgreSQL advisory
-lock for whole-pool sync mutual exclusion, and database command timeouts bound individual statements.
-
-## Error format
-
-Errors use the admin-api envelope:
-
-```json
-{"error":{"type":"forbidden","code":"insufficient_scope","message":"token lacks required scope"}}
-```
-
-Validation failures use the same envelope with field details where available. Mirror calls to a path
-outside the contract allowlist are not mounted (404); a valid integration token used on the wrong
-AICM surface receives 403 `integration_surface_forbidden`.
-
-## Admin/system target protection
-
-AICM cannot modify gateway ADMIN users, service accounts, or system users through user or user-budget
-mutations, including USER-scope `PUT /admin/budgets/spent` seeds. A batch containing any protected
-USER scope is refused atomically before budget tables or Redis are touched. Refusals return 403 and
-are audited (`AICM_ADMIN_TARGET_REFUSED`). Reads are not target-guarded: the contract needs org-wide
-lookup for reconciliation, so protection applies to mutations only. Cognito sync does not demote,
-deactivate, or alter admin-group/admin-account users through the sync-path lifecycle protections.
+- `401`은 자격 증명 상태를 점검한 뒤 한 번 재시도합니다.
+- `408`, `429`, `5xx`는 지수 백오프를 사용해 최대 세 번 시도합니다. `429`에서는 `Retry-After`도 확인합니다.
+- `POST /admin/service-tokens/rotate`는 자동 재시도를 하지 않습니다. 발급·회전 후에는 토큰 원문을 승인된 비밀 저장소에서 관리합니다.
+- 요청에 `x-request-id`를 전달합니다. 전체 Cognito 동기화는 오래 걸릴 수 있으며 백엔드에서 동시 실행을 제한합니다. 현재 오류 형식과 사례는 [영문 계약 안내](README.en.md)를 참고합니다.

@@ -26,7 +26,7 @@ Claude Code, Cowork, Codex를 연결하는 NDS Gateway의 배포·운영 문서�
 | 직원 PC에서 Claude Code·Cowork·Codex 연결 | [한국어](guides/clients/client-setup.md) | [English](guides/clients/client-setup.en.md) |
 | 관리자용 클라이언트 배포 | [한국어](guides/clients/client-admin.md) | [English](guides/clients/client-admin.en.md) |
 | Cowork 설치·제거 문서 목록 | [한국어](cowork/README.md) | [English](cowork/README.en.md) |
-| AICM API 통합 계약 | [한국어](aicm/README.ko.md) | [English](aicm/README.md) |
+| AICM API 통합 계약 | [한국어](aicm/README.md) | [English](aicm/README.en.md) |
 
 ## 관리자 콘솔
 
@@ -42,7 +42,7 @@ Claude Code, Cowork, Codex를 연결하는 NDS Gateway의 배포·운영 문서�
 
 | 문서 | 한국어 | English |
 |---|---|---|
-| 운영·배포 인수인계 | [한국어](op-guide/README.ko.md) | [English](op-guide/README.md) |
+| 운영·배포 인수인계 | [한국어](op-guide/README.md) | [English](op-guide/README.en.md) |
 | 운영 런북 | [한국어](op-guide/runbooks/operations.md) | [English](op-guide/runbooks/operations.en.md) |
 | AWS 인프라 운영 | [한국어](op-guide/aws-infrastructure-operations.md) | [English](op-guide/aws-infrastructure-operations.en.md) |
 | 관측과 알림 | [한국어](op-guide/monitoring/observability.md) | [English](op-guide/monitoring/observability.en.md) |

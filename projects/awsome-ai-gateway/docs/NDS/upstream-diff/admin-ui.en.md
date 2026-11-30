@@ -24,4 +24,4 @@ There are compatibility redirects for `/service-accounts`, `/rate-limits` and `/
 
 ## Verify an operator change
 
-The UI supports Korean and English. Use matching date ranges in the configured reporting timezone. After applying a change, check the result and the audit event, then confirm effective permissions with the affected employee or team-leader role. `/v1/auth/provision` failures prevent login completion. Pricing sources and cost views depend on the backend and service version. Use the documented development baseline when interpreting the captures. [Comparison scope](README.en.md) · [Operations handover](../op-guide/README.md)
+The UI supports Korean and English. Use matching date ranges in the configured reporting timezone. After applying a change, check the result and the audit event, then confirm effective permissions with the affected employee or team-leader role. `/v1/auth/provision` failures prevent login completion. Pricing sources and cost views depend on the backend and service version. Use the documented development baseline when interpreting the captures. [Comparison scope](README.en.md) · [Operations handover](../op-guide/README.en.md)

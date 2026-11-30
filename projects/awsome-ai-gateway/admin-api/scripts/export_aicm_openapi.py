@@ -51,7 +51,7 @@ def build_spec(full: dict) -> dict:
                 "admin-api /aicm/v1 라우터(AICM_API_ENABLED=true 일 때만 존재). "
                 "/aicm/v1/admin mirror: Authorization: Bearer svc-<64 hex>(AICM scoped). "
                 "오류 봉투: {\"error\": {\"type\", \"code\", \"message\", \"details\"?}}. "
-                "안내서: docs/NDS/aicm/README.md"
+                "안내서: docs/NDS/aicm/README.en.md"
             ),
         },
         "paths": paths,

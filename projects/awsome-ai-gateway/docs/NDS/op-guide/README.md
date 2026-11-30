@@ -1,671 +1,75 @@
-# LLM Gateway — Operations & Deployment Guide (NDS)
+# NDS Gateway 운영·배포 인수인계
 
-[한국어](README.ko.md) · **English**
+**한국어** · [English](README.en.md) · [NDS 문서](../README.md)
 
-> **Audience:** SSIR operations team taking over the LLM Gateway.
-> **Scope:** everything from first install to day-2 operations, updates,
-> capacity, and disaster recovery — in one document.
-> **Deployment model:** NDS (`gateway.yaml` + `./deploy` tool). The legacy
-> `us-deploy` path (`docs/us-llm-gateway/`, install-*.sh scripts) is
-> superseded — do not follow it for new work.
+SSIR 게이트웨이를 인수하는 운영자가 환경과 권한을 확인하고, 변경·장애·복구를 수행하는 데 쓰는 문서입니다. 콘솔의 버튼과 화면은 [관리자 상세 가이드](../guides/admin-guide.ko.md)에서, 기준 upstream 이후의 변경 이유와 범위는 [upstream 비교](../upstream-diff/README.md)에서 확인할 수 있습니다.
 
----
+AWS 콘솔에서의 서비스별 점검과 환경 인벤토리는 [AWS 인프라 운영 가이드](aws-infrastructure-operations.md)를 사용합니다.
 
-Use the [AWS infrastructure operations guide](aws-infrastructure-operations.en.md) for console checks and the environment inventory.
+## 0. 인수 첫날에 확인할 것
 
-## Read this on your first day
+1. 대상 환경별로 AWS 계정, 리전, 배포 대상과 호스트, Kubernetes context 또는 ECS 클러스터, 도메인, Terraform 상태 위치와 소유자를 기록합니다. 운영과 dev는 각각 기록합니다.
+2. 배포 권한으로 읽기 전용 점검을 하고, 현재 앱 이미지·DB 마이그레이션·기능 플래그와 알림 수신자를 기록합니다. 승인된 보안 저장소에서 환경별 비밀의 위치와 복구 권한을 확인합니다.
+3. 운영자가 실제로 관리자 UI에 로그인해 대시보드와 감사 로그를 열어 봅니다. 일반 직원 계정으로 웹 로그인, 팀·역할 확인, CLI 교환, 게이트웨이 첫 요청까지 별도로 검증합니다.
+4. 직전 정상 릴리스의 서비스별 이미지와 배포 설정을 보관합니다. 복구 담당자, 네트워크·SSO·데이터 소유자 및 에스컬레이션 경로를 확인합니다.
+5. 첫 주에 비운영 환경을 대상으로 알림 전달과 백업 복구를 검증합니다. 마지막 절의 합격 항목에 증거와 담당자를 기록합니다.
 
-Use this handover with the [console walkthrough](../guides/admin-guide.en.html) and the [upstream comparison](../upstream-diff/README.en.md). Record an evidence link, operator and timestamp for each of the checks in `14.
+### 확인한 dev 배포 기준점
 
-1. Inventory account, Region, deploy host, Terraform backend, EKS context or ECS cluster, namespace, ingress, and service ownership for each environment.
-2. From the approved deployment host, verify the target and review the running images, migration revision and feature flags. Preserve the previous compatible release configuration for rollback.
-3. Sign in as an administrator. With a separate employee test account, verify web provisioning, team and role, CLI VK issuance, a real gateway call and its later appearance in usage.
-4. Identify the DNS, SSO, network, database, on-call and cost owners. Confirm secret recovery access through the approved vault and test alert delivery and backup restoration in a designated non-production environment.
+2026-11-28 KST, dev EKS Deployment 명세를 읽어 확인한 이미지입니다. 현재 운영 시에는 다시 조회해 사용합니다. 아래 값은 Deployment의 원하는 상태이며 Pod 이미지 digest, rollout 완료 또는 운영 환경의 상태는 별도로 확인합니다.
 
-### Observed development baseline
-
-The EKS deployment templates on 28 November 2026 KST specified these image tags:
-
-| Workload | Image tag |
+| 워크로드 | 이미지 태그 |
 |---|---|
 | admin-ui | `4fe6d927` |
 | admin-api, gateway-proxy, cost-recorder-worker, scheduler | `8040b1d5` |
 | notification-worker | `62493ba1` |
 
-These are the desired Deployment images. Check Pod image IDs and rollout status separately. The check covered development. It showed `DEV_LOGIN_ENABLED=false` explicitly in admin-ui and admin-api, and `ROI_AGGREGATION_ENABLED=false` in scheduler. `AICM_API_ENABLED` and `BUSINESS_ALERTS_ENABLED` had no direct environment entry in the inspected templates and default to false in source. Check references to ConfigMaps and Secrets and verify the actual feature before relying on either gate. Development Prometheus was configured for 24 hours with no persistent storage.
+같은 조회에서 admin-ui와 admin-api의 `DEV_LOGIN_ENABLED=false`, scheduler의 `ROI_AGGREGATION_ENABLED=false`가 직접 선언되어 있었습니다. `AICM_API_ENABLED`와 `BUSINESS_ALERTS_ENABLED`는 직접 지정된 환경 변수에서 확인되지 않았으며 소스 기본값은 `false`입니다. 채택 여부를 판단할 때는 ConfigMap 및 Secret 참조와 실제 동작까지 확인합니다. dev Prometheus에는 24시간 보존이 선언되어 있고 영구 스토리지가 설정되지 않았습니다.
 
-Run these checks from the gateway project root when taking a fresh EKS baseline. Substitute the approved context, namespace and config.
+## 1. 서비스 구조와 운영 책임
+
+| 구성 | 운영자가 확인할 것 |
+|---|---|
+| ALB·DNS·TLS | 직원용 Gateway와 관리자용 호스트, 접근 허용 CIDR, 대상 그룹 상태, 인증서 갱신 |
+| admin-ui / admin-api | Cognito 로그인, 사용자·팀·모델·앱·예산 관리, 감사 로그, 운영 작업 |
+| gateway-proxy | VK 검증, 클라이언트·모델 허용, 예산 예약, 외부 모델 라우팅, 스트리밍 |
+| Aurora PostgreSQL | 사용자, 키, 정책, 사용·비용·감사 데이터의 영구 저장, 마이그레이션 및 PITR |
+| ElastiCache | 인증·정책 캐시, 예산·레이트리밋 카운터, 작업 지연과 정산 상태 |
+| cost-recorder-worker, scheduler | 사용량 확정·재처리·대사, 집계와 키 수명주기 |
+| notification-worker, 관측 스택 | 비용·예산 이벤트 알림, 메트릭·CloudWatch·Slack·SNS 경로 |
+| Bedrock·외부 모델·검색 | 계정별 구독과 역할, 허용 모델 ARN, 호출 출구와 공급자 오류 |
+
+장애를 접수하면 먼저 로그인·관리 경로와 모델 호출 경로를 구분합니다. 호출은 정상이고 비용만 늦을 때에는 비용 워커와 집계를 먼저 확인합니다. [전체 구성과 설치](../install/gateway-yaml.md) · [관측·알림](monitoring/observability.md)
+
+## 2. 배포 환경과 호스트
+
+| 상황 | 배포 경로 | 시작 문서 |
+|---|---|---|
+| 단일 호스트 평가 | Compose, t0 | [Compose 설치](../install/install-compose.md) |
+| ECS Fargate 운영 | ECS, 용량 밴드·태스크 상태 확인 | [ECS 설치](../install/install-ecs.md) |
+| SSIR 인수 또는 EKS 배포 | EKS, Terraform과 Helm 대상 분리 | [EKS 설치](../install/install-eks.md) |
+| 기존 가동 환경 편입 | 대상 유지, doctor capture → 검토 → plan | [업데이트](runbooks/update.md) |
+
+명령은 게이트웨이 프로젝트 루트에서 실행합니다. `deployment/gateway.yaml`을 기본으로 사용하며, 대상이 여러 개면 승인된 경로를 `--config`로 명시합니다. EKS에서는 절차에 맞는 context를 명시합니다. 도구·계정·역할은 [배포 호스트 준비](../install/install-prereq.md)에서 확인합니다.
 
 ```bash
 aws sts get-caller-identity
-kubectl --context "<eks-context>" -n llm-gateway get deployments
+kubectl config get-contexts
+kubectl --context "<eks-context>" -n llm-gateway get deploy
 kubectl --context "<eks-context>" -n llm-gateway get pods
 ./deploy doctor --config "<config-path>" --context "<eks-context>"
 ```
 
-## 0. What changed: us-deploy → NDS
-
-The gateway is no longer deployed by per-site shell scripts. NDS makes the
-deployment **declarative and portable**:
-
-| Legacy (us-deploy) | NDS |
-|---|---|
-| Site-pinned scripts (`install-eks.sh`, manual helm/terraform sequencing) | One config file `deployment/gateway.yaml` is the source of truth |
-| Region/account baked into scripts | Any AWS account/region — answers live in `gateway.yaml`, not code |
-| Hand-run helm + terraform + secret seeding | `./deploy bootstrap` (new) / `./deploy apply` (updates) orchestrate everything |
-| State drift invisible | `./deploy doctor` reports drift; `--plan` previews every change before it lands |
-| Adoption impossible | `./deploy doctor --capture` reverse-generates `gateway.yaml` from a live deployment |
-
-**Key idea:** `gateway.yaml` declares intent; `./deploy` converges the
-world to it. Operators edit the yaml, run `./deploy apply --plan`, review
-the diff, then `./deploy apply`.
-
----
-
-## 1. System overview
-
-```
-Employee PC (Claude Code / Cowork / Codex)
-      │  HTTPS + Bearer VK
-      ▼
-Gateway endpoint  ──▶  gateway-proxy (auth, rate limit, budget, routing)
-      │                    │
-      │                    ├─▶ Bedrock (in-account or cross-account role)
-      │                    ├─▶ Redis/ElastiCache (auth cache, budgets, rate limits)
-      │                    └─▶ Aurora Postgres (keys, users, usage, audit)
-      ▼
-admin-ui + admin-api  (ops console — Cognito SSO, optional SAML/ADFS)
-```
-
-Components the deploy tool manages:
-
-| Component | Role |
-|---|---|
-| `gateway-proxy` | Request entrypoint — VK auth, model routing, streaming, budget reservation/settle |
-| `admin-api` | Ops API — users/teams/keys/models/budgets/audit; Cognito sync; service-account keys |
-| `admin-ui` | Next.js console for admins. See the [Administrator Guide](../guides/admin-guide.en.html). |
-| `scheduler`, `notification-worker`, `cost-recorder-worker` | Background jobs — alerts, usage/cost persistence |
-| Aurora PostgreSQL | System of record — keys, users, budgets, usage, audit |
-| ElastiCache (Redis/Valkey) | Auth cache, budget counters, rate-limit windows |
-| Cognito User Pool | SSO for admin-ui and `gateway-cli` (native or SAML/ADFS federation) |
-| ECR | Service images, built and pushed by `./deploy` |
-
-Supported clients: **Claude Code**, **Cowork** (Claude Desktop),
-**Codex**. Default models are `global.*` inference profiles — region-agnostic.
-
----
-
-## 2. Deployment targets — pick one
-
-| Situation | Backend | Capacity | Result |
-|---|---|---|---|
-| Evaluation / POC | `compose` | **t0** fixed | Docker Compose stack on one EC2 |
-| Small–standard production | `ecs` (t1/t2) | `capacity_tier` → task counts | Full infra: VPC, Aurora, ElastiCache, ALB, ECS, Cognito, Secrets, ECR |
-| Large / new EKS build | `eks` (t2/t3) | `capacity_tier` → pod min/max | `bootstrap` creates infra + app; `apply` manages the helm release |
-
-`deploy.capacity_tier` is declared as a **user-count band** —
-`"500" | "1000" | "3000" | "6000" | "6000+"` — which the render expands
-into gateway-proxy pod min/max and the Redis pool size:
-
-| band | pods (min/max) | redis pool_size |
-|---|---|---|
-| 500 | 1 / 3 | 150 |
-| 1000 | 2 / 5 | 150 |
-| 3000 | 3 / 6 | 150 |
-| 6000 | 4 / 8 | 150 |
-| 6000+ | 6 / 15 | 150 |
-
-Thread-pool sizing (`bedrock_thread_pool_size`) and individual keys are
-overridden via `deploy.sizing` — bands are encapsulated defaults, not
-declaration precedence.
-
-> SSIR production runs on **EKS**. The compose and ecs paths are
-> documented for completeness; the sections that matter most to you are
-> §4 (prereq), §5 (EKS), §7–§11 (day-2 ops).
-
----
-
-## 3. Command surface
-
-```bash
-./deploy init          # first time only — create gateway.yaml interactively
-./deploy configure     # item-by-item review wizard → "apply now?" at the end
-./deploy bootstrap     # [first time] new install — infra + secrets + images + Cognito
-./deploy apply         # updates — renders, shows plan, applies on confirm
-./deploy apply --plan  # preview only — changes nothing
-./deploy doctor        # health + drift report;  --capture: live → yaml reverse-gen
-./deploy client-values # 4 env lines to hand to employees
-./deploy teardown      # delete deployment (scope varies by backend)
-```
-
-Lifecycle: **`bootstrap` → `apply` (repeat) → `teardown`**.
-Adopting an existing deployment: `doctor --capture` → edit yaml → `apply`.
-
-Non-interactive/CI: `--yes` skips wizards and uses declared yaml values.
-
----
-
-## 4. Deploy host prerequisites (one-time)
-
-All AWS commands run on a **dedicated deploy EC2** — your laptop needs
-only VS Code + Remote-SSH.
-
-1. **Deployer IAM role** `llm-gateway-deployer` — AdministratorAccess +
-   SSM managed core + instance profile (create role AND profile
-   explicitly via CLI; console auto-creates profiles but CLI does not).
-2. **EC2**: Ubuntu LTS x86_64, **t3.xlarge+**, gp3 128GB+, public IP,
-   SSH restricted to operator `/32`, IAM instance profile attached.
-3. **Bedrock model access**: serverless models auto-enable since
-   2025-10; Anthropic models need a one-time **use case form** per
-   account (Bedrock console → Model catalog → any Anthropic model).
-   Verify with `aws bedrock get-foundation-model-availability`.
-4. **Tools**: `deployment/scripts/bootstrap-ec2.sh` installs
-   aws-cli/terraform/kubectl/helm/docker/jq/psql idempotently.
-   **Restart your remote session afterwards** — docker group membership
-   only applies to new sessions.
-5. **Deploy tool venv**:
-   ```bash
-   python3 -m venv docs/NDS/.venv
-   docs/NDS/.venv/bin/pip install -r docs/NDS/deploy/requirements.txt
-   ```
-
----
-
-## 5. EKS install — the path SSIR uses
-
-### 5.1 New install (`bootstrap`)
-
-```bash
-./deploy bootstrap          # runs init wizard if no yaml, then all steps
-./deploy bootstrap --plan   # preview stages
-```
-
-Stages (each idempotent — fix and re-run on failure):
-
-| # | Stage | What happens |
-|---|---|---|
-| 0 | env scaffold | `deploy.tf_env_dir` created from template — **review tfvars AND set `adminApi.adminBootstrap.emails` to real operator emails in `values-eks-fargate-<env>.local.yaml`, then re-run.** Leftover `admin@example.com` becomes the actual admin user in stage 6 |
-| ★ | infra wizard | AZs, tfstate bucket/table, Cognito domain suffix, `Claude_*` groups, Bedrock allowed ARNs |
-| 1 | tfstate | state bucket + lock table ensured |
-| 2 | env apply | terraform: EKS, VPC, Aurora, ElastiCache, Cognito, Secrets, IRSA |
-| 3 | secret seed | `/<project>/<env>/app` (4 random keys), `/redis`, `/db` (terraform-owned — never overwritten) |
-| 4 | images | 6 services built + pushed to ECR (`images.tag`/`tags` to pin) |
-| 5 | helm | same upgrade path as `apply` |
-| 6 | Cognito | `adminApi.adminBootstrap.emails[0]` user + `ClaudeAdmin` + first `Claude_*` team group (temp password shown once) |
-
-**After bootstrap:**
-- Run `deployment/scripts/smoke-test.sh --env <env>`.
-- Model aliases/prices are seeded by init SQL + migrations + the pricing
-  Lambda — verify in admin-ui `/models`.
-- **Routing profiles**: verify `model.routing_profiles` has
-  `account_role_arn`/`external_id`/`default_model` all NULL — migration
-  0055 clears the old sample ARNs, but an environment that ran older
-  images may still carry them and then **every** request fails
-  AssumeRole. Cowork's `default_model` must also be NULL or users can't
-  pick a model (§9.3).
-
-### 5.2 Adopt an existing deployment (capture path)
-
-```bash
-./deploy doctor --capture --target eks \
-  --namespace llm-gateway --release llm-gateway \
-  --env-dir deployment/terraform/environments/llm-gateway-<env>
-# → deployment/gateway.captured-<env>.yaml
-vi deployment/gateway.captured-<env>.yaml   # fill notes
-./deploy validate --config deployment/gateway.captured-<env>.yaml
-mv deployment/gateway.captured-<env>.yaml deployment/gateway.yaml
-```
-
-Capture records per-service image pins, live hostnames (`domain.hosts`),
-capacity reverse-engineered into `capacity_tier`/`deploy.sizing`, Route53
-zone, tfstate, and infra wizard answers. Secrets are never read —
-ExternalSecret names only.
-
-### 5.3 Updates — the everyday path
-
-```bash
-./deploy configure      # wizard, ends with "apply now?"
-# or edit-then-apply:
-vi deployment/gateway.yaml
-./deploy apply --plan   # helm server dry-run + live diff + managed-infra plan
-./deploy apply          # plan → confirm → helm upgrade --install
-```
-
-`--plan` shows changed/added/deleted resources with unified diffs
-(helm ≥ 3.13; falls back to client dry-run below). Migrations run as a
-pre-upgrade hook Job — a failed migration fails the upgrade before pods
-roll.
-
-> The `--plan` output is the contract: **review it every time.** It
-> shows HPA changes, ingress diffs, managed terraform overlays, and
-> web-search/pricing-lambda provisioning state.
-
----
-
-## 6. `gateway.yaml` — the fields that matter
-
-```yaml
-version: 1
-env: prod
-aws:
-  region: <region>
-  account_id: <account-id>
-
-deploy:
-  target: eks                   # compose | ecs | eks  (key name is "target")
-  size_tier: t3                 # eks requires t2|t3 — a documentation label;
-                                # real compute size comes from capacity_tier
-  capacity_tier: "3000"         # user-count band → pod min/max (+ Redis pool)
-  tf_env_dir: deployment/terraform/environments/llm-gateway-prod
-  tfstate_bucket: <bucket>
-  tfstate_table: <table>
-
-domain:
-  mode: route53-acm             # none | selfsigned-temp | route53-acm
-  name: <domain>
-  zone_id: <R53 zone id>        # present → cert + DNS fully automatic
-  hosts:                        # only if keeping non-derived hostnames
-    gateway: gateway-dev.<domain>
-    admin_ui: admin-dev.<domain>
-    admin_api: admin-api-dev.<domain>
-
-network:
-  allowed_cidrs: [<employee egress CIDRs>]
-  admin_internal: true          # admin Ingress internal-only (S2S VPN)
-
-oidc:                           # issuer_url configures OIDC; dev login has a separate explicit gate
-  issuer_url: https://cognito-idp.<region>.amazonaws.com/<pool-id>
-  client_id: <app-client-id>
-  authorize_url: https://<hosted-ui-domain>.auth.<region>.amazoncognito.com/oauth2/authorize
-  token_url: https://<hosted-ui-domain>.auth.<region>.amazoncognito.com/oauth2/token
-  provider_name: oidc:cognito
-  groups_claim: custom:groups   # SAML path: attribute-carried groups;
-                                # blank → cognito:groups (native pool groups)
-  group_prefix: SSIR_
-  admin_groups: [SSIR_Claude_Admin]   # AD/SAML groups — separate namespace
-  reject_unmatched_groups: false
-  vk_ttl_hours: <ttl>
-
-features:
-  service_keys: true            # agent/service VK issuance — default OFF
-  notifications:
-    provider: ses               # mock | smtp | ses | internal_api (no "none" — use mock)
-    ses_from: <verified sender> # required when provider=ses
-
-infra:                          # bootstrap wizard answers (new installs)
-  azs: [<az-1>, <az-2>]
-  cognito_domain_suffix: <suffix>
-  cognito_groups: [ClaudeAdmin, Claude_<dept>_<team>]  # POOL groups — must be
-                                                      # Claude_* / ClaudeAdmin,
-                                                      # NOT the SSIR_* AD groups
-  bedrock_allowed_model_arns: [...]
-
-images:
-  tag: <git-sha>                # bootstrap auto-injects HEAD sha
-  # tags: {service: <pin>}      # per-service overrides
-```
-
-Validation is strict — unknown keys, wrong types, non-boolean booleans
-are rejected by `./deploy validate` (and by `apply`/`configure`). Two
-groups share names but live in **different namespaces**: Cognito pool
-groups (`infra.cognito_groups`, always `Claude_*`) for native users vs
-AD/SAML attribute groups (`SSIR_*`, carried in `custom:groups`).
-
----
-
-## 7. Domain & TLS
-
-| mode | What | When |
-|---|---|---|
-| `none` | HTTP only | Local/test — **Cowork impossible**, no Cognito SSO |
-| `selfsigned-temp` | Self-signed cert on admin-ui only (EKS) | Need SSO before a domain exists — browser warning, gateway stays HTTP. **Manual step:** add `https://<admin-ui ALB>/api/auth/callback` + logout URL to the env `terraform.tfvars` `cognito_callback_urls`/`cognito_logout_urls` and `terraform apply` — callbacks are terraform-owned and NOT automated in this mode |
-| `route53-acm` | Real domain + ACM + Route53 records | **Production** |
-
-With `zone_id` set, one `./deploy apply` does everything idempotently:
-wildcard ACM cert → DNS validation → 443 listeners → `gateway./admin./
-admin-api.<domain>` A aliases → Cognito callback URLs merged into gen
-tfvars (`module.cognito` targeted apply) → `nextauthUrl` injected.
-
-- **No `zone_id`** (corporate DNS path): request the ACM cert + register
-  host records manually; apply picks up the issued cert and warns about
-  missing pieces.
-- **Domain acquisition** (registration, NS delegation) is out of scope —
-  it is an organizational step.
-- Adding a domain **breaks existing login sessions** — re-share the new
-  endpoints via `./deploy client-values`.
-
-## 8. SSO — Cognito native and SAML/ADFS
-
-### 8.1 Native Cognito users
-
-```bash
-POOL_ID=$(terraform -chdir=<env dir> output -raw cognito_user_pool_id)
-aws cognito-idp admin-create-user --user-pool-id $POOL_ID \
-  --username user@example.com \
-  --user-attributes Name=email,Value=user@example.com Name=email_verified,Value=true
-aws cognito-idp admin-add-user-to-group --user-pool-id $POOL_ID \
-  --username user@example.com --group-name Claude_<dept>_<team>   # required for VK
-```
-
-| Group | Meaning | Without it |
-|---|---|---|
-| `Claude_<dept>_<team>` | Team membership — prerequisite for VK issuance | Login works, **VK issuance 403** |
-| `ClaudeAdmin` | admin-ui access | admin pages 403 (intended) |
-
-A successful web sign-in provisions the user from the configured group
-claim. `gateway-cli login` handles virtual key (VK) issuance. To populate the organization
-tree before a user signs in, use **Users/Teams → Sync Cognito**. See
-[Sign-in and access](../guides/admin-guide.en.html#access).
-
-### 8.2 ADFS ↔ Cognito SAML (AD integration)
-
-Login-time federation — no user sync needed; attributes arrive per
-assertion:
-
-```
-login → browser to ADFS → AD auth → signed assertion (email/name/groups)
-      → POST to Cognito → JIT user + custom:groups → token → role/team
-```
-
-- **The toggle is `oidc.groups_claim`** — set `custom:groups` for the
-  attribute path (ADFS/SAML); leave it blank and it is inferred from
-  `provider_name` → `cognito:groups` (native pool groups). One declared
-  key switches exchange, sync, and session auth together — across all
-  three backends (eks helm value / ecs tfvar / compose env).
-- **Role resolution:** ADMIN = `oidc.admin_groups` exact match;
-  TEAM_LEADER = console flag only (not a group); DEVELOPER = default.
-- **Team parsing:** `group_prefix: SSIR_` → `SSIR_<Dept>_<Team>`;
-  unmatched names follow `reject_unmatched_groups` (default **true** —
-  switching `group_prefix` to `SSIR_` makes native `Claude_*` pool-group
-  members "unmatched" and rejected; keep `reject_unmatched_groups: false`
-  or grant `custom:groups` to native accounts during migration).
-- **Group claim format.** Send multiple gateway group names as one
-  `;`-joined string. Cognito serializes multivalued attributes with brackets
-  and commas. The current gateway parser expects plain group names.
-  [AWS attribute mapping](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-specifying-attribute-mapping.html)
-- **Relying party settings.** Give the ADFS administrator the Cognito
-  **RP identifier** `urn:amazon:cognito:sp:<pool-id>` and the HTTPS **ACS URL**
-  ending in `/saml2/idpresponse`. The administrator console URL is the
-  entry point for users. See [AD integration](../guides/identity/ad-sync.en.md) and
-  [declarative SAML deployment](../guides/identity/adfs-sso.en.md).
-- **Attribute permissions.** Cognito needs a mutable `custom:groups`
-  attribute and app-client write access to populate it from the SAML
-  mapping. Read access controls its availability in the ID token. The
-  repository module currently grants read access only. Review the live app
-  client and the declarative configuration before rollout.
-- **Provisioning.** After a successful web sign-in, `POST /v1/auth/provision`
-  registers or updates the gateway user from the token's group claim. Web
-  sign-in leaves existing VKs alone. **Sync Cognito** also reconciles users
-  in bulk using their pool records and mapped attributes.
-- **Preserve existing admins** before switching `groups_claim`. Test a native
-  emergency account with a compatible `custom:groups` value. `admin_emails`
-  matches verified email addresses for the ADMIN role and does not supply a team.
-- Disabling an account in AD prevents new federation sign-ins. Review active
-  Cognito sessions and gateway VKs separately when removing access.
-
----
-
-## 9. Day-2 operations
-
-The [Administrator Guide](../guides/admin-guide.en.html) provides procedures
-and 74 dev captures for sign-in and 13 administrator menus. Use this section
-for the operational behavior behind those screens.
-
-### 9.1 User lifecycle
-
-| Task | Where | Notes |
-|---|---|---|
-| Add user | Cognito account or first federated sign-in, then web or CLI sign-in | **Sync Cognito** can reconcile existing pool users in bulk |
-| Team leader | Users/Teams → team node → **Change leader** | Assignment is managed in the console |
-| Deactivate | Member node → deactivate | Revokes active VKs in the same transaction |
-| Force re-auth | Team/member → **Force re-authentication** | Invalidates all VKs in scope |
-| Offboard an AD user | Disable AD access, review the Cognito session, deactivate gateway access | Verify that active VKs are revoked and handle pool record cleanup separately |
-
-**When does a new user appear?** Three routes can create or update the
-gateway record:
-
-- **Sync Cognito** (admin-driven) — pool groups **+ full user enumeration**;
-  each user's `custom:groups` attribute is read for team/role resolution,
-  so SAML users already created in the pool are covered too. Native users can
-  appear in the organization tree before their first sign-in.
-- **`/v1/auth/provision`** (web sign-in callback) — validates the token, then
-  registers the user and resolves the team and role.
-- **`/v1/auth/exchange`** (user-driven) — the first `gateway-cli login`
-  provisions the account from verified token claims and issues a VK.
-
-If a session predates registration and receives `user_not_provisioned`
-(403), sign out and sign in again. If the callback displays **User
-registration failed**, check the claim, required groups, and team mapping.
-Granular sync endpoints are available for targeted updates
-(`sync-cognito/user/{username}`, `sync-cognito/group/{groupname}`).
-
-### 9.2 Keys — two kinds, never mixed
-
-| Kind | Where issued | Lifetime | Display |
-|---|---|---|---|
-| **User VK** | `gateway-cli login` (browser SSO) | `oidc.vk_ttl_hours` | Once in CLI |
-| **Agent/service VK** | Agents page → **Issue long-lived key** — requires `features.service_keys: true` in `gateway.yaml` (default OFF — endpoints 403 and the button is hidden while off; turning it off later blocks only new issuance) | TTL ≤ 365d | Once in dialog — straight to Secrets Manager |
-
-- Issuing on a non-agent account **converts it to an agent** (interactive
-  login + short-lived keys blocked) — the dialog warns.
-- Use **Agents → Issue long-lived key** to replace a key on an existing agent.
-  Issuing the replacement expires the previous key immediately. Prepare the
-  application's secret update and verify a request after the switch.
-- **Repair auth** re-registers a lost auth mapping — the fix for "401 on
-  a still-valid key" (cache eviction, manual DB edit). Agents only —
-  user VKs get a fresh `gateway-cli login`.
-- Storage: AES-256-GCM encrypted in DB + `key_hash`; plaintext exists
-  only in memory and the one-time display.
-- **`VIRTUAL_KEY_ENCRYPTION_KEY` loss = all VKs dead.** Back it up in two
-  places (§12.4).
-
-### 9.3 Routing profiles — cross-account Bedrock
-
-Two axes, both manageable in the UI:
-
-- **Per-client** (`/apps` → Cross-account routing): `account_role_arn` +
-  `external_id` + `region`. NULL = in-account. Verify the rows are NULL
-  after install — migration 0055 clears the seed samples, but stale
-  environments may still carry ARNs that break every call. UI saves
-  invalidate the Redis cache instantly; direct SQL takes up to 5 min
-  (300s TTL).
-- **Per-model** (`/models` → edit → Routing): same fields on the model
-  alias. Precedence: `model_aliases` ARN > client profile > in-account.
-  **Fail-closed** — a failed AssumeRole on a model-scoped route is a 503,
-  never a silent fallback. UI/API saves invalidate the model cache
-  immediately; **direct SQL requires deleting the Redis `model:<alias>`
-  key** — the 5-min TTL applies only to client profiles.
-
-Target accounts need an assumable role — trust = gateway execution role
-+ ExternalId — with `bedrock:InvokeModel`, `bedrock:InvokeModelWithResponseStream`,
-`bedrock:CountTokens` (+ `bedrock-mantle:*` for Mantle models), **and**
-the gateway-side role needs `sts:AssumeRole` permission on the target ARN
-(eks: `modules/irsa` role_arn variables). New Anthropic models are
-**Marketplace subscriptions**, not model-access forms — `AccessDenied …
-aws-marketplace:Subscribe` means subscribe in the target account.
-
-### 9.4 Budgets & rate limits
-
-- **Team cap** applies to summed member spend; member caps stack under it.
-- **Overage policy** per team: Hard Block (4xx at cap) / Warning Only /
-  Throttle (reduce RPM). Alert thresholds notify before the cap.
-- **Auto-downgrade** redirects a member's requests to a cheaper alias at
-  a usage threshold — shown as `downgrade N` on the team row.
-- Enforcement is fail-safe: a Redis settle failure leaves the reservation
-  over-counted — a temporary early block is possible. Check reconciliation and reserve/settle lag before adjusting limits.
-- Rate limits resolve per scope (member > team > org > default) —
-  Effective Policy card shows the resolved result.
-
-Match the app shown in the request and the console before troubleshooting a denial. Claude Code and Cowork each use the lower of the user app limit and its corresponding app-group limit. A zero cap explicitly blocks; deleting the group cap removes that group constraint. Codex follows its own policy. Compare web-search organization/team quotas and user overrides separately from model spend, with the same reporting timezone and date window.
-
-#### AICM integration
-
-Check `AICM_API_ENABLED` before testing the `/aicm/v1/admin/*` mirror. Integration clients use scoped service tokens issued by an authenticated administrator via `POST /admin/service-tokens`. Record the client owner, scopes, CIDRs, expiration and rotation sequence. Limit verification to an approved integration environment. Newly issued or rotated credentials should pass one authorized read and fail a request outside their scope. With `AICM_MANAGED_LOCK_ENABLED`, verify field ownership and inspect the audit trail before resolving a 409 by releasing a lock. [AICM contract and migration changes](../upstream-diff/admin-api.en.md)
-
-### 9.5 Models & pricing
-
-Catalog = **aliases** clients send; upstream IDs stay behind the alias.
-Registering a new model (admin-ui `/models` — full field reference and
-screenshots in [Model Management](../guides/admin-guide.en.html#models)):
-
-1. **Serving-account prerequisite** — the account that will invoke the
-   model must be able to. New Anthropic models are **Marketplace
-   subscriptions** (Bedrock console → Model catalog → Subscribe),
-   propagated in ~2 min — do this *before* registering the alias or
-   calls fail `AccessDenied … aws-marketplace:Subscribe`.
-2. **+ Add model** — required: alias, provider, upstream model ID
-   (e.g. a `global.anthropic.*` inference profile). **The alias is the
-   client contract** — clients send it verbatim as the `model` request
-   field and the gateway resolves it by exact match, so it must be a
-   string the client can actually send: Claude Code/Cowork send
-   Anthropic names (`claude-sonnet-4-6`, dated IDs like
-   `claude-haiku-4-5-20251001`); codex uses `codex-*` names. Arbitrary
-   nicknames register fine but every call fails model-not-found.
-   Optional: display name, endpoint URL (provider-dependent),
-   description, specs (context window / max output), per-model
-   **Routing** override, and the long-context pricing band
-   (threshold + 5 price fields).
-3. **Pricing** — enter per-1M input/output/cache rates directly, or run
-   **Sync Pricing** after registration (below).
-4. **Permissions** — expand the row → team-permission panel; the alias
-   is not callable until a policy allows it (app policy in `/apps`,
-   team policy in the row).
-5. **Verify** — one test call through the gateway → confirm it appears
-   in Analytics and audit.
-
-**Sync Pricing** (`/models` → *Sync Official Pricing*) — two sources:
-
-| Source | Feed | Requirement |
-|---|---|---|
-| **AWS Price List** | Official AWS Bedrock pricing | None — always available |
-| **3rd-party catalog** (LiteLLM) | LiteLLM canonical cost map (GitHub `model_prices_and_context_window.json`, tag-pinned), fetched via the `llm-gateway-<env>-litellm-pricing` Lambda proxy | `features.pricing_lambda: true` — `apply` auto-provisions role+function+invoke policy. Undeployed → option is **disabled** and the API 503s |
-
-Flow is deliberately read-then-write: pick source → **Preview** (diff
-table: current → proposed input/output/cache5m/cache1h/cacheRead +
-long-context band rows) → select rows → **Apply selected**. Unmatched
-aliases keep their current price — a sync never blanks a price; changing
-the source after previewing clears the result and a server-side drift
-guard rejects stale applies.
-
-**Deactivate** stops new requests and preserves the catalog and history.
-**Delete** removes linked pricing and access settings but keeps usage history.
-Deletion is blocked while another model uses the alias as a budget downgrade
-destination. Review the impact dialog before entering the alias.
-
-### 9.6 Monitoring, audit, analytics
-
-- **Monitoring**: live 1h window + 24h event log. **Body logging** stores
-  full request/response bodies **unmasked** in S3 — a debugging tool,
-  not an always-on feature; every view is audited.
-- **Dashboards + opt-in alerts** — the Prometheus/Grafana stack collects
-  metrics and feeds the HPA; Alertmanager sends gateway/cost alerts to
-  Slack with `observability.alerting.enabled` and its per-environment webhook Secret configured (observability.md §10), and
-  `features.alerting` adds SNS + CloudWatch alarms for Aurora/
-  ElastiCache plus optional Fargate→CloudWatch log shipping through the
-  managed overlay. Confirm the SNS subscriptions to receive CloudWatch
-  notifications. See [Observability and alerting](monitoring/observability.en.md).
-- **Cost accuracy alerts** are sent by notification-worker when
-  `features.business_alerts` is enabled. Review the target-specific Slack
-  configuration before enabling [cost accuracy alerts](monitoring/observability.en.md#cost-accuracy-notifications).
-- **Audit Log**: every mutation, atomically committed — first stop for
-  "who changed X". Body-log views are themselves logged.
-- **Analytics**: aggregated reporting (KPIs, cost trend, per-model,
-  token mix, export CSV/JSON). Admin sees all teams; team leaders see
-  their own.
-- **BI Insight** (`/chat`, admin only): 5-agent analysis over usage
-  data — plan → approve → run → validated numbers.
-
-### 9.7 What runs automatically — background jobs
-
-Don't be surprised by these — they run on their own schedule (all crons
-in `REPORTING_TIMEZONE`, default **Asia/Seoul**):
-
-| Job | Schedule (default) | What it does |
-|---|---|---|
-| `roi_aggregation` | Disabled by default. `*/15 * * * *` when enabled | Optional legacy job (`ROI_AGGREGATION_ENABLED`). Analytics calculates ROI from usage rollups. |
-| `key_expiry` | `0 * * * *` | Expires VKs past TTL — a user's key "randomly" failing is often this |
-| `service_key_repair` | `*/15 * * * *` | Auto-heals agent-key auth mappings (what **Repair auth** does manually) |
-| `key_purge` | `30 3 * * *` | Deletes expired VKs after 90d retention — **disabled by default** (`KEY_PURGE_ENABLED`); enabling is a retention-policy decision |
-| Hourly usage rollup (cost-recorder) | `5 * * * *` | Refreshes hourly usage and cost aggregates |
-| `daily_usage_agg` (cost-recorder) | `10 0 * * *` | Daily usage/cost aggregation feeding Analytics |
-| `cost_reconciliation` (cost-recorder) | `0 1 * * *` when enabled | Checks the internal usage, cost, and budget ledgers |
-| notification-worker | event-driven | Budget alert emails via the configured provider — verify `ses_from`/recipient ownership |
-
-### 9.8 Recurring ops cadence
-
-| Cadence | Task |
-|---|---|
-| Daily | `doctor` HIGH findings, queue-depth/503 glance (§10) |
-| Weekly | Audit log review; budget alert follow-ups |
-| Monthly | Model pricing sync check (`/models`); capacity band review vs signals |
-| Quarterly | DR rehearsal (§12.5); stale `ADFS_*` pool records cleanup; access review (`ClaudeAdmin` membership) |
-| On event | New-model Marketplace subscription; upstream sync (`upstream-sync.md`) |
-
-For an incident, capture environment, first occurrence and timezone, affected clients and user scope, a request ID, and the last release or policy change. Compare the symptom with service logs, metrics and the audit trail. For a spend discrepancy, check the reporting window, model and search components, stream lag, worker health, hourly/daily rollup status and any estimated or backfilled rows. Verify restored traffic and downstream cost recording before closing the incident. [Operations runbook](runbooks/operations.en.md)
-
-### 9.9 Employee onboarding — final gate
-
-Before opening to employees (see the [pre-onboarding checks](runbooks/operations.en.md#before-onboarding-employees)):
-
-- [ ] OIDC login redirects to Cognito — **dev-login must be off**
-  (`DEV_LOGIN_ENABLED=false`). Verify a complete OIDC configuration and
-  successful signed-token login before enabling employee access.
-- [ ] `network.allowed_cidrs` = employee egress ranges (not `0.0.0.0/0`,
-  not the installer's `/32`). This value reconciles to ALB SG ingress —
-  **never edit the SG directly.**
-- [ ] admin console narrower still — `network.admin_internal: true`
-  or admin ingress CIDRs.
-- [ ] Domain/TLS attached (`route53-acm`) — Cowork requires HTTPS.
-- [ ] `infra.bedrock_allowed_model_arns` reviewed.
-- [ ] `oidc.vk_ttl_hours` per policy.
-- [ ] Backups verified (§12); `VIRTUAL_KEY_ENCRYPTION_KEY` escrowed.
-- [ ] Hand employees [client-setup](../guides/clients/client-setup.en.md) + `./deploy client-values`.
-
----
-
-## 10. Capacity operations
-
-`capacity_tier` is the only dial you normally touch
-(`deploy.sizing` for surgical overrides). Signals for moving a band:
-
-| Signal | Meaning | Action |
-|---|---|---|
-| `gateway_bedrock_executor_queue_depth > 0` sustained | Slot saturation — CPU-HPA is blind to it (SSE holds threads without burning CPU) | Band up or `min_replicas` up |
-| `MaxConnectionsError` | Redis pool exhaustion | `deploy.sizing.redis.pool_size` |
-| `budget_deduct_failed` / `budget_lost_sentinel_failed` | Budget accounting Redis failures (self-healing, but pressure signal) | Pool size / node type |
-| TTFB up + 503s | Direct slot-starvation symptom | Band up |
-| `gateway_bedrock_executor_inflight` peak < 30% of slots | Over-provisioned | Band down (keep min ≥ 2 for HA) |
-
-- Executor saturation is measured by a custom metric → Prometheus →
-  adapter → HPA (`executorInflightTarget`). Without the observability
-  stack it stays `<unknown>` and only CPU-HPA runs.
-- Validate capacity claims with `loadtest/sse_loadgen.py` — real
-  concurrency, not estimates (see [loadtest](loadtest.en.md)).
-
----
-
-## 11. Updates, rollback, teardown
-
-- **App updates:** `gateway.yaml` edit → `./deploy apply --plan` →
-  `apply`. Image pins via `images.tag` / `images.tags`.
-- **Infra modules:** split ownership — `body_logging`/`irsa`/`cognito`/
-  `agentcore_runtime` are applied by `deploy apply`'s managed overlay;
-  **everything else (vpc/eks/aurora/elasticache) is human-owned** —
-  `terraform plan/apply -var-file=<env>-generated.tfvars -target=module.<name>`
-  in the env dir. The generated var-file carries the bootstrap wizard's
-  answers — running without it can show false drift or revert managed
-  values.
-- **Migrations are forward-only** — no DB rollback. Roll back by pinning
-  the previous image tag; schema stays forward.
-- **Cluster/Aurora engine upgrades:** [upgrade-eks-cluster](runbooks/upgrade-eks-cluster.en.md) runbook.
-- **Teardown:** `./deploy teardown` (app only) /
-  `teardown --infra` (app + terraform env infra, with preview + confirm).
-
----
-
-### Release and rollback evidence
-
-Record the prior tag per workload, migration revision, rollout owner, rollback trigger and test identities. Review `./deploy apply --config "<config-path>" --context "<eks-context>" --plan` for replacement, environment drift, permission changes and image differences. After applying, verify migration completion, Pod/target health, gateway 5xx and time to first token, and worker lag. Then run an administrator sign-in and one approved employee request. In EKS:
+위 Kubernetes 예시는 EKS용입니다. 실제 네임스페이스가 다르면 환경 인벤토리의 값을 사용합니다. 신규 설치 전 `./deploy bootstrap --config "<config-path>" --plan`으로 계획을 확인합니다. 기존 환경은 `./deploy doctor --capture --target eks --context "<eks-context>" --out "<private-capture-path>"`로 현재 상태를 읽어 선언을 대조합니다. capture 파일을 제한된 위치에 보관하고 도메인·CIDR·ARN·상태 저장소·플래그를 확인합니다. 미확인 값은 실제 서비스 상태를 찾아 확인한 뒤 반영합니다. [설정 스키마](../install/gateway-yaml.md)
+
+## 3. 변경·릴리스·롤백
+
+1. 변경 기록에 대상, 변경 이유, 설정·태그 차이, 위험 범위, 검증 계정과 롤백 조건을 남깁니다. Aurora, EKS 제어판, DNS·SSO처럼 별도 소유자가 있는 변경은 작업 시간과 확인 담당자를 합의합니다.
+2. EKS에서는 직전 각 서비스 태그와 현재 DB 리비전을 기록합니다. 공통 이미지 핀은 `images.tag`, 서비스별 핀은 `images.tags`입니다. ECS와 Compose는 대상별 업데이트 가이드에 따라 릴리스 입력을 기록합니다.
+3. `./deploy apply --config "<config-path>" --context "<eks-context>" --plan`으로 계획을 확인합니다. 예기치 않은 리소스 교체, IAM/CIDR 범위 확대, 다른 환경의 상태 참조, 알 수 없는 데이터 변경이 보이면 확인될 때까지 반영을 보류합니다.
+4. 승인된 계획대로 동일 입력으로 `--plan`을 제거해 실행합니다. 롤아웃은 서비스별 가용 replica, Pod/태스크, 마이그레이션 작업, 5xx·대기열·TTFT 및 워커 지연 순으로 확인합니다.
+5. `doctor`와 EKS 스모크 테스트, 일반 직원 호출, 관리자 로그인으로 확인합니다. `--with-bedrock`은 실제 모델 호출이 승인된 경우에 사용합니다. 비용은 워커 반영까지 확인합니다.
+6. 계속 실패하면 실패 서비스, 마이그레이션 결과와 알림을 기록하고, 현재 스키마와 호환성이 확인된 직전 이미지를 배포 설정으로 복구합니다. 결정한 롤백의 계획·적용 후 검증도 동일하게 수행합니다. 마이그레이션은 forward-only이므로 데이터 오류는 별도 복구 절차로 다룹니다.
 
 ```bash
 kubectl --context "<eks-context>" -n llm-gateway rollout status deployment/gateway-proxy
@@ -673,238 +77,103 @@ kubectl --context "<eks-context>" -n llm-gateway rollout status deployment/gatew
 ./deployment/scripts/smoke-test.sh --env "<dev-or-prod>" --context "<eks-context>"
 ```
 
-Add `--with-bedrock` when the test is approved to make a live model invocation. If a rollback trigger fires, gather failed-workload and migration evidence, pin schema-compatible prior images, and repeat the plan and verification. An earlier image alone cannot revert migrated data.
+Terraform 환경과 상태 소유권은 인수인계 항목입니다. 관리 overlay가 담당하는 Cognito·IRSA·로그·알림 등을 수동 변경한 경우 선언과 상태를 다시 맞춥니다. VPC·EKS·Aurora·ElastiCache 작업은 환경별 Terraform 계획을 확인합니다. `./deploy upgrade eks --to "<next-minor>" --plan` 경로는 한 번에 한 minor이며, 제어판·애드온·노드와 워크로드를 단계별로 확인합니다. 철거는 `teardown`과 `teardown --infra`의 범위가 달라 계획·백업·복구 의존성을 검토합니다. [업데이트와 롤백](runbooks/update.md) · [EKS 업그레이드](runbooks/upgrade-eks-cluster.md)
 
-## 12. Disaster recovery
+## 4. 인증·입사·퇴사 처리
 
-### 12.1 What survives
+### 직원과 관리자 등록
 
-| Asset | Where | Loss impact |
-|---|---|---|
-| DB (keys/users/usage/budget/audit) | Aurora (ecs/eks), pgdata volume (compose) | **Fatal** — PITR/restore |
-| `gateway.yaml`, `.env` | Deploy host + Secrets Manager | Regenerable — except the VK key |
-| `VIRTUAL_KEY_ENCRYPTION_KEY` | `.env` / Secrets Manager | **All VKs undecryptable** |
-| Images | ECR | Rebuild/re-push |
-| Redis | ElastiCache | Volatile — rebuilds itself |
-| Cognito pool | terraform + AWS | Rare — users/groups are data, not terraform |
+1. 직원의 권한 소스를 확인합니다. 네이티브 풀은 Cognito 그룹, ADFS 연동 환경은 매핑된 SAML 속성 및 토큰 그룹이 기준입니다. 설정의 `oidc.groups_claim`, `required_group`, `group_prefix`, `reject_unmatched_groups`, 관리자 그룹을 확인합니다.
+2. 웹 로그인은 JWT를 검증하고 사용자·팀·역할을 등록합니다. 재로그인은 이 경로를 다시 실행합니다. 대량 조정은 **Users/Teams → Sync Cognito**로 실행하고 변경 건수·오류와 표본 사용자의 실제 배정을 확인합니다. 수동 팀 배정은 원본과 감사 로그를 확인한 뒤 수정합니다.
+3. 직원에게 [직원 PC 가이드](../guides/clients/client-setup.md)와 환경에 맞는 `./deploy client-values` 결과를 제공합니다. `gateway-cli login`은 별도로 VK를 발급합니다. 사용자 한 명을 대상으로 할당 팀과 앱을 확인하고 작은 요청 한 건을 호출합니다.
+4. 조직 이동이나 퇴사 시 권한 원본을 바꾸고 게이트웨이에서 팀·활성 상태·가상키를 확인합니다. 필요한 키를 폐기하고, 한 번 더 기존 자격으로 거부되는지 확인한 뒤 감사 로그에 변경을 남깁니다.
 
-### 12.2 RPO/RTO
+### ADFS → Cognito
 
-| Backend | RPO | RTO |
-|---|---|---|
-| compose | 24h (pg_dump cron) | hours |
-| ecs/eks | ~5 min (Aurora PITR, retention dev 7d / prod 14d) | 30–60 min |
+ADFS 측에는 RP Identifier `urn:amazon:cognito:sp:<pool-id>`와 HTTPS ACS `https://<cognito-domain>/saml2/idpresponse`를 각각 전달합니다. SSIR SSO 담당자에게 그룹 claim 이름과 실제 값 형식을 확인합니다. 예를 들어 `ds_dm`을 그룹 값으로 받기로 했다면 assertion의 원본 속성에서 Cognito `custom:groups`로 매핑되고, 로그인한 사용자의 토큰에 기대 값이 들어있는지 확인합니다. 풀 속성이 가변이며 해당 앱 클라이언트에 필요한 읽기·쓰기 권한이 있어야 합니다. 비교 종료점의 Terraform 모듈에는 `custom:groups`가 읽기 목록에 있고 쓰기 목록에는 없습니다. 실제 앱 클라이언트와 선언을 대조한 뒤 연동을 검증합니다.
 
-These are planning figures from the existing deployment guidance. At handover, measure achievable recovery time and verify retention and recoverable time ranges from the actual environment. Record which workloads use the direct cluster endpoint or RDS Proxy. A restore rehearsal should capture the recovery point, loss window, connection cutover and time to successful login, gateway request, usage recording and audit retrieval.
+테스트 계정으로 **ADFS 로그인 → Cognito 사용자 속성 → 토큰 클레임 → 게이트웨이 팀·역할**을 순차 확인합니다. 누락 지점에 따라 ADFS claim rule, Cognito 매핑·앱 클라이언트 권한 또는 게이트웨이 그룹 규칙을 수정합니다. 관리자와 일반 직원, 거부되어야 할 사용자 권한을 각각 확인합니다. Cognito 앱 클라이언트에 지원되는 IdP를 바꾸기 전 승인된 비상 계정의 접근도 확인합니다. [ADFS 런북](../guides/identity/adfs-sso.md) · [그룹 매핑](../guides/identity/ad-sync.md)
 
-### 12.3 Aurora restore (eks/ecs)
+### 자격 증명 구분
 
-PITR creates a **new cluster** — never overwrites:
-
-1. `aws rds restore-db-cluster-to-point-in-time` → new cluster id.
-2. `aws rds create-db-instance` to attach an instance.
-3. **RDS Proxy deployments: repoint the proxy target first** — prod eks
-   reads `rds_proxy_endpoint`, so the proxy target is what must change
-   before apps see the new cluster.
-4. Update the `/llm-gateway/<env>/db` secret's `host` to the new
-   endpoint → restart pods (eks: `rollout restart`; ecs:
-   `update-service --force-new-deployment`).
-   ⚠️ This is the **one deliberate exception** to "the `/db` secret is
-   terraform-owned — never hand-edit" (§5.1, §14). After recovery, point
-   the env terraform at the restored cluster (or run the equivalent
-   apply) — otherwise a later `terraform apply` can revert the endpoint.
-5. PITR window expired → `restore-db-cluster-from-snapshot` (prod keeps
-   a final snapshot on delete).
-
-### 12.4 `VIRTUAL_KEY_ENCRYPTION_KEY` loss
-
-There is **no recovery** — reissue everyone:
-
-```bash
-openssl rand -hex 32   # new key → eks: /llm-gateway/<env>/app secret,
-                       # then rollout restart; compose: .env
-# revoke all ACTIVE VKs (admin API or SQL), users re-run gateway-cli login
-```
-
-Agent/service keys must be **re-issued too** — and every Secrets Manager
-entry holding their plaintext (§14 inventory) updated.
-
-Prevention is everything: keep the key in the team vault **and** a
-second escrow location.
-
-### 12.5 Rehearsal (quarterly)
-
-- Restore the latest backup to a throwaway cluster/DB — untested backups
-  don't count.
-- Verify `auth.users`/`model.model_aliases` row counts, run
-  `smoke-test.sh` / `doctor`.
-
----
-
-## 13. Troubleshooting quick map
-
-| Symptom | First check |
+| 종류 | 발급·대응 |
 |---|---|
-| Every request fails AssumeRole | `model.routing_profiles` or `model.model_aliases` carrying non-NULL ARNs intended for another account → NULL for in-account (§9.3) |
-| 401 on a valid agent key | **Repair auth** on Agents page |
-| VK issuance 403 for a user | Missing `Claude_*` team group |
-| admin-ui 403 or user registration fails | Verify the configured group claim, team mapping, and page role. For `user_not_provisioned`, sign out and sign in again (§9.1). |
-| Login loops / SSO broken | Cognito callback URLs vs actual hostnames (`domain.hosts`, `nextauthUrl`) |
-| Model call `AccessDenied … Subscribe` | Marketplace subscription missing in the **target** account |
-| Slow + 503 under load | Executor queue depth → capacity band (§10) |
-| `deploy doctor` HIGH findings | Read the item — drift, version skew, migration job failures are all reported with remediation |
+| 직원 VK | 사용자 CLI 로그인으로 발급. 노출·퇴사 시 폐기 확인 |
+| 서비스 계정 VK | **Agents**에서 발급. 대상 앱·저장소·교체 담당자 식별. 키 교체 후 소비자 테스트를 즉시 수행 |
+| 일반 관리자 자동화 토큰 | 운영 목적에 맞는 서비스 토큰으로 발급·만료 관리 |
+| AICM 전용 토큰 | 범위와 CIDR을 지정한 `svc-` 토큰. 별도 미러 경로 전용. 기능 플래그와 계약을 확인한 뒤 사용 |
 
----
+토큰·VK 값은 승인된 저장소를 통해서만 전달합니다. 키 교체의 영향과 기존 소비자를 작업 기록에 남깁니다. [관리자 상세 가이드](../guides/admin-guide.ko.md) · [AICM 및 인증 변경](../upstream-diff/identity.md)
 
-## 14. Handover checklist — what transfers beyond documents
+## 5. 일상 운영
 
-Documents live in git; these do not. Verify each item is delivered and
-received — an unchecked row here is a future incident.
+### 모델, 라우팅, 예산
 
-### Values & state (cannot be committed — hand over separately)
+- 신규 모델은 별칭·provider ID·가격·앱 접근 조건을 확인합니다. 계정 라우팅의 우선순위는 모델별 ARN, 클라이언트별 ARN, 실행 환경 IAM입니다. 실제 호출 계정의 역할과 구독을 확인하고 등록 후 한 건을 호출합니다.
+- **Sync Pricing**에서 소스를 선택해 미리 보고 선택한 항목만 반영합니다. LiteLLM 소스는 가격 Lambda 배포가 필요합니다. 적용 후 입력·출력·캐시·장문 가격과 Analytics 사용 내역을 대조합니다.
+- 모델을 사용 중지하기 전에 기본 모델·팀 정책·다운그레이드 목적지에 대한 참조를 확인합니다. 기록을 보존하면서 신규 호출을 막으려면 비활성화를 사용합니다. 삭제는 가격과 접근 설정에 영향을 주므로 영향 목록을 확인합니다.
+- 팀·사용자 한도와 Hard Block·Warning Only·Throttle 설정을 확인합니다. Claude Code와 Cowork의 앱 그룹 상한은 해당 앱 사용자 한도와 함께 시행됩니다. `0`은 명시적인 차단이며 그룹 상한 삭제는 그룹 제한을 해제합니다.
+- 웹 검색 쿼터의 조직·팀 정책, 사용자 예외와 모델 예산을 각각 확인합니다. 모델 비용, 웹 검색 비용, backfill 값이 같은 수치로 표시된다고 가정하지 않습니다. 기준 영업일·타임존과 조회 기간을 맞춰 비교합니다.
 
-- [ ] Real `deployment/gateway.yaml` + `values-eks-fargate-<env>.local.yaml`
-      from the deploy host — committed copies are placeholders
-- [ ] `terraform.tfvars` per env dir (gitignored — real account IDs,
-      CIDRs, ARNs)
-- [ ] tfstate bucket/table names + access
-- [ ] Cognito pool ID, client IDs, hosted UI domain
-- [ ] `./deploy doctor --capture` snapshot at handover time — the
-      baseline of live state
+### 모니터링, 감사, 비용
 
-### Access
-
-- [ ] Deploy EC2: SSH key, instance ID, IAM instance profile
-- [ ] AWS account(s): console/role access for SSIR operators
-- [ ] Cognito admin account for admin-ui — or SSIR admin accounts
-      mapped via `custom:groups` (§8.2)
-- [ ] Repository access — `nds/dev` branch + `upstream-sync.md` process
-
-### Secrets escrow
-
-- [ ] `VIRTUAL_KEY_ENCRYPTION_KEY` — stored in **two** places; loss
-      means every VK is dead (§12.4)
-- [ ] `/llm-gateway/<env>/db` and `/app` secret paths — note they are
-      terraform-owned; never overwrite the db secret manually
-
-### People & coordination
-
-- [ ] SSIR-side ADFS administrator (SAML federation counterpart)
-- [ ] DNS/domain owner
-- [ ] Network team — owner of `allowed_cidrs` egress ranges
-
-### Live inventory
-
-- [ ] Active service-agent keys + the Secrets Manager paths holding
-      their plaintext
-- [ ] Marketplace subscriptions currently active
-- [ ] Current `capacity_tier` and observed headroom (§10 signals)
-
-### Operations ownership
-
-- [ ] **Observability stack** — `deployment/observability/` (Prometheus,
-      Grafana, otel-collector, prometheus-adapter), installed manually
-      via `install.sh` — **not** part of the managed overlay. The
-      executor-saturation metric feeding HPA depends on it. Confirm it
-      is deployed and who owns/watches Grafana
-- [ ] **Alerting** — `features.alerting` (managed overlay) creates the
-      SNS topic + Aurora/ElastiCache CloudWatch alarms + RDS event
-      subscription, and `log_shipping` routes container logs to
-      CloudWatch (eks). Email subscriptions need a manual confirm —
-      verify they are ACTIVE, not PendingConfirmation
-      ([AWS alerts and logs](monitoring/observability.en.md#aws-alerts-and-logs)). ALB 5xx/UnHealthyHost
-      alarms are auto-discovered by `deploy apply` (eks) — verify they
-      exist after the apply following ingress creation
-      (see the AWS alerts runbook). Pod/app-level alerts: in-cluster Alertmanager + gateway/cost
-      PrometheusRules ship with the observability stack; enable the
-      observability alerting flag and create `alertmanager-slack-<env>`
-      ([EKS metrics and Alertmanager](monitoring/observability.en.md#eks-metrics-and-alertmanager)). For each environment, record the observed Prometheus retention and storage. The development baseline is 24h with ephemeral storage.
-- [ ] **Notification channel** — `features.notifications.provider`
-      (ses/smtp/internal_api): sender address ownership, who receives
-      budget-alert emails
-- [ ] **AWS-level cost** — account billing alerts are separate from
-      gateway budgets; decide who watches the Aurora/ElastiCache/ALB bill
-- [ ] **Change process** — which branch prod is built from (`nds/dev`),
-      who reviews `apply --plan` diffs, whether a dev/staging stack is
-      kept for pre-prod applys
-- [ ] **Log locations** — CloudWatch log groups / `kubectl -n
-      llm-gateway logs` per service; which team monitors them
-- [ ] **Deploy EC2 succession** — the deploy host holds the real yaml +
-      `.local.yaml` + gen outputs; treat it as an asset to back up or
-      document rebuild steps for (its loss is recoverable via
-      `doctor --capture` but costs time)
-
-### Known limitations & deferred items
-
-- [ ] EKS API endpoint access — record live public/private settings and
-      allowed CIDRs, the owner of any exception, and its review date
-- [ ] `bi_insight` chat agent — opt-in via `features.bi_insight`;
-      when enabled, `deploy apply` provisions its infra through the
-      managed overlay (`module.agentcore_runtime`); off by default
-- [ ] Single-region design — full region loss is out of scope (§12.2)
-- [ ] Migrations are forward-only — no DB rollback (§11)
-- [ ] Body logging stores unmasked payloads — enable for debugging only
-- [ ] ECS is a supported target. Record whether it is used in the environments covered by the handover
-- [ ] **policy-helper / AI Governance Hub (US-21) — deferred to the
-      NDS repo restructure.** gateway-proxy ≥ `1.0.91` already serves
-      `GET /v1/policy`, but nothing calls it until the PC helper is
-      installed. Enabling it would give per-user/team `/model` lists
-      (21-A) and, with the separate
-      [ai-governance-hub](https://github.com/gonsoomoon-ml/ai-governance-hub)
-      repo, team-managed plugins/MCP/locks with approvals (21-B).
-      Adopting it under NDS means porting the us-deploy procedure
-      ([8-G-policy-helper](../../us-llm-gateway/ops/8-G-policy-helper.md))
-      into `gateway.yaml` + the managed overlay, plus deciding whether
-      the hub stays a separate repo — parked by agreement.
-
-### Environment handover record
-
-| Field | Evidence to attach |
+| 주기 | 확인과 인계 기록 |
 |---|---|
-| Access and routing | Account, Region, identity used to deploy, EKS context/namespace or ECS cluster, gateway/admin hostnames, DNS/SSO/network owners |
-| Release and rollback | Current and prior image per service, Pod image IDs or task revisions, migration result, deployment plan and rollback trigger |
-| Recovery | Backup timestamp, recoverable range, key escrow attestations, restore run time and validated queries |
-| Incident coverage | On-call contacts, provider escalation paths, first response expectations, per-environment alert route test and metrics retention |
-| Ownership and exceptions | Open issues, owner, review date and agreed follow-up. Link to restricted records that contain private configuration |
+| 매일 | 로그인·호출 장애, 오류율과 TTFT, Pod/태스크, Redis·DB, 비용 적재 지연과 알림을 확인합니다. 이상 건의 최초 시간·환경·요청 ID를 남깁니다. |
+| 매주 | **Audit Log**의 변경, 예산 알림 후속 대응, 사용량 누락 여부, 알림 채널 수신자와 근무 교대를 확인합니다. |
+| 매월 | 가격과 공급자 ARN, 부하·DB·Redis 여유, 구독, 인증서 만료, 활성 서비스 키와 만료일을 검토합니다. |
+| 분기 | Aurora 시점 복구 또는 Compose 백업 복구를 리허설하고, SSO·비상 계정·복구 역할을 시험합니다. |
+| 변경 직후 | rollout, 스모크, 실제 사용 1건, Analytics/원장 반영과 감사 이벤트를 확인합니다. |
 
-### Acceptance — SSIR's first week
+CloudWatch·SNS는 인프라, Prometheus·Alertmanager는 앱 메트릭, notification-worker의 비용 정확도 Slack은 원장 대사를 대상으로 합니다. 각 기능과 구독이 활성화돼 있고 의도한 담당자가 시험 알림을 받았는지 확인합니다. EKS Alertmanager는 관측 스택의 `observability.alerting.enabled` 및 해당 namespace의 Slack Secret을, 비용 알림은 `features.business_alerts`와 대상별 워커 설정을 확인합니다. 수집 이력과 사고 시간을 함께 확인할 수 있도록 보존 기간을 인계합니다. [관측 런북](monitoring/observability.md)
 
-- [ ] `./deploy doctor` on the live env → no unexpected HIGH findings
-- [ ] `deployment/scripts/smoke-test.sh --env <env>` passes
-- [ ] One Aurora PITR rehearsal to a throwaway cluster (§12.3)
-- [ ] One test user onboarded end-to-end: Cognito group → sync → CLI
-      login → VK → a live request
-- [ ] If `features.alerting` enabled: SNS subscriptions all ACTIVE,
-      one `set-alarm-state` test delivered
-      ([AWS alerts and logs](monitoring/observability.en.md#aws-alerts-and-logs))
+비용 분석이 늦으면 먼저 시간대와 데이터 흐름을 확인합니다. 비용 워커 기본 시간대는 배포의 `REPORTING_TIMEZONE`을 따릅니다. 기본 hourly 집계는 매시 05분, daily는 00:10, 대사는 01:00입니다. reconciliation, ROI, 키 purge 등의 실행 여부는 배포 설정으로 확인합니다. 본문 로그는 비마스킹 payload를 저장할 수 있으므로 승인된 대상·기간에만 사용하고 조회·종료 사실을 기록합니다.
 
----
+## 6. 장애 대응
 
-Add a separate acceptance record for each environment. Include service images and flags, verified DB restore point, declared retention, test user roles, configuration/state locations, the owner of each alert route, and the incident escalation channel. Keep credential values in the approved vault. Carry unresolved entries forward with a named owner and due date.
+1. 티켓에 환경·영향 대상·최초 발생 시각과 타임존, 요청 ID, 최근 릴리스와 변경을 남깁니다. 우선 일시적인 개별 요청 문제인지 전체 서비스 문제인지 판별합니다.
+2. 대시보드·로그·감사 이벤트의 시각을 맞춰 분석합니다. 사용자에게 보이는 오류, 해당 계층의 메트릭, 확인된 원인을 구분해 기록합니다.
+3. 영향이 큰 변경을 중단하고 담당자를 호출합니다. 복구 후 실제 요청, 비용 반영, 알림이 정상으로 돌아왔는지 확인합니다.
 
-## 15. Where the details live
-
-| Need | Document |
+| 증상 | 점검 순서 |
 |---|---|
-| Deploy host setup | [install-prereq](../install/install-prereq.en.md) |
-| EKS install/update/adopt | [install-eks](../install/install-eks.en.md) ([install-compose](../install/install-compose.en.md), [install-ecs](../install/install-ecs.en.md) for other backends) |
-| Full `gateway.yaml` reference | [gateway-yaml](../install/gateway-yaml.en.md) |
-| Domain modes | [domain](../install/domain.en.md) |
-| ADFS/SAML deployment and user registration | [SAML deployment](../guides/identity/adfs-sso.en.md), [AD integration](../guides/identity/ad-sync.en.md) |
-| Ops runbook depth | [operations](runbooks/operations.en.md) |
-| Update/rollback/teardown | [update](runbooks/update.en.md) |
-| Cluster/engine upgrades | [EKS and Aurora upgrades](runbooks/upgrade-eks-cluster.en.md) |
-| Legacy EKS migration reference | [Pre-adoption EKS procedure](../review/upgrade-eks-legacy.en.md) |
-| DR | [dr-runbook](runbooks/dr-runbook.en.md) |
-| Observability & alerting | [observability](monitoring/observability.en.md) |
-| Load testing | [loadtest](loadtest.en.md) |
-| BI chat agent | [chat-agent](chat-agent.en.md) |
-| Administrator procedures and screenshots | [English HTML guide](../guides/admin-guide.en.html), [Korean guide index](../guides/README.md) |
-| Employee setup | [client-setup](../guides/clients/client-setup.en.md), [client-admin](../guides/clients/client-admin.en.md), [cowork/](../cowork/README.en.md) |
-| Design rationale | [decisions](../reference/decisions.en.md) |
+| 로그인 루프 또는 403 | 사용자 유형, Cognito callback, IdP 연결 상태, 토큰의 그룹과 팀·역할, admin API의 provision 결과 확인 |
+| VK 또는 agent 401 | 정확한 환경, 만료·폐기 여부와 키 범위 확인. 서비스 계정은 **Repair auth** 전후 테스트 |
+| 예산 또는 쿼터 거부 | 현재 요청의 앱·모델·사용자, 대시보드의 유효 정책, 팀 한도, 앱 그룹 한도·다운그레이드, 검색 쿼터와 Redis 상태 확인 |
+| Bedrock AccessDenied | 선택된 모델·클라이언트 ARN, 실제 호출 계정, 역할·구독·리전·허용 정책 확인 |
+| 지연 또는 503 | proxy 대기열·TTFT, 공급자 오류, replica/태스크, Redis 연결·클러스터, DB pool을 순서대로 확인 |
+| 집계 지연·비용 차이 | 보고 시간대와 기간을 맞춘 후 스트림 지연, cost-recorder, rollup, reconciliation, 추정·backfill 표시 확인 |
+| 알림 미수신 | 원본 이벤트가 발생했는지 먼저 확인하고, 해당 경로의 플래그·채널·대상·구독 상태를 추적 |
 
----
+[운영 런북](runbooks/operations.md) · [부하 검증](loadtest.md)
 
-*This guide is generated from the NDS deployment model. If a procedure
-here disagrees with the tool, the tool is right — `gateway.yaml` and
-`./deploy` are the source of truth.*
+## 7. 데이터 복구와 인계
+
+### 복구 실행
+
+- Aurora 복구 전 복구 목표 시각, 예상 데이터 유실 범위, 검증 담당자와 트래픽 전환 순서를 합의합니다. PITR 또는 스냅샷을 새 클러스터에 복구하고 인스턴스·접근 경로를 구성합니다. RDS Proxy가 포함되면 대상과 헬스 체크를 확인합니다.
+- 승인된 새 대상에 연결한 뒤 스키마와 표본을 읽어 검증합니다. 필요한 워크로드를 전환하고, 로그인·호출·비용·감사·집계를 확인합니다. 선언과 Terraform 상태를 복구 대상에 맞춰 이후 apply가 되돌리는 일을 방지합니다.
+- Compose는 오프호스트 백업의 최신 시각과 복구 테스트 기록을 확인합니다. EKS·ECS는 실제 DB 보존 기간과 복구 소요 시간을 인계 시 기록합니다. 이 값으로 RPO와 RTO를 확정합니다.
+- `VIRTUAL_KEY_ENCRYPTION_KEY` 유실 시 복구 저장소부터 확인합니다. 복구본이 없으면 새 키를 적용하고 기존 직원·에이전트 VK를 재발급합니다. 소비자별 전달·전환·검증 담당자와 영향 범위를 기록합니다.
+
+### 환경별 인계 기록
+
+| 기록 항목 | 남길 근거 |
+|---|---|
+| 접근 및 경로 | 계정·리전·배포 IAM 역할·context·namespace 또는 ECS 클러스터·도메인, DNS·SSO·네트워크 담당자 |
+| 릴리스 | 현재·직전 정상 서비스 태그, Pod 이미지 ID 또는 ECS task revision, DB 리비전, 승인 계획과 롤백 조건 |
+| 복구 | 백업 시각과 복구 가능 구간, 키 보관 위치 확인, 리허설 복구 소요 시간과 검증 결과 |
+| 온콜과 알림 | 장애 분류별 연락처, 공급자 에스컬레이션, 알림 테스트와 수신 기록, 관측 보존 기간 |
+| 미해결 항목 | 영향 범위, 담당자, 다음 검토일, 별도 보관한 증거 링크 |
+
+### 인수 완료 기준
+
+- [ ] 인수자가 AWS 역할, 저장소, 배포 호스트, 환경별 context와 제어권을 검증했습니다.
+- [ ] 실제 `gateway.yaml`, 로컬 values, 환경별 Terraform 설정과 상태 위치, 도메인·CIDR·Cognito 설정을 승인된 위치에 보관했습니다.
+- [ ] `doctor`, 스모크 테스트, 관리자 로그인, 직원 온보딩 및 호출의 결과를 기록했습니다.
+- [ ] 서비스별 이미지·플래그·DB 리비전, ECR의 직전 정상 이미지와 되돌림 검증 방법을 인계했습니다.
+- [ ] 비밀 경로, VK 암호화 키의 두 보관 위치, 서비스 계정 소비자·소유자와 교체 담당자를 확인했습니다.
+- [ ] DNS·네트워크·ADFS·AWS 인프라·DB·비용 담당자와 온콜, 알림 수신자·보존 기간을 기록했습니다.
+- [ ] 백업 복구 리허설, 알림 전달 최종 확인과 미해결 항목의 담당자·기한을 기록했습니다.
+
+[재해 복구](runbooks/dr-runbook.md) · [환경별 세부 배포 명령과 설정](README.en.md) · [NDS 문서 목차](../README.md)

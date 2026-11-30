@@ -21,4 +21,4 @@ EKS와 ECS 용량 밴드는 사용자 수를 기준으로 초기 pod/task 범위
 - optional 기능의 범위와 준비 조건을 별개로 확인합니다. 웹 검색은 AgentCore Gateway와 제한 설정, BI Insight는 AgentCore Runtime과 DB 읽기 자격, 외부 가격은 Lambda, 로그는 Firehose/S3, 알림은 백엔드별 Secret/채널이 필요할 수 있습니다.
 - 인프라 상태와 앱 상태는 다른 변경 단위입니다. 관리 overlay가 담당한 모듈, 운영자가 유지하는 VPC·EKS·Aurora 등의 상태와 변경 경로, teardown에서 환경에 미치는 범위를 확인합니다.
 
-[배포 CLI 소스](../deploy/cli.py) · [Terraform 모듈](../../../deployment/terraform/modules) · [ADFS](../guides/identity/adfs-sso.md) · [운영 인수인계](../op-guide/README.ko.md)
+[배포 CLI 소스](../deploy/cli.py) · [Terraform 모듈](../../../deployment/terraform/modules) · [ADFS](../guides/identity/adfs-sso.md) · [운영 인수인계](../op-guide/README.md)

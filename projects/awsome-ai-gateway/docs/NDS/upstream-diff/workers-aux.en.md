@@ -24,4 +24,4 @@ V2 daily, monthly and hourly rollups and dirty marks track lag and recomputation
 - **BI Insight** extends the existing chat agent with deployment-managed AgentCore Runtime and DB reader configuration for reports at `/chat`.
 - **Mock and load tests** support streaming, concurrent logins, executor saturation and Redis/DB capacity checks in a controlled environment. Measure real provider latency and cost separately.
 
-[Notification worker](../../../notification-worker) · [Load tests](../op-guide/loadtest.en.md) · [Operations handover](../op-guide/README.md)
+[Notification worker](../../../notification-worker) · [Load tests](../op-guide/loadtest.en.md) · [Operations handover](../op-guide/README.en.md)

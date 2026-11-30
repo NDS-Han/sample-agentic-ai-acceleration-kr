@@ -21,4 +21,4 @@ SSO 변경은 실제 사용자의 assertion 속성 → Cognito 프로필 → 설
 
 ## 권한별 자격 증명
 
-직원 VK는 OIDC/CLI를 사용합니다. 서비스 계정용 장기 VK는 **Agents**에 있으며 서비스 계정의 사람이 쓰는 로그인 경로는 차단됩니다. 일반 `svc-` 토큰과 AICM scoped `svc-` 토큰은 동일한 접두사라도 승인 경계가 다릅니다. dev 로그인은 평가용이며 환경 플래그로 제어합니다. Cognito 로그아웃은 Hosted UI와 로컬 쿠키 정리를 수행합니다. ADFS에서 남은 세션으로 재인증되는지는 IdP 설정을 별도로 확인합니다. [관리 API 비교](admin-api.md) · [운영 인수인계](../op-guide/README.ko.md)
+직원 VK는 OIDC/CLI를 사용합니다. 서비스 계정용 장기 VK는 **Agents**에 있으며 서비스 계정의 사람이 쓰는 로그인 경로는 차단됩니다. 일반 `svc-` 토큰과 AICM scoped `svc-` 토큰은 동일한 접두사라도 승인 경계가 다릅니다. dev 로그인은 평가용이며 환경 플래그로 제어합니다. Cognito 로그아웃은 Hosted UI와 로컬 쿠키 정리를 수행합니다. ADFS에서 남은 세션으로 재인증되는지는 IdP 설정을 별도로 확인합니다. [관리 API 비교](admin-api.md) · [운영 인수인계](../op-guide/README.md)

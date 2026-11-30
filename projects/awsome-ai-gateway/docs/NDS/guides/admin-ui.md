@@ -24,4 +24,4 @@
 
 팀 리더는 **Budget Management**, **Analytics**, **My Usage** 등을 사용할 수 있습니다. 개발자는 **My Usage**, **Integration**, **CLI**에서 자기 사용량과 연결 방법을 확인합니다. 사용을 마치면 상단의 로그아웃 버튼을 선택합니다.
 
-[가이드 목차](README.md) · [로그인](login.md) · [운영 가이드](../op-guide/README.ko.md)
+[가이드 목차](README.md) · [로그인](login.md) · [운영 가이드](../op-guide/README.md)
