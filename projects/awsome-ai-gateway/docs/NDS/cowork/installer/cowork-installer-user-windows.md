@@ -14,7 +14,7 @@ readiness check → Claude Desktop 설치 → login → 사용 → verify
 필요한 것 = 로그인 계정 하나. 어느 쪽인지는 관리자에게 확인한다.
 
 - **사내 인증(ADFS·Okta 등) 연동 배포** — 평소 쓰는 사내 계정으로 로그인한다.
-관리자는 해당 환경의 IdP 그룹이 게이트웨이 팀으로 매핑되는지 확인한다. ADFS는 [AD 연동 가이드](../../ad-sync.md)를 참고한다.
+관리자는 해당 환경의 IdP 그룹이 게이트웨이 팀으로 매핑되는지 확인한다. ADFS는 [AD 연동 가이드](../../guides/identity/ad-sync.md)를 참고한다.
 - **Cognito 네이티브 로그인** — 관리자가 만들어 준 이메일과 임시 비밀번호로 로그인하고 첫 로그인에서 새 비밀번호를 정한다.
 
 ## 1. Cowork 실행 가능 여부 확인 (Readiness Check)

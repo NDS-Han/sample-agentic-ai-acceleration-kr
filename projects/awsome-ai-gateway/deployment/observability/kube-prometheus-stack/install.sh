@@ -120,7 +120,7 @@ if [ "$ALERTING_ENABLED" = "true" ]; then
       --set "alertmanager.alertmanagerSpec.volumes[0].secret.optional=true")
   else
     warn "Alertmanager: Secret ${NS}/${SLACK_SECRET} (key api_url) 없음 → 알림 전달 꺼짐 (env=${ALERT_ENV})."
-    warn "  켜려면 Secret 을 만들고 이 스크립트를 다시 실행 (docs/NDS/observability.md §10)"
+    warn "  켜려면 Secret 을 만들고 이 스크립트를 다시 실행 (docs/NDS/op-guide/monitoring/observability.md §10)"
   fi
   unset slack_url_b64
 else

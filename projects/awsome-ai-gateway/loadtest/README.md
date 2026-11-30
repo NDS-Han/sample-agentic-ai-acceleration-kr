@@ -63,7 +63,7 @@ k6 run -e BASE_URL=https://<gateway> -e K6_API_KEY=<vk> \
 ⚠ override 키는 release stored values 에 남아 오버레이 없이 재실행하거나
 `--reuse-values` 계열로는 **제거되지 않는다**(2026-11 dev 실증). 정확한
 원복 절차와 절전/재사용 경로는 NDS 문서를 따른다:
-[docs/NDS/loadtest.md](../docs/NDS/loadtest.md#6-끄기--원복의-정확한-절차).
+[docs/NDS/op-guide/loadtest.md](../docs/NDS/op-guide/loadtest.md#6-끄기--원복의-정확한-절차).
 
 요약: `helm get values -a` export → 해당 키 삭제 → `helm upgrade -f` 재적용,
 mock은 `scale --replicas=0` 절전(삭제 불필요).

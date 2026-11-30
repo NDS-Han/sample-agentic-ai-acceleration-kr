@@ -1,6 +1,6 @@
 # NDS Gateway 변경 내역 — upstream 대비 상세 비교
 
-**한국어** · [English](README.en.md) · [운영·배포 인수인계](../op-guide/README.ko.md)
+**한국어** · [English](README.en.md) · [운영·배포 인수인계](../op-guide/README.md)
 
 ## 비교 범위
 
@@ -82,4 +82,4 @@ git diff --shortstat e3a39757..98e825a0 -- projects/awsome-ai-gateway
 git diff --name-status e3a39757..98e825a0 -- projects/awsome-ai-gateway
 ```
 
-이 보고서는 소스 비교입니다. 2026년 11월 28일 dev 실측에서는 관리자 UI `4fe6d927`, 핵심 API·프록시·비용 워커·스케줄러 `8040b1d5`, 알림 워커 `62493ba1`로 나뉘었습니다. 변경별 적용 여부는 서비스 태그와 환경 설정을 확인합니다. [운영·배포 인수인계](../op-guide/README.ko.md)
+이 보고서는 소스 비교입니다. 2026년 11월 28일 dev 실측에서는 관리자 UI `4fe6d927`, 핵심 API·프록시·비용 워커·스케줄러 `8040b1d5`, 알림 워커 `62493ba1`로 나뉘었습니다. 변경별 적용 여부는 서비스 태그와 환경 설정을 확인합니다. [운영·배포 인수인계](../op-guide/README.md)

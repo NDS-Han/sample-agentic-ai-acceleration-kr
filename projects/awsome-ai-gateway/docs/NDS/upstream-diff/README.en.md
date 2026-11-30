@@ -1,6 +1,6 @@
 # NDS Gateway changes since upstream
 
-[한국어](README.md) · **English** · [Operations handover](../op-guide/README.md)
+[한국어](README.md) · **English** · [Operations handover](../op-guide/README.en.md)
 
 ## Comparison range
 
@@ -74,4 +74,4 @@ git diff --shortstat e3a39757..98e825a0 -- projects/awsome-ai-gateway
 git diff --name-status e3a39757..98e825a0 -- projects/awsome-ai-gateway
 ```
 
-The deployed development images have separate version pins. On 28 November 2026 KST, admin UI used `4fe6d927`, admin API, proxy, cost recorder and scheduler used `8040b1d5`, and notification-worker used `62493ba1`. Verify the service image and environment flags before applying the committed changes to an operational workflow. [Operations handover](../op-guide/README.md)
+The deployed development images have separate version pins. On 28 November 2026 KST, admin UI used `4fe6d927`, admin API, proxy, cost recorder and scheduler used `8040b1d5`, and notification-worker used `62493ba1`. Verify the service image and environment flags before applying the committed changes to an operational workflow. [Operations handover](../op-guide/README.en.md)

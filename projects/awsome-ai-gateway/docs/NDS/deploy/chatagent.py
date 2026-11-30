@@ -1,7 +1,7 @@
 # Copyright 2026 © Amazon.com and Affiliates: This deliverable is considered Developed Content as defined in the AWS Service Terms.
 """AgentCore Runtime (admin-chat-agent) 자동 프로비저닝 — websearch.py 와 동일 패턴.
 
-기존 수동 절차(docs/NDS/chat-agent.md):
+기존 수동 절차(docs/NDS/op-guide/chat-agent.md):
   1. enable_chat_agent=true tf apply → ECR/role/staging/Lambda
   2. 이미지 build/push → boto3 CreateAgentRuntime → ARN 확보
   3. admin-api env 주입 (AGENTCORE_RUNTIME_ARN 등)

@@ -4,46 +4,64 @@
 
 NDS Gateway connects Claude Code, Cowork, and Codex to a managed model gateway. Declare the environment in `deployment/gateway.yaml` and deploy with `./deploy`.
 
-| What do you need to do? | Start here |
-|---|---|
-| Manage users, models, and policies in the console | [Administrator guide](guides/admin-guide.en.html) |
-| Take over or deploy a gateway environment | [Operations and deployment handover](op-guide/README.md) |
-| Connect Claude Code, Cowork, or Codex on your computer | [Employee quick start](client-setup.en.md) |
-| Check infrastructure in the AWS console | [AWS infrastructure operations guide](aws-infrastructure-operations.en.md) |
-| Investigate or recover an environment | [Operations runbook](operations.en.md) · [Observability and alerts](observability.en.md) · [Disaster recovery](dr-runbook.en.md) |
+## Installation and configuration
 
-## Deployment engineers
+| Guide | English | 한국어 |
+|---|---|---|
+| Deployment host prerequisites | [English](install/install-prereq.en.md) | [한국어](install/install-prereq.md) |
+| EKS installation and adoption | [English](install/install-eks.en.md) | [한국어](install/install-eks.md) |
+| ECS Fargate installation | [English](install/install-ecs.en.md) | [한국어](install/install-ecs.md) |
+| Docker Compose installation | [English](install/install-compose.en.md) | [한국어](install/install-compose.md) |
+| Domains and TLS | [English](install/domain.en.md) | [한국어](install/domain.md) |
+| `gateway.yaml` configuration reference | [English](install/gateway-yaml.en.md) | [한국어](install/gateway-yaml.md) |
 
-| Task | Guide |
-|---|---|
-| Prepare the deployment host | [Prerequisites](install-prereq.en.md) |
-| Choose a deployment target | [EKS](install-eks.en.md) · [ECS](install-ecs.en.md) · [Compose](install-compose.en.md) |
-| Adopt, update, or roll back an environment | [Deployment changes](update.en.md) · [EKS and Aurora upgrades](upgrade-eks-cluster.en.md) |
-| Connect DNS and an identity provider | [Domains and TLS](domain.en.md) · [ADFS setup](adfs-sso.en.md) · [Group mapping and provisioning](ad-sync.en.md) · [Managed Login branding](managed-login.en.md) |
-| Check deployment keys and defaults | [gateway.yaml reference](gateway-yaml.en.md) |
+## Identity and client setup
 
-## Gateway administrators
+| Guide | English | 한국어 |
+|---|---|---|
+| ADFS SAML SSO setup | [English](guides/identity/adfs-sso.en.md) | [한국어](guides/identity/adfs-sso.md) |
+| AD group mapping and user provisioning | [English](guides/identity/ad-sync.en.md) | [한국어](guides/identity/ad-sync.md) |
+| Cognito Managed Login branding | [English](guides/identity/managed-login.en.md) | [한국어](guides/identity/managed-login.md) |
+| Employee setup for Claude Code, Cowork, and Codex | [English](guides/clients/client-setup.en.md) | [한국어](guides/clients/client-setup.md) |
+| Client distribution for administrators | [English](guides/clients/client-admin.en.md) | [한국어](guides/clients/client-admin.md) |
+| Cowork installation and removal index | [English](cowork/README.en.md) | [한국어](cowork/README.md) |
+| AICM API integration contract | [English](aicm/README.en.md) | [한국어](aicm/README.md) |
 
-| Task | Guide |
-|---|---|
-| Manage the console | [Administrator guide and screenshots](guides/admin-guide.en.html) · [Console documentation](guides/README.en.md) |
-| Take over a deployment | [Operations and deployment handover](op-guide/README.md) |
-| Provision employees and route models | [Operations runbook](operations.en.md) |
-| Monitor, recover, or validate capacity | [Observability and alerts](observability.en.md) · [Disaster recovery](dr-runbook.en.md) · [Load testing](loadtest.en.md) |
-| Enable optional features or distribute clients | [BI Insight deployment](chat-agent.en.md) · [Client distribution](client-admin.en.md) |
+## Administrator console
 
-## Employees and application developers
+| Guide | English | 한국어 |
+|---|---|---|
+| Administrator console index | [English](guides/README.en.md) | [한국어](guides/README.md) |
+| Detailed administrator guide | [English HTML](guides/admin-guide.en.html) | [한국어](guides/admin-guide.ko.md) |
+| Sign-in and password reset | [English](guides/admin-guide.en.html#access) | [한국어](guides/login.md) |
+| Console features and screenshots | [English](guides/admin-guide.en.html#main) | [기능](guides/admin-ui.md) · [화면 모음](guides/admin-screens.md) |
+| Model management | [English](guides/admin-guide.en.html#models) | [한국어](guides/models.md) |
 
-- [Employee quick start](client-setup.en.md) covers the operating system and app combinations.
-- [Install or remove Cowork](cowork/README.en.md) covers macOS profiles and the Windows installer.
-- [AICM integration](aicm/README.md) describes the dedicated API contract and authentication.
+## Operations and incident response
 
-## Design and migration references
+| Guide | English | 한국어 |
+|---|---|---|
+| Operations and deployment handover | [English](op-guide/README.en.md) | [한국어](op-guide/README.md) |
+| Operations runbook | [English](op-guide/runbooks/operations.en.md) | [한국어](op-guide/runbooks/operations.md) |
+| AWS infrastructure operations | [English](op-guide/aws-infrastructure-operations.en.md) | [한국어](op-guide/aws-infrastructure-operations.md) |
+| Observability and alerts | [English](op-guide/monitoring/observability.en.md) | [한국어](op-guide/monitoring/observability.md) |
+| Alertmanager receiver examples | [English](op-guide/monitoring/alerting-receivers.en.md) | [한국어](op-guide/monitoring/alerting-receivers.md) |
+| Adoption, updates, and rollback | [English](op-guide/runbooks/update.en.md) | [한국어](op-guide/runbooks/update.md) |
+| EKS and dependency upgrades | [English](op-guide/runbooks/upgrade-eks-cluster.en.md) | [한국어](op-guide/runbooks/upgrade-eks-cluster.md) |
+| Disaster recovery | [English](op-guide/runbooks/dr-runbook.en.md) | [한국어](op-guide/runbooks/dr-runbook.md) |
+| Load testing | [English](op-guide/loadtest.en.md) | [한국어](op-guide/loadtest.md) |
+| BI Insight deployment | [English](op-guide/chat-agent.en.md) | [한국어](op-guide/chat-agent.md) |
 
-- Maintenance · [Upstream synchronization](upstream-sync.en.md) · [Deployment design](decisions.en.md)
-- Technical reference · [Additional Alertmanager receivers](alerting-receivers.en.md) · [R7 external cost reconciliation design](cost-reconciliation-r7.en.md)
-- Change comparison · [NDS Gateway changes since upstream e3a39757](upstream-diff/README.en.md)
-- Historical references · [Legacy EKS migration](upgrade-eks-legacy.en.md) · [Review records](review/README.en.md)
+## Design and change history
+
+| Guide | English | 한국어 |
+|---|---|---|
+| Deployment design decisions | [English](reference/decisions.en.md) | [한국어](reference/decisions.md) |
+| R7 external cost reconciliation design | [English](reference/cost-reconciliation-r7.en.md) | [한국어](reference/cost-reconciliation-r7.md) |
+| NDS changes since upstream `e3a39757` | [English](upstream-diff/README.en.md) | [한국어](upstream-diff/README.md) |
+| Upstream synchronization | [English](upstream-diff/upstream-sync.en.md) | [한국어](upstream-diff/upstream-sync.md) |
+| Legacy EKS migration | [English](review/upgrade-eks-legacy.en.md) | [한국어](review/upgrade-eks-legacy.md) |
+| Review records by component | [English](review/README.en.md) | [한국어](review/README.md) |
 
 ## Deployment at a glance
 

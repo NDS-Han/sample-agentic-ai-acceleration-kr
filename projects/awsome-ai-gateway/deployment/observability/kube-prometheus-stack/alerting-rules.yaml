@@ -13,7 +13,7 @@
 # 미리 만든다). 그래서 드문 이벤트 규칙은 "새 시리즈 등장" 항을 함께 본다.
 #
 # 검증: ./check-alerting.sh (promtool check/test rules + amtool check-config).
-# 운영 설명: docs/NDS/observability.md §10.
+# 운영 설명: docs/NDS/op-guide/monitoring/observability.md §10.
 # ============================================================================
 additionalPrometheusRulesMap:
   llm-gateway-alerts:

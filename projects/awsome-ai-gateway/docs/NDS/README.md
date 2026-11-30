@@ -5,66 +5,82 @@
 Claude Code, Cowork, Codex를 연결하는 NDS Gateway의 배포·운영 문서입니다.
 환경은 `deployment/gateway.yaml`에 선언하고 `./deploy`로 배포합니다.
 
-| 지금 할 일 | 시작할 문서 |
-|---|---|
-| 관리자 콘솔에서 계정·모델·정책 관리 | [관리자 상세 가이드](guides/admin-guide.ko.md) |
-| 게이트웨이 신규 설치 또는 운영 인수 | [운영·배포 인수인계](op-guide/README.ko.md) |
-| 내 PC에서 Claude Code·Cowork·Codex 사용 | [직원 PC 빠른 시작](client-setup.md) |
-| AWS 콘솔에서 인프라 점검 | [AWS 인프라 운영 가이드](aws-infrastructure-operations.md) |
-| 장애 조사 또는 복구 | [운영 런북](operations.md) · [관측·알림](observability.md) · [재해 복구](dr-runbook.md) |
+## 설치와 설정
 
-## 문서 목록 — 나는 누구인가
+| 문서 | 한국어 | English |
+|---|---|---|
+| 배포 호스트 준비 | [한국어](install/install-prereq.md) | [English](install/install-prereq.en.md) |
+| EKS 설치 및 기존 환경 편입 | [한국어](install/install-eks.md) | [English](install/install-eks.en.md) |
+| ECS Fargate 설치 | [한국어](install/install-ecs.md) | [English](install/install-ecs.en.md) |
+| Docker Compose 설치 | [한국어](install/install-compose.md) | [English](install/install-compose.en.md) |
+| 도메인과 TLS | [한국어](install/domain.md) | [English](install/domain.en.md) |
+| `gateway.yaml` 설정 레퍼런스 | [한국어](install/gateway-yaml.md) | [English](install/gateway-yaml.en.md) |
 
-### 배포 담당자
+## 인증과 클라이언트 연결
 
-| 작업 | 문서 |
-|---|---|
-| 배포 호스트 준비 | [사전 준비](install-prereq.md) |
-| 배포 대상 선택 | [EKS](install-eks.md) · [ECS](install-ecs.md) · [Compose](install-compose.md) |
-| 기존 환경 편입, 업데이트, 롤백 | [변경 관리](update.md) · [EKS/Aurora 업그레이드](upgrade-eks-cluster.md) |
-| 도메인과 인증 연결 | [도메인·TLS](domain.md) · [ADFS 설정](adfs-sso.md) · [그룹 매핑·등록 검증](ad-sync.md) · [Cognito 로그인 브랜딩](managed-login.md) |
-| 배포 설정 확인 | [gateway.yaml 레퍼런스](gateway-yaml.md) |
+| 문서 | 한국어 | English |
+|---|---|---|
+| ADFS SAML SSO 설정 | [한국어](guides/identity/adfs-sso.md) | [English](guides/identity/adfs-sso.en.md) |
+| AD 그룹 매핑과 사용자 자동 등록 | [한국어](guides/identity/ad-sync.md) | [English](guides/identity/ad-sync.en.md) |
+| Cognito Managed Login 브랜딩 | [한국어](guides/identity/managed-login.md) | [English](guides/identity/managed-login.en.md) |
+| 직원 PC에서 Claude Code·Cowork·Codex 연결 | [한국어](guides/clients/client-setup.md) | [English](guides/clients/client-setup.en.md) |
+| 관리자용 클라이언트 배포 | [한국어](guides/clients/client-admin.md) | [English](guides/clients/client-admin.en.md) |
+| Cowork 설치·제거 문서 목록 | [한국어](cowork/README.md) | [English](cowork/README.en.md) |
+| AICM API 통합 계약 | [한국어](aicm/README.md) | [English](aicm/README.en.md) |
 
-### 운영 관리자
+## 관리자 콘솔
 
-| 작업 | 문서 |
-|---|---|
-| 콘솔 기능 및 스크린샷 | [관리자 상세 가이드](guides/admin-guide.ko.md) · [콘솔 문서 목록](guides/README.md) |
-| 설치·운영 인수인계 | [운영·배포 가이드](op-guide/README.ko.md) |
-| 직원 등록과 모델 라우팅 | [운영 런북](operations.md) · [모델 관리](guides/models.md) |
-| 관측, 복구, 부하 검증 | [관측·알림](observability.md) · [재해 복구](dr-runbook.md) · [부하 검증](loadtest.md) |
-| 선택 기능과 직원 배포 | [BI Insight 배포](chat-agent.md) · [클라이언트 관리자](client-admin.md) |
+| 문서 | 한국어 | English |
+|---|---|---|
+| 관리자 콘솔 문서 목록 | [한국어](guides/README.md) | [English](guides/README.en.md) |
+| 관리자 상세 가이드 | [한국어](guides/admin-guide.ko.md) | [English HTML](guides/admin-guide.en.html) |
+| 로그인과 비밀번호 재설정 | [한국어](guides/login.md) | [English](guides/admin-guide.en.html#access) |
+| 관리자 UI 기능과 스크린샷 | [기능](guides/admin-ui.md) · [화면 모음](guides/admin-screens.md) | [English](guides/admin-guide.en.html#main) |
+| 모델 관리 | [한국어](guides/models.md) | [English](guides/admin-guide.en.html#models) |
 
-### 직원과 애플리케이션 개발자
+## 운영과 장애 대응
 
-- [직원 PC 빠른 시작](client-setup.md)에서 운영체제와 앱을 선택합니다.
-- [Cowork 설치 및 제거](cowork/README.md)에서 macOS 프로파일과 Windows 설치기 절차를 확인합니다.
-- [AICM 통합 계약](aicm/README.ko.md)에서 전용 API와 인증 방식을 확인합니다.
+| 문서 | 한국어 | English |
+|---|---|---|
+| 운영·배포 인수인계 | [한국어](op-guide/README.md) | [English](op-guide/README.en.md) |
+| 운영 런북 | [한국어](op-guide/runbooks/operations.md) | [English](op-guide/runbooks/operations.en.md) |
+| AWS 인프라 운영 | [한국어](op-guide/aws-infrastructure-operations.md) | [English](op-guide/aws-infrastructure-operations.en.md) |
+| 관측과 알림 | [한국어](op-guide/monitoring/observability.md) | [English](op-guide/monitoring/observability.en.md) |
+| Alertmanager 수신자 예시 | [한국어](op-guide/monitoring/alerting-receivers.md) | [English](op-guide/monitoring/alerting-receivers.en.md) |
+| 환경 편입·업데이트·롤백 | [한국어](op-guide/runbooks/update.md) | [English](op-guide/runbooks/update.en.md) |
+| EKS 및 의존성 업그레이드 | [한국어](op-guide/runbooks/upgrade-eks-cluster.md) | [English](op-guide/runbooks/upgrade-eks-cluster.en.md) |
+| 재해 복구 | [한국어](op-guide/runbooks/dr-runbook.md) | [English](op-guide/runbooks/dr-runbook.en.md) |
+| 부하 검증 | [한국어](op-guide/loadtest.md) | [English](op-guide/loadtest.en.md) |
+| BI Insight 설치 | [한국어](op-guide/chat-agent.md) | [English](op-guide/chat-agent.en.md) |
 
-### 설계 및 이전 배포 참고
+## 설계와 변경 이력
 
-- 유지보수 · [upstream 동기화](upstream-sync.md) · [배포 설계 결정](decisions.md)
-- 기술 참고 · [Alertmanager 추가 수신자 예시](alerting-receivers.md) · [R7 외부 비용 대조 설계](cost-reconciliation-r7.md)
-- 변경 비교 · [upstream e3a39757 이후 NDS Gateway 변경 내역](upstream-diff/README.md)
-- 이전 기록 · [레거시 EKS 전환](upgrade-eks-legacy.md) · [리뷰 기록](review/README.md)
+| 문서 | 한국어 | English |
+|---|---|---|
+| 배포 설계 결정 | [한국어](reference/decisions.md) | [English](reference/decisions.en.md) |
+| R7 외부 비용 대조 설계 | [한국어](reference/cost-reconciliation-r7.md) | [English](reference/cost-reconciliation-r7.en.md) |
+| upstream `e3a39757` 이후 변경 내역 | [한국어](upstream-diff/README.md) | [English](upstream-diff/README.en.md) |
+| upstream 동기화 | [한국어](upstream-diff/upstream-sync.md) | [English](upstream-diff/upstream-sync.en.md) |
+| 레거시 EKS 전환 | [한국어](review/upgrade-eks-legacy.md) | [English](review/upgrade-eks-legacy.en.md) |
+| 기능별 리뷰 기록 | [한국어](review/README.md) | [English](review/README.en.md) |
 
 ## 어떤 경로로 배포할까
 
 | 상황 | 배포 대상 | 용량 선언 | 문서 | 뭐가 생기나 |
 |---|---|---|---|---|
-| 평가·POC·테스트 | `compose` | **t0 고정** (테스트·평가용 최저 티어만) | [install-compose.md](install-compose.md) | EC2 1대에 Docker Compose로 전체 스택 |
-| 소규모~표준 운영 | `ecs` (t1/t2) | `capacity_tier` 밴드 → task 수 | [install-ecs.md](install-ecs.md) | ECS Fargate + Aurora + ElastiCache — **인프라까지 전부 생성** |
-| EKS 신규 구축·대규모 | `eks` (t2/t3) | `capacity_tier` 밴드 → pod 수 | [install-eks.md](install-eks.md) | `bootstrap`이 인프라+앱 전체 생성 / `apply`로 업데이트 |
+| 평가·POC·테스트 | `compose` | **t0 고정** (테스트·평가용 최저 티어만) | [install-compose.md](install/install-compose.md) | EC2 1대에 Docker Compose로 전체 스택 |
+| 소규모~표준 운영 | `ecs` (t1/t2) | `capacity_tier` 밴드 → task 수 | [install-ecs.md](install/install-ecs.md) | ECS Fargate + Aurora + ElastiCache — **인프라까지 전부 생성** |
+| EKS 신규 구축·대규모 | `eks` (t2/t3) | `capacity_tier` 밴드 → pod 수 | [install-eks.md](install/install-eks.md) | `bootstrap`이 인프라+앱 전체 생성 / `apply`로 업데이트 |
 
 > **용량은 사용자 수로 선언합니다** — `deploy.capacity_tier: "500" | "1000" |
 > "3000" | "6000" | "6000+"` 한 줄이 eks pod min/max 와 ecs task 수를
-> 밴드로 전개합니다 (세부: [gateway-yaml.md](gateway-yaml.md#deploycapacity_tier--사용자-수-밴드-ecseks)).
+> 밴드로 전개합니다 (세부: [gateway-yaml.md](install/gateway-yaml.md#deploycapacity_tier--사용자-수-밴드-ecseks)).
 > 개별 키는 `deploy.sizing` 으로 덮습니다. compose 는 복제본이 없어
 > 용량 선언 대신 인스턴스 크기가 전부입니다.
 
 > 기존에 이미 배포된 환경이 있다면 새로 만들지 말고
 > `./deploy doctor --capture`로 현재 상태를 gateway.yaml로 역생성하세요 —
-> [update.md](update.md)의 온보딩 절.
+> [update.md](op-guide/runbooks/update.md)의 온보딩 절.
 
 ## 명령 — 일상에서 쓰는 것들
 
@@ -100,7 +116,7 @@ Claude Code, Cowork, Codex를 연결하는 NDS Gateway의 배포·운영 문서�
 (deletion protection이 켜진 티어는 해제 후 삭제), eks는 helm release만 —
 `--infra`를 붙이면 terraform env의 인프라(EKS·Aurora·VPC 등)까지 삭제합니다.
 자세한 절차는
-[update.md](update.md#배포-삭제-teardown) 참조.
+[update.md](op-guide/runbooks/update.md#배포-삭제-teardown) 참조.
 
 ## 이 도구가 하는 것 / 하지 않는 것
 
@@ -113,7 +129,7 @@ Claude Code, Cowork, Codex를 연결하는 NDS Gateway의 배포·운영 문서�
 | eks | `bootstrap`: tfstate · env terraform(EKS/Aurora/ElastiCache/Cognito/Secrets/IRSA) · SM 시드 · 이미지 build+push · Cognito admin → 이후 helm release 관리(apply와 동일 범위) |
 
 ECS는 자체 Cognito 풀을 사용합니다. SAML IdP는 `infra.cognito_saml`로 연결하고
-팀과 역할을 결정할 그룹 클레임은 `oidc.groups_claim`으로 설정합니다. [ADFS SAML 배포](adfs-sso.md)
+팀과 역할을 결정할 그룹 클레임은 `oidc.groups_claim`으로 설정합니다. [ADFS SAML 배포](guides/identity/adfs-sso.md)
 
 **하지 않는 것:**
 
@@ -125,7 +141,7 @@ ECS는 자체 Cognito 풀을 사용합니다. SAML IdP는 `infra.cognito_saml`�
 
 ## 시작 전에
 
-**배포 호스트가 없다면 먼저** [install-prereq.md](install-prereq.md) — Deployer
+**배포 호스트가 없다면 먼저** [install-prereq.md](install/install-prereq.md) — Deployer
 IAM role → EC2 생성 → Bedrock 액세스 확인 → `bootstrap-ec2.sh`(도구 일괄 멱등
 설치) → 사용 중인 원격 IDE 서버를 감지해 그에 맞는 `pkill` 재시작 명령을
 출력하는 것까지의 전 과정입니다.
@@ -148,7 +164,7 @@ docs/NDS/.venv/bin/pip install -r docs/NDS/deploy/requirements.txt
 - 크로스계정 라우팅은 두 축이 있습니다 — **클라이언트별**
   (`model.routing_profiles.account_role_arn`, /apps → 크로스 계정 라우팅 카드)
   과 **모델별** (`model.model_aliases.account_role_arn`, /models 수정).
-  절차는 [operations.md](operations.md) §3·§3.5
+  절차는 [operations.md](op-guide/runbooks/operations.md) §3·§3.5
 - Cowork는 https가 필수 — `domain.mode: none`이면 동작하지 않습니다
-- 직원 PC 연결 절차는 [client-setup.md](client-setup.md) — 게이트웨이 배포가
+- 직원 PC 연결 절차는 [client-setup.md](guides/clients/client-setup.md) — 게이트웨이 배포가
   끝나면 이 문서 하나만 직원에게 전달하면 됩니다

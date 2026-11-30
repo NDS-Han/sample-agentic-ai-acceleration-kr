@@ -299,7 +299,7 @@ def _eks_sizing(sizing):
 
 
 def test_db_pool_bounds_constant_matches_contract():
-    """범위 표가 바뀌면 이 테스트와 문서(gateway-yaml.md)를 함께 고친다."""
+    """범위 표가 바뀌면 이 테스트와 docs/NDS/install/gateway-yaml.md를 함께 고친다."""
     assert schema.EKS_DB_POOL_BOUNDS == _DB_BOUNDS
 
 

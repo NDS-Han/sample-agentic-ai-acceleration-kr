@@ -165,7 +165,7 @@ class AlertingConfig:
     """인프라 헬스 알림 — eks/ecs 전용. managed overlay(module.alerting)가
     SNS topic + Aurora/ElastiCache CloudWatch alarms + RDS event subscription
     을 만든다. email 구독은 SNS 특성상 수신자가 메일로 confirm 해야 발송
-    시작된다 — 콘솔/CLI 확인 절차는 docs/NDS/observability.md.
+    시작된다 — 콘솔/CLI 확인 절차는 docs/NDS/op-guide/monitoring/observability.md.
 
     enabled 는 topic·alarm·emails 게이트다 — emails 는 enabled 필요(검증 에러).
     log_shipping 은 독립 축이라 enabled 없이 단독으로도 켤 수 있다."""
@@ -174,7 +174,7 @@ class AlertingConfig:
     emails: list[str] = field(default_factory=list)
     # eks 전용 — Fargate 컨테이너 stdout/stderr → CloudWatch Logs 라우터
     # (aws-observability namespace + aws-logging ConfigMap, helm 템플릿).
-    # 비용·보관 기준은 docs/NDS/observability.md.
+    # 비용·보관 기준은 docs/NDS/op-guide/monitoring/observability.md.
     log_shipping: bool = False
 
 
@@ -631,7 +631,7 @@ class GatewayConfig:
                      "생성합니다(boto3 agentcore 권한 + ECR 이미지 필요 — "
                      "없으면 docker/finch 빌드를 시도합니다). chat_reader DB "
                      "비밀번호도 프로비저너가 동기화하고, 스키마 임베딩 시드만 "
-                     "수동 단계입니다 (docs/NDS/chat-agent.md).")
+                     "수동 단계입니다 (docs/NDS/op-guide/chat-agent.md).")
         if self.deploy.target == "eks":
             w.append("size_tier 는 eks 경로에서 문서용입니다 — 컴퓨트 크기는 "
                      "deploy.capacity_tier(밴드)와 deploy.sizing(개별 키)이 "
