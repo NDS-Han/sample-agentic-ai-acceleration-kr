@@ -22,7 +22,7 @@ import sys
 import yaml
 from pathlib import Path
 
-from .. import schema
+from .. import saml_email, schema
 from ..schema import GatewayConfig
 
 
@@ -611,7 +611,7 @@ def render_tfvars(cfg: GatewayConfig, env_dir: Path | None = None) -> str:
                   "infra.cognito_saml 선언이 덮어씁니다 (정본은 gateway.yaml)",
                   file=sys.stderr)
         lines.append("cognito_saml_providers = "
-                     + json.dumps(inf.cognito_saml, indent=2))
+                     + json.dumps(saml_email.providers(inf), indent=2))
     if inf.bedrock_allowed_model_arns:
         lines.append(
             f"bedrock_allowed_model_arns = "
