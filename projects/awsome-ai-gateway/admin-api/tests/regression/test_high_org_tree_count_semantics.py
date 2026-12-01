@@ -36,6 +36,7 @@ from app.services.user_team_service import UserTeamService
 def _member(*, active: bool = True, name: str = "u", role: str = "DEVELOPER"):
     m = MagicMock()
     m.id = uuid.uuid4()
+    m.saml_email = None
     m.display_name = name
     m.email = f"{name}@example.com"
     m.is_active = active

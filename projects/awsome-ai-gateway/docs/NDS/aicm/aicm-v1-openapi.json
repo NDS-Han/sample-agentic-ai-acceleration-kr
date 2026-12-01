@@ -1391,6 +1391,17 @@
           "role": {
             "$ref": "#/components/schemas/UserRole"
           },
+          "saml_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saml Email"
+          },
           "team_id": {
             "anyOf": [
               {

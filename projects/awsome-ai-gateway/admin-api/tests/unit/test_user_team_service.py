@@ -41,6 +41,7 @@ def _user(
     team_source: str = "manual",
 ) -> MagicMock:
     user = MagicMock(spec=User)
+    user.saml_email = None
     user.id = user_id
     user.team_id = team_id
     user.team_source = team_source
@@ -64,6 +65,7 @@ class TestSetTeamLeader:
         user = _user(user_id, team_id)
 
         user = MagicMock(spec=User)
+        user.saml_email = None
         user.id = user_id
         user.team_id = team_id
         user.role = UserRole.DEVELOPER
@@ -228,6 +230,7 @@ class TestTransferUser:
         new_team_id = uuid.uuid4()
 
         user = MagicMock(spec=User)
+        user.saml_email = None
         user.id = user_id
         user.team_id = old_team_id
         user.email = "dev@test.com"
@@ -238,6 +241,7 @@ class TestTransferUser:
         user.team = None
 
         transferred_user = MagicMock(spec=User)
+        transferred_user.saml_email = None
         transferred_user.id = user_id
         transferred_user.team_id = new_team_id
         transferred_user.email = "dev@test.com"
@@ -463,8 +467,9 @@ class TestTransferUser:
         old_team_id = uuid.uuid4()
         new_team_id = uuid.uuid4()
 
-        user_mock = MagicMock(team_id=old_team_id, id=user_id)
+        user_mock = MagicMock(team_id=old_team_id, id=user_id, saml_email=None)
         user_mock_after = MagicMock(
+            saml_email=None,
             team_id=new_team_id, id=user_id,
             email="x@y", display_name="X",
             role=UserRole.DEVELOPER,
@@ -523,7 +528,7 @@ class TestListUsers:
     async def test_list_users_pagination(
         self, user_team_service: UserTeamService, mock_session: AsyncMock
     ):
-        users = [MagicMock(spec=User) for _ in range(3)]
+        users = [MagicMock(spec=User, saml_email=None) for _ in range(3)]
         for i, u in enumerate(users):
             u.id = uuid.uuid4()
             u.email = f"user{i}@test.com"
