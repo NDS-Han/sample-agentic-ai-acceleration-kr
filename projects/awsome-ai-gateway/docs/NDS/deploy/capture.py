@@ -1597,6 +1597,12 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
                          "중첩 맵이라 자동 역변환을 지원하지 않습니다. 캡처본 채택 전 "
                          "infra.cognito_saml 을 수동으로 옮기세요 — 빠지면 다음 apply 가 "
                          "IdP 삭제를 계획해 범위 가드가 중단됩니다.")
+        if "urn:awsome-ai-gateway:cognito:email-verified" in _raw_tf:
+            notes.append("infra.cognito_saml_trusted_email_provider — SAML 이메일 검증 "
+                         "(Inbound Federation) 매핑이 tfvars 에 있지만 어느 IdP 이름으로 "
+                         "선언됐는지는 역변환할 수 없습니다. 캡처본 채택 전 선언을 수동으로 "
+                         "복원하세요 — 빠지면 다음 apply 가 email_verified 매핑을 벗겨 "
+                         "검증이 풀리고 로그인마다 false 로 리셋됩니다.")
         if infra:
             notes.append(f"infra.{', '.join(infra)} 를 tfvars 에서 복원했습니다")
 

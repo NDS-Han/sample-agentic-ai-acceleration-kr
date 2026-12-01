@@ -560,6 +560,51 @@ def _check_saml_convergence(rep: DoctorReport, cfg: GatewayConfig,
         rep.add("OK", "saml-idp",
                 f"SAML IdP {len(declared)}개 등록·클라이언트 활성화 수렴")
 
+    # Inbound Federation 이메일 검증 — 선언 시 Lambda 연결 + email_verified
+    # 매핑 수렴을 읽기 전용으로 점검한다. 미선언인데 연결돼 있으면 capture/수동
+    # 변경으로 설정을 잃은 상태라 다음 apply 가 매핑을 벗길 수 있다.
+    from .saml_email import VERIFICATION_CLAIM
+    trusted = cfg.infra.cognito_saml_trusted_email_provider
+    rr = _aws(["cognito-idp", "describe-user-pool", "--user-pool-id", pool_id,
+               "--query", "UserPool.LambdaConfig.InboundFederation.LambdaArn"],
+              cfg.aws.region)
+    try:
+        attached = json.loads(rr.stdout) if rr.returncode == 0 else None
+    except json.JSONDecodeError:
+        attached = None
+    if not isinstance(attached, str):
+        attached = ""
+    if trusted:
+        if not attached:
+            rep.add("HIGH", "saml-email-verify",
+                    f"{trusted} 이메일 검증이 선언됐지만 Inbound Federation "
+                    "트리거가 연결돼 있지 않습니다 — apply 필요")
+        else:
+            ri = _aws(["cognito-idp", "describe-identity-provider",
+                       "--user-pool-id", pool_id, "--provider-name", trusted,
+                       "--query", "IdentityProvider.AttributeMapping.email_verified"],
+                      cfg.aws.region)
+            try:
+                mapped = json.loads(ri.stdout) if ri.returncode == 0 else None
+            except json.JSONDecodeError:
+                mapped = None
+            if not isinstance(mapped, str):
+                mapped = ""
+            if mapped != VERIFICATION_CLAIM:
+                rep.add("HIGH", "saml-email-verify",
+                        f"{trusted} 의 email_verified 매핑이 검증 클레임과 다릅니다"
+                        f" (현재: {mapped or '없음'}) — apply 필요. 이 상태면 로그인마다 "
+                        "email_verified 가 false 로 리셋됩니다")
+            else:
+                rep.add("OK", "saml-email-verify",
+                        f"{trusted} 이메일 검증 트리거·매핑 수렴")
+    elif attached:
+        rep.add("WARN", "saml-email-verify",
+                "Inbound Federation 트리거가 연결돼 있지만 "
+                "infra.cognito_saml_trusted_email_provider 선언이 없습니다 — "
+                "capture 채택 등으로 선언을 잃었으면 복원하세요 (방치 시 다음 apply 가 "
+                "email_verified 매핑을 벗깁니다)")
+
 
 def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
               context: str = "") -> DoctorReport:
