@@ -195,7 +195,7 @@ def _svc():
 
 def _rows(n: int):
     return [
-        (uuid.uuid4(), f"u{i}@example.com", f"U{i}", UserRole.DEVELOPER, uuid.uuid4(), "T")
+        (uuid.uuid4(), f"u{i}@example.com", f"U{i}", UserRole.DEVELOPER, uuid.uuid4(), "T", None)
         for i in range(n)
     ]
 
@@ -269,10 +269,12 @@ async def test_only_active_users_are_requested():
 async def test_team_id_is_carried_through():
     """``team_id`` 가 응답에 있어야 UI 가 조상 경로를 펼칠 수 있다."""
     tid = uuid.uuid4()
-    rows = [(uuid.uuid4(), "k@example.com", "K", UserRole.ADMIN, tid, "TeamX")]
+    rows = [(uuid.uuid4(), "subject@unknown", "K", UserRole.ADMIN, tid, "TeamX", "k@example.com")]
     ctx, _ = _patched(rows)
     with ctx:
         items, _ = await _svc().search_users(AsyncMock(), term="kim")
+    assert items[0].email == "subject@unknown"
+    assert items[0].saml_email == "k@example.com"
     assert items[0].team_id == str(tid)
     assert items[0].team_name == "TeamX"
 
@@ -280,7 +282,7 @@ async def test_team_id_is_carried_through():
 async def test_user_without_a_team_yields_none_not_the_string_none():
     """팀 없는 사용자의 team_id 는 None 이어야 한다 — ``"None"`` 문자열이면 UI 가
     존재하지 않는 팀을 펼치려 한다."""
-    rows = [(uuid.uuid4(), "k@example.com", "K", UserRole.ADMIN, None, None)]
+    rows = [(uuid.uuid4(), "k@example.com", "K", UserRole.ADMIN, None, None, None)]
     ctx, _ = _patched(rows)
     with ctx:
         items, _ = await _svc().search_users(AsyncMock(), term="kim")

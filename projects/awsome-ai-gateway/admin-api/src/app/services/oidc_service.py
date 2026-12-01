@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import CurrentUser
 from app.core.config import get_settings
-from app.core.oidc_identity import admin_mapping_configured, derive_role
+from app.core.oidc_identity import admin_mapping_configured, cognito_saml_email, derive_role
 from app.core.oidc_verifier import OIDCConfigError, OIDCVerifier, OIDCVerifyError
 from app.models.auth import Department, Team, User, UserRole
 from app.models.budget import BudgetConfig, BudgetPolicy, BudgetScope, PeriodType
@@ -197,6 +197,10 @@ class OIDCService:
         # 죽인다(migration 0050, issue_key kind 가드와 쌍).
         if getattr(user, "is_service_account", False):
             raise OIDCNotProvisionableError("service_account_login_forbidden")
+
+        saml_email = cognito_saml_email(claims)
+        if saml_email is not None and settings.OIDC_PROVIDER_NAME == "oidc:cognito":
+            user.saml_email = saml_email
 
         # 7. 기존 사용자의 팀 변경 → transfer_user (모든 cache/RL/budget hook)
         #    단 team_source='manual'(관리자가 admin-ui 로 배정)인 사용자는

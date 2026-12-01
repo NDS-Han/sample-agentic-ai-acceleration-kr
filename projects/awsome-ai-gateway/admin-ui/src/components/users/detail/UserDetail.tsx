@@ -69,7 +69,8 @@ export function UserDetail({
   const activity = useActivity([node.id]);
   const cat = catalog.status === 'ready' ? catalog.data : [];
   const text = usePolicyText(cat);
-  const { title, email, hasName, unverified } = userTitle(node, tc('unnamedUser'));
+  const { title, email, unverified } = userTitle(node, tc('unnamedUser'));
+  const displayEmail = node.meta.saml_email ?? (unverified ? null : email);
   const role = node.meta.role;
   const teamName = node.meta.team_display_name || node.meta.team_name || t('user.noTeam');
   const act = activity.status === 'ready' ? activity.data.get(node.id) : undefined;
@@ -114,7 +115,8 @@ export function UserDetail({
           <div className="min-w-0">
             <h2 className="break-all text-xl font-bold" data-testid="user-title">{title}</h2>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-              {unverified ? <EmailText email={email} info /> : hasName && email && <span className="break-all">{email}</span>}
+              {unverified && <EmailText email={email} info />}
+              {displayEmail && displayEmail !== title && <span className="break-all">{displayEmail}</span>}
               {role && <RoleBadge role={role} label={tu(`roleLabel.${role}` as 'roleLabel.ADMIN')} />}
               <span>
                 {teamName} · {t('user.lastUsed', { when: lastUsed })}

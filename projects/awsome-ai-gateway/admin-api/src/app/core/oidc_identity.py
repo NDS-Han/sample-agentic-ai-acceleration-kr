@@ -37,6 +37,34 @@ class OIDCClaims:
     groups: list[str]
 
 
+def cognito_saml_email(claims: dict) -> str | None:
+    """Read a SAML profile's reporting email after Cognito ID token validation."""
+    if claims.get("token_use") != "id":
+        return None
+
+    email = claims.get("email")
+    username = claims.get("cognito:username")
+    identities = claims.get("identities")
+    if not isinstance(email, str) or not isinstance(username, str) or not isinstance(identities, list):
+        return None
+    email = email.strip()
+    if len(email) > 320 or not email.isprintable() or re.fullmatch(r"[^@\s]+@[^@\s]+", email) is None:
+        return None
+
+    for identity in identities:
+        if not isinstance(identity, dict) or identity.get("providerType") != "SAML":
+            continue
+        provider = identity.get("providerName")
+        user_id = identity.get("userId")
+        if (
+            isinstance(provider, str) and provider
+            and isinstance(user_id, str) and user_id
+            and username.casefold() == f"{provider}_{user_id}".casefold()
+        ):
+            return email
+    return None
+
+
 def extract_claims(claims: dict) -> OIDCClaims:
     """IdP 별 claim 이름 차이를 흡수한다(Cognito 면 groups 가 ``cognito:groups``).
 

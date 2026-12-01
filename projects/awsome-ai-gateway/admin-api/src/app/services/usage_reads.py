@@ -172,7 +172,8 @@ async def client_share(session: AsyncSession, scope: ur.RollupScope):
 
 
 _TOP_USERS_SELECT = f"""
-SELECT u.id AS user_id, u.display_name AS name, u.email, u.team_id, tm.name AS team_name,
+SELECT u.id AS user_id, u.display_name AS name, COALESCE(u.saml_email, u.email) AS email,
+       u.team_id, tm.name AS team_name,
        d.name AS department_name, t.cost_usd, t.call_count
 FROM (SELECT user_id, COALESCE(sum(c), 0) AS cost_usd, sum(rq)::bigint AS call_count
       FROM x WHERE {_B} GROUP BY user_id) t
@@ -241,7 +242,7 @@ SELECT
      JOIN auth.teams tm ON tm.id = t.team_id
      LEFT JOIN auth.departments d ON d.id = tm.dept_id)::text AS by_team,
   CASE WHEN CAST(:want_users AS boolean) THEN
-  (SELECT COALESCE(json_agg(json_build_array(u.id, u.display_name, u.email, t.c, t.n)
+  (SELECT COALESCE(json_agg(json_build_array(u.id, u.display_name, COALESCE(u.saml_email, u.email), t.c, t.n)
                             ORDER BY t.c DESC, u.id), '[]')
      FROM (SELECT user_id, COALESCE(sum(c), 0) AS c, sum(rq)::bigint AS n
            FROM xm WHERE {_B} GROUP BY user_id) t
@@ -317,7 +318,7 @@ async def model_daily(session: AsyncSession, scope: ur.RollupScope):
 # ── 사용자별 ─────────────────────────────────────────────────────────────────
 
 _BY_USER_DETAIL_SELECT = f"""
-SELECT t.user_id, u.display_name AS user_name, u.email AS user_email, t.c AS cost_usd,
+SELECT t.user_id, u.display_name AS user_name, COALESCE(u.saml_email, u.email) AS user_email, t.c AS cost_usd,
        t.n AS calls, t.i AS input_tokens, t.o AS output_tokens, t.cr AS cache_read_tokens,
        t.cw AS cache_creation_tokens, tm.id AS team_id, tm.name AS team_name,
        d.id AS department_id, d.name AS department_name

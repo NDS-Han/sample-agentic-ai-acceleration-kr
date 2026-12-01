@@ -225,7 +225,7 @@ class AnalyticsService:
                     select(
                         User.id.label("user_id"),
                         User.display_name.label("name"),
-                        User.email.label("email"),
+                        func.coalesce(User.saml_email, User.email).label("email"),
                         func.coalesce(func.sum(BudgetUsage.used_usd), 0).label("used"),
                     )
                     .select_from(BudgetUsage)
@@ -236,7 +236,7 @@ class AnalyticsService:
                         # ⚠️ client IS NULL = 총합 행만(per-app 행은 부분집합).
                         BudgetUsage.client.is_(None),
                     )
-                    .group_by(User.id, User.display_name, User.email)
+                    .group_by(User.id, User.display_name, User.email, User.saml_email)
                 )
                 if scope_ids:
                     recorded_stmt = recorded_stmt.where(User.team_id.in_(scope_ids))
@@ -468,7 +468,7 @@ class AnalyticsService:
         seen = {it.user_id for it in items}
         missing = [uid for uid in seeded_by_user if uid not in seen]
         if missing:
-            from sqlalchemy import select
+            from sqlalchemy import func, select
 
             from app.models.auth import Department as _Dept
             from app.models.auth import Team as _Team
@@ -479,7 +479,7 @@ class AnalyticsService:
                     select(
                         _User.id,
                         _User.display_name,
-                        _User.email,
+                        func.coalesce(_User.saml_email, _User.email).label("email"),
                         _Team.id.label("team_id"),
                         _Team.name.label("team_name"),
                         _Dept.id.label("dept_id"),

@@ -82,7 +82,7 @@ SELECT
                                              mt.model_alias IN (SELECT model_alias FROM top))
                             ORDER BY mt.t DESC, mt.model_alias), '[]')
      FROM mt LEFT JOIN model.model_aliases ma ON ma.alias = mt.model_alias)::text AS models,
-  (SELECT COALESCE(json_agg(json_build_array(c.user_id, u.display_name, u.email, tm.name,
+  (SELECT COALESCE(json_agg(json_build_array(c.user_id, u.display_name, COALESCE(u.saml_email, u.email), tm.name,
                                              c.bucket, c.i, c.o, c.cr, c.cw, c.c, c.n)), '[]')
      FROM cells c
      LEFT JOIN auth.users u ON u.id = c.user_id
@@ -91,7 +91,7 @@ SELECT
 
 def detail_sql(scope: ur.RollupScope) -> str:
     return f"""{_um(scope)}
-SELECT u.id AS user_id, u.display_name, u.email, t.name AS team_name, u.team_id,
+SELECT u.id AS user_id, u.display_name, COALESCE(u.saml_email, u.email) AS email, t.name AS team_name, u.team_id,
   (SELECT COALESCE(json_agg(json_build_array(um.model_alias, ma.display_name, um.n, um.i, um.o,
                                              um.cr, um.cw, um.c, um.l, um.calls)
                             ORDER BY um.i + um.o + um.cr + um.cw DESC, um.model_alias), '[]')
@@ -102,7 +102,7 @@ WHERE u.id = CAST(:uid AS uuid)"""
 
 def export_sql(scope: ur.RollupScope) -> str:
     return f"""{_um(scope)}
-SELECT um.user_id, u.display_name, u.email, tm.name AS team_name, um.model_alias,
+SELECT um.user_id, u.display_name, COALESCE(u.saml_email, u.email) AS email, tm.name AS team_name, um.model_alias,
        um.n, um.i, um.o, um.cr, um.cw, um.c
 FROM um
 LEFT JOIN auth.users u ON u.id = um.user_id
