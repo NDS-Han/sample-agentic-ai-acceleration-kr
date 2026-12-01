@@ -24,6 +24,31 @@ render는 admin-api env로 `AICM_API_ENABLED` 와 `COGNITO_FEDERATED_PROVIDER_NA
 
 AICM 활성 조건을 충족한 내부 환경에서 진행합니다. `ADMIN_API_URL`에는 해당 환경의 Admin API 기본 주소를, `ADMIN_JWT`에는 로그인한 사람 관리자의 JWT를 설정합니다. 발급 요청은 `POST /admin/service-tokens`로 보냅니다.
 
+### ADMIN_JWT 획득
+
+**브라우저 추출 — 모든 관리자(SAML 포함)에 유일하게 되는 경로입니다.** Admin UI에 로그인한 뒤 개발자 도구(F12) → Application → Cookies에서 `admin_jwt` 쿠키 값을 복사해 셸 변수에 넣습니다.
+
+```bash
+export ADMIN_JWT='<복사한 쿠키 값>'
+```
+
+SAML 페더레이션 관리자는 Cognito 비밀번호가 없어 API로 토큰을 받을 수 없으므로 이 경로만 가능합니다.
+
+**Cognito CLI — 네이티브 Cognito 계정(비밀번호를 직접 설정한 계정)만 가능합니다.**
+
+```bash
+aws cognito-idp initiate-auth \
+  --auth-flow USER_PASSWORD_AUTH \
+  --client-id <app-client-id> \
+  --auth-parameters USERNAME=<이메일>,PASSWORD=<암호> \
+  --query 'AuthenticationResult.IdToken' --output text
+```
+
+주의:
+
+- JWT는 **12시간**이면 만료됩니다(이 배포의 Cognito id_token_validity). 발급 직전에 획득하고, 만료되면 재로그인 후 다시 복사합니다. 서비스 토큰 자체는 장기 자격증명이라 JWT는 발급 순간에만 필요합니다.
+- JWT는 관리자 세션 그 자체이므로 파일·셸 히스토리에 남기지 않습니다. 작업 후 브라우저에서 로그아웃하면 세션과 함께 무력화됩니다.
+
 아래 예시는 모델 조회 전용 토큰을 30일 동안 발급합니다. `scopes`에는 AICM이 호출할 API에 필요한 권한을 하나 이상 지정합니다. `192.0.2.10/32`는 문서용 예시이므로 Admin API가 확인하는 AICM 호출 출발지 CIDR로 바꿉니다. `allowed_cidrs`를 생략하거나 빈 배열로 두면 이 토큰에 IP 제한이 적용되지 않습니다. `expiry_days`는 1~365일로 지정할 수 있으며 기본값은 90일입니다. 쓰기 요청 한도를 조정할 때는 `rate_limit_per_min`을 추가합니다.
 
 ```bash

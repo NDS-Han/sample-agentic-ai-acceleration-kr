@@ -103,6 +103,31 @@ and review remaining scoped tokens, scopes, and CIDRs before re-enable.
 
 Use an internal environment where AICM activation is complete. Set `ADMIN_API_URL` to the Admin API base URL for that environment and `ADMIN_JWT` to the JWT of a signed-in human administrator. Send the issuance request to `POST /admin/service-tokens`.
 
+### Obtain ADMIN_JWT
+
+**Browser extraction — the only path that works for every administrator, including SAML-federated ones.** Sign in to the Admin UI, then copy the value of the `admin_jwt` cookie from the developer tools (F12) → Application → Cookies into a shell variable.
+
+```bash
+export ADMIN_JWT='<copied cookie value>'
+```
+
+SAML-federated administrators have no Cognito password, so they cannot receive a token through the API and must use this path.
+
+**Cognito CLI — only for native Cognito accounts (accounts with a directly set password).**
+
+```bash
+aws cognito-idp initiate-auth \
+  --auth-flow USER_PASSWORD_AUTH \
+  --client-id <app-client-id> \
+  --auth-parameters USERNAME=<email>,PASSWORD=<password> \
+  --query 'AuthenticationResult.IdToken' --output text
+```
+
+Cautions:
+
+- The JWT expires after **12 hours** (the Cognito id_token_validity of this deployment). Obtain it just before issuance; if it expires, sign in again and copy a fresh one. The service token itself is a long-lived credential, so the JWT is needed only at the moment of issuance.
+- The JWT is the administrator session itself — do not leave it in files or shell history. Signing out of the browser after the work invalidates it along with the session.
+
 This example issues a token for model lookup with a 30-day lifetime. Include at least one scope and grant the scopes needed for the APIs AICM will call. Replace the example `192.0.2.10/32` with the AICM source CIDR observed by the Admin API. Omitting `allowed_cidrs` or specifying an empty list leaves the token without an IP restriction. `expiry_days` accepts 1–365 days and defaults to 90. To override the write request limit, set `rate_limit_per_min`.
 
 ```bash
