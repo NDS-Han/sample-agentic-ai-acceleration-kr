@@ -281,6 +281,7 @@ export function OrgTreeView({ root }: OrgTreeViewProps) {
           leader_name: null,
           leader_user_id: null,
           email: user.email,
+          saml_email: user.saml_email,
           role: user.role,
           team_name: user.team_name,
         },

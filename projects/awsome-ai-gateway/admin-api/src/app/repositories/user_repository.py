@@ -210,7 +210,7 @@ class UserRepository:
         members = (
             await self._session.execute(
                 select(
-                    User.id, User.display_name, User.email, User.is_active, User.role,
+                    User.id, User.display_name, User.email, User.saml_email, User.is_active, User.role,
                     User.team_id,
                 )
                 .join(Team, User.team_id == Team.id)
@@ -223,7 +223,7 @@ class UserRepository:
         for m in members:
             by_team.setdefault(m.team_id, []).append(
                 SimpleNamespace(
-                    id=m.id, display_name=m.display_name, email=m.email,
+                    id=m.id, display_name=m.display_name, email=m.email, saml_email=m.saml_email,
                     is_active=m.is_active, role=m.role,
                 )
             )
@@ -293,7 +293,7 @@ class UserRepository:
         term: str,
         is_active: bool | None = True,
         limit: int = 20,
-    ) -> list[tuple[uuid.UUID, str, str, UserRole, uuid.UUID | None, str | None]]:
+    ) -> list[tuple[uuid.UUID, str, str, UserRole, uuid.UUID | None, str | None, str | None]]:
         """이메일/이름 부분 일치 검색. admin UI 조직 트리의 검색창 전용.
 
         ``list_users`` 를 재사용하지 않는 이유: ``select(User)`` 는 ORM 엔티티를
@@ -302,7 +302,7 @@ class UserRepository:
         추가 쿼리가 매번 붙는다. 그래서 필요한 컬럼만 SELECT 하고 팀명은 LEFT JOIN 으로
         한 번에 가져온다.
 
-        반환: ``(id, email, display_name, role, team_id, team_name)`` 튜플.
+        반환: ``(id, email, display_name, role, team_id, team_name, saml_email)`` 튜플.
 
         정렬은 prefix 일치를 먼저 노출한다 — "kim" 을 치면 ``kim@…`` 이
         ``akim@…`` 보다 위에 온다. 그 다음 email 사전순으로 안정 정렬한다(같은
@@ -311,6 +311,7 @@ class UserRepository:
         escaped = _escape_like(term)
         pattern = f"%{escaped}%"
         prefix = f"{escaped}%"
+        saml_email = func.coalesce(User.saml_email, "")
         stmt = (
             select(
                 User.id,
@@ -319,11 +320,13 @@ class UserRepository:
                 User.role,
                 User.team_id,
                 Team.name,
+                User.saml_email,
             )
             .outerjoin(Team, User.team_id == Team.id)
             .where(
                 User.email.ilike(pattern, escape="\\")
                 | User.display_name.ilike(pattern, escape="\\")
+                | saml_email.ilike(pattern, escape="\\")
             )
         )
         if is_active is not None:
@@ -332,6 +335,7 @@ class UserRepository:
             (
                 User.email.ilike(prefix, escape="\\")
                 | User.display_name.ilike(prefix, escape="\\")
+                | saml_email.ilike(prefix, escape="\\")
             ).desc(),
             User.email,
         ).limit(limit)

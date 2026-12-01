@@ -58,6 +58,7 @@ class TeamResponse(BaseModel):
 class UserResponse(BaseModel):
     id: str
     email: str
+    saml_email: str | None = None
     display_name: str
     role: UserRole
     team_id: str | None = None
@@ -97,6 +98,7 @@ class UserSearchItem(BaseModel):
 
     id: str
     email: str
+    saml_email: str | None = None
     display_name: str
     role: UserRole
     team_id: str | None = None
@@ -137,6 +139,7 @@ class OrgNodeMeta(BaseModel):
     leader_name: str | None = None
     leader_user_id: str | None = None
     email: str | None = None
+    saml_email: str | None = None
     role: UserRole | None = None
     team_name: str | None = None
     #: USER 만 — 앱/모델 정책 개별 override 존재(user_allowed_clients ∪

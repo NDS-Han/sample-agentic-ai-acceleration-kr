@@ -36,15 +36,15 @@ def test_select_user_compiles_without_virtual_key_load():
 
 
 # ── 조직 트리 축약형 ─────────────────────────────────────────────────────────
-def _member(name, *, active=True, role="DEVELOPER"):
+def _member(name, *, active=True, role="DEVELOPER", saml_email=None):
     return SimpleNamespace(id=uuid.uuid4(), display_name=name, email=f"{name}@x", is_active=active,
-                           role=SimpleNamespace(value=role))
+                           role=SimpleNamespace(value=role), saml_email=saml_email)
 
 
 def _org():
     lead = _member("lead", role="TEAM_LEADER")
     t1 = SimpleNamespace(id=uuid.uuid4(), name="Alpha", leader_user_id=lead.id,
-                         members=[lead, _member("b"), _member("gone", active=False)])
+                         members=[lead, _member("b", saml_email="b@example.com"), _member("gone", active=False)])
     t2 = SimpleNamespace(id=uuid.uuid4(), name="Empty", leader_user_id=None, members=[])
     dept = SimpleNamespace(id=uuid.uuid4(), name="Dept", teams=[t1, t2])
     return SimpleNamespace(id=uuid.uuid4(), name="Org", departments=[dept]), t1, lead
@@ -65,7 +65,7 @@ async def _tree(org, custom, **kw):
 
 def _hydrate(node: dict, team: dict | None = None) -> dict:
     """admin-ui lib/utils/orgTreeHydrate.ts 와 같은 규칙(서버 축약형이 손실 없는지 확인용)."""
-    keys = ["member_count", "team_count", "leader_name", "leader_user_id", "email", "role",
+    keys = ["member_count", "team_count", "leader_name", "leader_user_id", "email", "saml_email", "role",
             "team_name", "has_custom_policies", "custom_policy_count", "team_display_name"]
     meta = {k: node["meta"].get(k) for k in keys}
     if node["type"] == "USER":
@@ -92,6 +92,7 @@ async def test_slim_tree_is_lossless_after_hydration(include_empty):
     assert "children" not in user and "team_name" not in user["meta"]
     assert "member_count" not in user["meta"]  # None 생략
     assert user["meta"].get("has_custom_policies") is True
+    assert by_name["b"]["meta"]["saml_email"] == "b@example.com"
     assert "has_custom_policies" not in by_name["b"]["meta"]  # False 생략
     assert "gone" not in by_name  # 비활성은 트리에 없다
     assert team["meta"]["custom_policy_count"] == 1

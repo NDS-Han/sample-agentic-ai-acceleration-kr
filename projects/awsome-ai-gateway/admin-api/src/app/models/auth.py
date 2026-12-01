@@ -112,6 +112,8 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     team_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("auth.teams.id"), nullable=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, nullable=False)
+    # Last email asserted by a SAML sign-in. Used by user and usage reporting.
+    saml_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[UserRole] = mapped_column(Enum(UserRole, name="user_role", schema="auth", create_type=False), nullable=False, default=UserRole.DEVELOPER)
     sso_subject: Mapped[str] = mapped_column(String(512), unique=True, nullable=False)

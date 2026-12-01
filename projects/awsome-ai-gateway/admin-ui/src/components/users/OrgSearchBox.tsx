@@ -352,7 +352,7 @@ function UserRow({
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{user.display_name}</span>
         <span className="block truncate text-xs text-muted-foreground">
-          <EmailText email={user.email} /> · {user.team_name ?? unassignedLabel}
+          <EmailText email={user.saml_email ?? user.email} /> · {user.team_name ?? unassignedLabel}
         </span>
       </span>
     </span>

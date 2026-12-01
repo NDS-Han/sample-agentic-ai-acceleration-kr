@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS auth.users (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     team_id       UUID         REFERENCES auth.teams(id),
     email         VARCHAR(320) NOT NULL UNIQUE,
+    saml_email    VARCHAR(320),
     display_name  VARCHAR(255) NOT NULL,
     role          auth.user_role NOT NULL DEFAULT 'DEVELOPER',
     sso_subject   VARCHAR(512) NOT NULL UNIQUE,

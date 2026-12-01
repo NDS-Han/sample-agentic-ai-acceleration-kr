@@ -387,3 +387,35 @@ async def test_detail_and_scope_visibility(session):
     d0 = await umu.get_user_detail(session, USERS[0], rng, [T1], None)
     assert d0["models"] and d0["total"]["requests"] < (
         await umu.get_user_detail(session, USERS[0], rng, None, None))["total"]["requests"]
+
+
+async def test_saml_email_is_used_for_existing_usage_reports(session):
+    import csv
+    import io
+
+    from sqlalchemy import text
+
+    from app.repositories.user_repository import UserRepository
+    from app.services import user_model_usage as umu
+
+    user_id = USERS[1]
+    email = "sso-user@example.invalid"
+    await session.execute(
+        text("UPDATE auth.users SET saml_email = :email WHERE id = :user_id"),
+        {"email": email, "user_id": user_id},
+    )
+
+    matches = await UserRepository(session).search_users(term=email)
+    assert [row[0] for row in matches] == [user_id]
+
+    rng = umu.resolve_range("2026-10", None, None)
+    payload = await umu.fetch_scope_payload(session, rng, None, None)
+    rows = umu.page_from_payload(payload, q=email)["rows"]
+    assert [row["user_id"] for row in rows] == [str(user_id)]
+    detail = await umu.get_user_detail(session, user_id, rng, None, None)
+    assert detail["email"] == email
+    assert detail["total"]["requests"] > 0
+    content = await umu.export_csv(session, rng, None, None)
+    by_user = {row["user_id"]: row["email"] for row in csv.DictReader(io.StringIO(content))}
+    assert by_user[str(user_id)] == email
+    assert by_user[str(USERS[0])] == "um0@example.invalid"

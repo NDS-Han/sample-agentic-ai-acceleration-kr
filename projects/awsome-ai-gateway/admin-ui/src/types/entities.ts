@@ -216,6 +216,7 @@ export interface RateLimitConfig {
 export interface UserSearchItem {
   id: string;
   email: string;
+  saml_email?: string | null;
   display_name: string;
   role: UserRole;
   team_id: string | null;
@@ -230,6 +231,7 @@ export interface OrgNodeMeta {
   leader_name: string | null;
   leader_user_id: string | null;
   email: string | null;
+  saml_email?: string | null;
   role: UserRole | null;
   team_name: string | null;
   /** USER 만 — 앱/모델 정책 개별 override 존재 여부(트리 점 표시). */

@@ -294,6 +294,8 @@ export function TeamDetail({
                   // 합성 이메일(<sub>@unknown)은 보이지 않는다 — 이름 + 미인증 배지.
                   const who = userNameParts(m.name, m.meta.email, tc('unnamedUser'));
                   const primary = who.primary;
+                  const email = m.meta.saml_email ?? (who.name ? who.email : null);
+                  const secondaryEmail = email === primary ? null : email;
                   const role = m.meta.role ? tu(`roleLabel.${m.meta.role}` as 'roleLabel.ADMIN') : null;
                   const act = activity.status === 'ready' ? activity.data.get(m.id) : undefined;
                   const open = () => onOpenUser(m.id);
@@ -319,8 +321,8 @@ export function TeamDetail({
                           {m.meta.role === 'TEAM_LEADER' && <span className="badge badge-sky whitespace-nowrap">{t('members.leaderBadge')}</span>}
                         </div>
                         <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                          <span className="truncate" title={who.name ? who.email ?? '' : ''}>
-                            {[who.name ? who.email : null, role].filter(Boolean).join(' · ')}
+                          <span className="truncate" title={secondaryEmail ?? ''}>
+                            {[secondaryEmail, role].filter(Boolean).join(' · ')}
                           </span>
                           {who.unverified && <UnverifiedEmailBadge />}
                         </div>

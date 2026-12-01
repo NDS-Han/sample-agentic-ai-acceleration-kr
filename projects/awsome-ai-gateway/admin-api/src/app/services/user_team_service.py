@@ -708,12 +708,13 @@ class UserTeamService:
             UserSearchItem(
                 id=str(user_id),
                 email=email,
+                saml_email=saml_email,
                 display_name=display_name,
                 role=role,
                 team_id=str(team_id) if team_id else None,
                 team_name=team_name,
             )
-            for user_id, email, display_name, role, team_id, team_name in rows
+            for user_id, email, display_name, role, team_id, team_name, saml_email in rows
         ], truncated
 
     async def _custom_user_ids(self, session: AsyncSession) -> set[uuid.UUID]:
@@ -787,6 +788,7 @@ class UserTeamService:
                         "children": [],
                         "meta": meta(
                             email=member.email,
+                            saml_email=member.saml_email,
                             role=member.role.value,
                             team_name=team.name,
                             team_display_name=team_display,
@@ -891,6 +893,7 @@ class UserTeamService:
         return UserResponse(
             id=str(user.id),
             email=user.email,
+            saml_email=user.saml_email,
             display_name=user.display_name,
             role=user.role,
             team_id=str(user.team_id) if user.team_id else None,
