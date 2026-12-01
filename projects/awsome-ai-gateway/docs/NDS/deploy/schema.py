@@ -362,6 +362,8 @@ class InfraConfig:
     # attribute-mapping 그룹 경로를 쓰는 동안은 oidc.groups_claim=custom:groups 가
     # 필수 연계다 — setup-adfs-sso.py 설치자가 정합성 있게 함께 쓴다.
     cognito_saml: dict[str, dict] = field(default_factory=dict)
+    # An explicit empty string detaches the NDS-managed trigger.
+    cognito_saml_trusted_email_provider: str | None = None
     # 비우면 backend 기본: eks=variables.tf 최신 목록, ecs=models_profile 매핑.
     bedrock_allowed_model_arns: list[str] = field(default_factory=list)
     # eks 전용 — in-account Bedrock Mantle 호출 허용 리전. 비우면 env
@@ -709,6 +711,19 @@ class GatewayConfig:
 
     def validate(self) -> list[str]:
         e: list[str] = []
+        trusted_provider = self.infra.cognito_saml_trusted_email_provider
+        if trusted_provider is not None:
+            field = "infra.cognito_saml_trusted_email_provider"
+            if self.deploy.target != "eks":
+                e.append(f"{field} 는 EKS 배포에서 사용할 수 있습니다.")
+            if not isinstance(trusted_provider, str):
+                e.append(f"{field} 는 SAML IdP 이름 또는 비활성화용 빈 문자열이어야 합니다.")
+            elif trusted_provider:
+                spec = self.infra.cognito_saml.get(trusted_provider)
+                if spec is None:
+                    e.append(f"{field} 에 infra.cognito_saml 에 선언한 IdP 이름을 지정하세요.")
+                elif "email_verified" in spec["attribute_mapping"]:
+                    e.append(f"{field} 로 검증할 IdP에는 email_verified 매핑을 중복 선언할 수 없습니다.")
         if not self.env:
             e.append("env 는 필수입니다 (예: acme-small).")
         elif not _ENV_RE.fullmatch(self.env):
@@ -1406,7 +1421,8 @@ _OIDC_KEYS = frozenset(("issuer_url", "audience", "client_id", "client_secret",
                         "vk_ttl_hours", "groups_claim", "group_prefix", "team_group_aliases",
                         "reject_unmatched_groups", "admin_groups", "admin_emails"))
 _INFRA_KEYS = frozenset(("azs", "vpc_cidr", "cognito_domain_suffix", "db", "cache",
-                        "cognito_groups", "cognito_saml", "bedrock_allowed_model_arns",
+                        "cognito_groups", "cognito_saml", "cognito_saml_trusted_email_provider",
+                        "bedrock_allowed_model_arns",
                         "mantle_regions", "eks_version"))
 
 
@@ -1615,6 +1631,7 @@ def from_dict(raw: dict) -> GatewayConfig:
             cognito_groups=_str_items(infra.get("cognito_groups"),
                                       "infra.cognito_groups", errors),
             cognito_saml=_parse_cognito_saml(infra.get("cognito_saml"), errors),
+            cognito_saml_trusted_email_provider=infra.get("cognito_saml_trusted_email_provider"),
             bedrock_allowed_model_arns=_str_items(
                 infra.get("bedrock_allowed_model_arns"),
                 "infra.bedrock_allowed_model_arns", errors,

@@ -44,6 +44,21 @@ python3 deployment/scripts/setup-adfs-sso.py setup \
 
 이후 출력되는 순서대로: `./deploy render` → (수동 IdP 있으면 import) → `./deploy apply` → `./deploy doctor` (saml-idp 점검).
 
+### SSIR의 SAML 이메일 자동 검증
+
+AD FS가 디렉터리에서 관리하는 `Mail`을 이메일 검증 근거로 사용하려면 EKS 배포 설정에 기존 SAML IdP 이름을 지정합니다.
+
+```yaml
+infra:
+  cognito_saml_trusted_email_provider: SSIR-SAML
+```
+
+`./deploy apply`는 선언된 `email` 매핑을 사용하고 Cognito Inbound Federation Lambda를 연결합니다. 신규 사용자와 기존 사용자가 SAML로 로그인할 때 모두 동작합니다. 확인 시 Cognito 프로필과 새 ID 토큰의 `email_verified`가 `true`인지, `custom:groups`와 Gateway 역할이 예상과 일치하는지 확인합니다.
+
+같은 이메일이 여러 Cognito 프로필에 등록돼 있으면 배포 시 해당 주소를 자동 검증 대상에서 제외합니다. 프로필 중복을 해결한 뒤 다시 배포하면 제외 목록이 갱신됩니다.
+
+연결을 해제하려면 설정값을 `""`로 바꾸고 `./deploy apply`를 실행합니다. 이미 검증된 프로필의 저장값을 변경하려면 개별 계정에서 그 상태를 별도로 조정해야 합니다.
+
 ## 고객사 ADFS 측 설정 — 반드시 확인할 함정
 
 설치자가 출력하는 relying party trust 값 외에, claim issuance rule 의 **형식**이

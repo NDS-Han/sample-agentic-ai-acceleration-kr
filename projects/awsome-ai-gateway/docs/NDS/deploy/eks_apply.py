@@ -26,7 +26,7 @@ from pathlib import Path
 import yaml
 
 from .schema import GatewayConfig, _K8S_NAME_RE
-from . import chatagent, pricinglambda, websearch
+from . import chatagent, pricinglambda, saml_email, websearch
 
 
 def _run(argv: list[str], *, cwd: Path | None = None, capture: bool = False) -> subprocess.CompletedProcess:
@@ -2334,6 +2334,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "")
         if outs.get("cluster_name") and outs["cluster_name"] != prev_cluster:
             from .bootstrap import update_kubeconfig
             update_kubeconfig(outs, cfg.aws.region, context)
+    saml_email.reconcile(cfg, outs.get("cognito_user_pool_id"))
     set_args = dynamic_set_args(cfg, outs, cfg.aws.region)
 
     # install-guide §5-1/§5-2 자동화 — AgentCore Gateway 를 만들고(멱등) URL 을
