@@ -46,14 +46,19 @@ def _process(event):
         or email_hash(email) in os.environ.get("EXCLUDED_EMAIL_HASHES", "").split(",")
     ):
         if VERIFICATION_CLAIM in saml:
-            event.setdefault("response", {})["userAttributesToMap"] = {
+            response = event.get("response") or {}
+            event["response"] = response
+            response["userAttributesToMap"] = {
                 key: value for key, value in saml.items() if key != VERIFICATION_CLAIM
             }
         return event
 
     # Cognito applies the IdP attribute mapping after this hook. Keep the
     # signed assertion attributes, including the group claim, under their keys.
-    event.setdefault("response", {})["userAttributesToMap"] = {
+    # Cognito sends "response": null — setdefault would return the None it finds.
+    response = event.get("response") or {}
+    event["response"] = response
+    response["userAttributesToMap"] = {
         **saml, VERIFICATION_CLAIM: "true",
     }
     return event
