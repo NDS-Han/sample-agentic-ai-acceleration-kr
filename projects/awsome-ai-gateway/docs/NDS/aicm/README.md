@@ -6,6 +6,11 @@
 
 ## Stage-3 활성 조건과 운영 증명
 
+### 테스트 브릿지 — `aicm_test_attribute_groups` (임시)
+
+SAML attribute 모드(`groups_claim: custom:groups`) 환경에서 AICM 클라이언트의 API 테스트만 필요한 경우, `features.aicm_test_attribute_groups: true` 를 `aicm_adfs_provider` 와 함께 선언하면 stage-3 게이트의 `cognito:groups` 정본 검사만 완화된다. provider/issuer/pool/audience 검사는 그대로 강제되며 로그인 팀·역할 해석에는 영향이 없다. 이 모드에서는 AICM 의 권한 쓰기가 게이트웨이 권한 정본과 일관되지 않으므로 **읽기·예산 계약 테스트까지만** 유효하다. 정식 전환(pool 그룹 정본) 시 이 노브와 `AICM_TEST_ATTRIBUTE_GROUPS` env 는 제거 대상이다.
+
+
 정식 활성 경로는 `gateway.yaml` 의 `features.aicm_adfs_provider: <provider-key>` 입니다. 값은 `infra.cognito_saml` 에 선언된 기존 ADFS/SAML provider 키와 정확히 일치해야 하며, native Cognito 단독 환경에서는 AICM을 켤 수 없습니다. 이번 첫 구현은 EKS 전용이고 내부 admin ingress가 필요하며, 공개 `dev` 환경은 정책상 off입니다. stage-3에서는 `cognito:groups` pool 그룹이 권한 정본입니다.
 
 render는 admin-api env로 `AICM_API_ENABLED` 와 `COGNITO_FEDERATED_PROVIDER_NAME` 을 파생하고, 검증된 Cognito issuer 의 pool/region을 `COGNITO_USER_POOL_ID`/`COGNITO_REGION` 에 고정해 내립니다. off에서는 `false`/빈 문자열을 명시해 stale 값을 지웁니다. 런타임도 같은 조건을 한곳에서 판정합니다: provider 이름이 비어 있거나 native `COGNITO` 이거나, issuer가 두 공식 Cognito user-pool issuer 형식(`cognito-idp.<region>...` 또는 `issuer-cognito-idp.<region>...`)이 아니거나, endpoint region과 pool ID prefix가 다르거나, `COGNITO_USER_POOL_ID`/`COGNITO_REGION` 이 issuer와 다르거나, `OIDC_AUDIENCE` 가 비어 있거나, `OIDC_GROUPS_CLAIM` 이 `cognito:groups` 가 아니거나, `APP_ENV` 가 dev/development이면 미러 라우트·scoped 발급·integration 인증이 모두 fail-closed로 닫힙니다. 잘못 켠 flag는 나머지 admin-api를 내리지 않고 startup diagnostic 한 건을 남깁니다.

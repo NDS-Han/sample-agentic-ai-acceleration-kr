@@ -12,6 +12,11 @@ mounted only when `AICM_API_ENABLED=true` **and** the centralized stage-3 activa
 
 ## Stage-3 activation and operational proof
 
+### Test bridge — `aicm_test_attribute_groups` (temporary)
+
+For SAML attribute-mode deployments (`groups_claim: custom:groups`) that only need AICM client API testing, declaring `features.aicm_test_attribute_groups: true` together with `aicm_adfs_provider` relaxes only the `cognito:groups` authority check of the stage-3 gate. Provider/issuer/pool/audience checks remain enforced and login team/role resolution is unaffected. In this mode AICM permission writes are not coherent with the gateway authority, so it is valid for read/budget contract testing only. Remove this knob and the `AICM_TEST_ATTRIBUTE_GROUPS` env when migrating to proper stage-3 pool-group authority.
+
+
 The supported activation path is `features.aicm_adfs_provider: <provider-key>` in `gateway.yaml`. The key must exactly match an existing `infra.cognito_saml` ADFS/SAML provider; Cognito-native alone is not a valid AICM combination. The first implementation is EKS-only, requires internal administrator ingress, keeps public `dev` off by policy, and uses `cognito:groups` pool groups as the authorization authority.
 
 Rendering derives `AICM_API_ENABLED` and `COGNITO_FEDERATED_PROVIDER_NAME` and pins the validated issuer pool/region into `COGNITO_USER_POOL_ID`/`COGNITO_REGION`; the disabled render explicitly emits `false` and an empty provider so stale lower-layer values do not survive Helm values merging. At runtime the mirror routes, scoped issuance, and integration authentication share one fail-closed activation decision. The issuer must use either official Cognito user-pool issuer form (`cognito-idp.<region>...` or `issuer-cognito-idp.<region>...`, including the China suffix where applicable), its endpoint region must match the pool-ID prefix, pool/region/audience must be coherent, pool groups must be the authority, and `APP_ENV=dev`/`development` cannot activate the feature. A manual flag-only or stale override does not mount AICM; ordinary admin-api remains available and startup emits one actionable diagnostic.
