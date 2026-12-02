@@ -438,3 +438,30 @@ async def test_first_login_race_reraises_when_winner_absent():
 )
 def test_flatten_groups(raw, expected):
     assert OIDCService._flatten_groups(raw) == expected
+
+
+# ── flatten_groups — Cognito 다중값 직렬화 포함 ──
+
+from app.core.oidc_identity import flatten_groups
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        # Cognito 다중값 직렬화 — SAML IdP 가 같은 클레임을 여러 값으로 보낼 때
+        ("[SSIR_Claude_Users, SSIR_Claude_Admin]", ["SSIR_Claude_Users", "SSIR_Claude_Admin"]),
+        ("  [SSIR_Claude_Users ,  SSIR_Claude_Admin]  ", ["SSIR_Claude_Users", "SSIR_Claude_Admin"]),
+        ("[]", []),
+        # 기존 형식 회귀
+        ("SSIR_Claude_Users", ["SSIR_Claude_Users"]),
+        ("SSIR_Claude_Admin;SSIR_Claude_Users", ["SSIR_Claude_Admin", "SSIR_Claude_Users"]),
+        ("a,b", ["a", "b"]),
+        (["a", "b"], ["a", "b"]),
+        ("", []),
+        (None, []),
+        # 따옴표 변종
+        ('["a", "b"]', ["a", "b"]),
+    ],
+)
+def test_flatten_groups_formats(raw, expected):
+    assert flatten_groups(raw) == expected

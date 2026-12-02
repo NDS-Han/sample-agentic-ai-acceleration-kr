@@ -100,8 +100,19 @@ def flatten_groups(raw) -> list[str]:
     if not raw:
         return []
     items = raw if isinstance(raw, list) else [raw]
-    return [g.strip() for x in items
-            for g in re.split(r"[;,]", str(x)) if g.strip()]
+    out: list[str] = []
+    for x in items:
+        s = str(x).strip()
+        if s.startswith("[") and s.endswith("]"):
+            # Cognito 다중값 직렬화 — SAML IdP 가 같은 클레임을 여러 값으로 보내면
+            # custom attribute 에 "[a, b]" 형태로 저장된다. 대괄호를 벗기고 나서
+            # 같은 구분자 규칙을 적용한다 (요소의 따옴표도 벗긴다).
+            s = s[1:-1]
+        for g in re.split(r"[;,]", s):
+            g = g.strip().strip('"').strip("'").strip()
+            if g:
+                out.append(g)
+    return out
 
 
 def parse_team_group(group_name: str, settings: Settings) -> tuple[str | None, str] | None:
