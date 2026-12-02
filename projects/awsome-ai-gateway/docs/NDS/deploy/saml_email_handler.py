@@ -1,8 +1,15 @@
 # Copyright 2026 © Amazon.com and Affiliates: This deliverable is considered Developed Content as defined in the AWS Service Terms.
 
-"""Derive email verification from the configured SAML provider's directory Mail."""
+"""Derive email verification from the configured SAML provider's directory Mail.
+
+This trigger runs inside the authentication path: any exception it raises
+fails the user's sign-in entirely. It must therefore never throw — unexpected
+input or internal errors are logged and the event is returned unchanged
+(fail-open for authentication; verification simply does not happen).
+"""
 
 import hashlib
+import json
 import os
 import re
 
@@ -14,8 +21,8 @@ def email_hash(email):
     return hashlib.sha256(email.strip().casefold().encode()).hexdigest()
 
 
-def handler(event, context):
-    request = event.get("request", {})
+def _process(event):
+    request = event.get("request") or {}
     if (
         event.get("triggerSource") != "InboundFederation_ExternalProvider"
         or event.get("userPoolId") != os.environ["USER_POOL_ID"]
@@ -24,8 +31,11 @@ def handler(event, context):
     ):
         return event
 
-    saml = request.get("attributes", {}).get("samlResponse", {})
+    attributes = request.get("attributes") or {}
+    saml = attributes.get("samlResponse") if isinstance(attributes, dict) else None
     if not isinstance(saml, dict):
+        print(json.dumps({"saml_email_skip": "samlResponse not a dict",
+                          "attributes_type": type(attributes).__name__}))
         return event
     email = saml.get(os.environ["SAML_MAIL_CLAIM"])
     if (
@@ -47,3 +57,15 @@ def handler(event, context):
         **saml, VERIFICATION_CLAIM: "true",
     }
     return event
+
+
+def handler(event, context):
+    try:
+        print(json.dumps({"inbound_federation_event": event}, default=str))
+        return _process(event)
+    except Exception as exc:  # never block authentication
+        print(json.dumps({
+            "saml_email_handler_error": str(exc),
+            "error_type": type(exc).__name__,
+        }))
+        return event

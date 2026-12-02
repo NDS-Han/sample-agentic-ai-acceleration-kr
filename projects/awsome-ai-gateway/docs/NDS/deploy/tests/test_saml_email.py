@@ -113,7 +113,14 @@ def test_stack_can_only_be_invoked_by_its_user_pool():
     template = saml_email._template("test", POOL, arn, ACCOUNT, PROVIDER, MAIL)
     permission = template["Resources"]["InvokeFromPool"]["Properties"]
     assert permission["SourceArn"] == arn and permission["SourceAccount"] == ACCOUNT
-    assert "Policies" not in template["Resources"]["Role"]["Properties"]
+    # 로그 이외의 AWS 접근 권한은 없어야 한다 (로그 권한조차 없으면 장애 진단이 불가능)
+    actions = [
+        action
+        for policy in template["Resources"]["Role"]["Properties"]["Policies"]
+        for stmt in policy["PolicyDocument"]["Statement"]
+        for action in (stmt["Action"] if isinstance(stmt["Action"], list) else [stmt["Action"]])
+    ]
+    assert sorted(actions) == ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
 
 
 def test_operator_managed_trigger_is_preserved():

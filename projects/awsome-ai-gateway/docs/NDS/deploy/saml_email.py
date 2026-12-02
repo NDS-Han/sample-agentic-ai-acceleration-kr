@@ -46,6 +46,15 @@ def _template(name, pool_id, pool_arn, account, provider, mail_claim, excluded=(
                 "Effect": "Allow", "Principal": {"Service": "lambda.amazonaws.com"},
                 "Action": "sts:AssumeRole",
             }]},
+            "Policies": [{
+                "PolicyName": "logs",
+                "PolicyDocument": {"Version": "2012-10-17", "Statement": [
+                    {"Effect": "Allow", "Action": "logs:CreateLogGroup",
+                     "Resource": {"Fn::Sub": "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:*"}},
+                    {"Effect": "Allow", "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+                     "Resource": {"Fn::Sub": "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/" + name + ":*"}},
+                ]},
+            }],
         }},
         "Function": {"Type": "AWS::Lambda::Function", "Properties": {
             "FunctionName": name,
