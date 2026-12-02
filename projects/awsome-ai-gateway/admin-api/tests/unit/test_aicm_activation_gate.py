@@ -105,3 +105,27 @@ def test_startup_rejects_flag_only_override_but_app_remains_available(monkeypatc
     app = create_app()
     assert not [p for p in app.openapi()["paths"] if p.startswith("/aicm")]
     assert "/admin/service-tokens" in app.openapi()["paths"]
+
+
+def test_test_bridge_allows_attribute_groups_mode():
+    """AICM_TEST_ATTRIBUTE_GROUPS=true 는 cognito:groups 검사만 완화한다 (임시 테스트 브릿지)."""
+    a = evaluate_aicm_activation(_settings(
+        OIDC_GROUPS_CLAIM="custom:groups",
+        AICM_TEST_ATTRIBUTE_GROUPS=True,
+    ))
+    assert (a.requested, a.enabled, a.reason) == (True, True, "")
+
+
+def test_test_bridge_does_not_weaken_other_checks():
+    """브릿지가 켜져 있어도 provider/issuer/pool 검사는 그대로 fail-closed."""
+    a = evaluate_aicm_activation(_settings(
+        OIDC_GROUPS_CLAIM="custom:groups",
+        AICM_TEST_ATTRIBUTE_GROUPS=True,
+        COGNITO_FEDERATED_PROVIDER_NAME="",
+    ))
+    assert a.enabled is False and "blank" in a.reason
+
+
+def test_attribute_groups_without_bridge_still_fails_closed():
+    a = evaluate_aicm_activation(_settings(OIDC_GROUPS_CLAIM="custom:groups"))
+    assert a.enabled is False and "cognito:groups" in a.reason

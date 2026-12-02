@@ -229,6 +229,9 @@ class FeaturesConfig:
     # 선언된 기존 ADFS/SAML provider key 를 정확히 가리킨다(설정 증거이며
     # 실제 로그인 성공 증명은 운영 검증). Cognito 단독 환경에서는 켤 수 없다.
     aicm_adfs_provider: str = ""
+    # 테스트 브릿지 — true 면 cognito:groups 요구를 완화한다(SAML attribute 모드의
+    # API 테스트용 임시 조치). aicm_adfs_provider 와 함께만 허용. 정식 전환 시 제거.
+    aicm_test_attribute_groups: bool = False
     business_alerts: BusinessAlertsConfig = field(default_factory=BusinessAlertsConfig)
 
 
@@ -1037,7 +1040,7 @@ class GatewayConfig:
                         "같아야 하고 단일 pool-ID path 외 userinfo/port/query/fragment 는 허용되지 않습니다. "
                         "provider_name 라벨은 이 판정의 근거가 아닙니다.")
                 effective_claim = effective_oidc_groups_claim(self.oidc)
-                if effective_claim != "cognito:groups":
+                if effective_claim != "cognito:groups" and not self.features.aicm_test_attribute_groups:
                     e.append(f"features.aicm_adfs_provider 활성화는 stage-3 권한 정본으로 "
                              f"cognito:groups 를 요구합니다 (effective oidc.groups_claim={effective_claim!r}). "
                              "ADFS-only attribute mode(custom:groups)는 AICM 없이 stage-2 로 유지하세요.")
@@ -1047,6 +1050,9 @@ class GatewayConfig:
                         "Cognito id_token 의 aud 는 해당 app client id 이므로 oidc.audience 는 "
                         "oidc.client_id 와 같아야 합니다(비우면 render 가 client_id 로 채웁니다). "
                         f"현재 audience={self.oidc.audience!r}, client_id={self.oidc.client_id!r}.")
+        if self.features.aicm_test_attribute_groups and not aicm_provider:
+            e.append("features.aicm_test_attribute_groups 는 features.aicm_adfs_provider 와 함께만 "
+                     "설정할 수 있습니다 — 테스트 브릿지는 AICM 활성화의 완화이지 단독 기능이 아닙니다.")
         if self.features.notifications.provider not in NOTIFICATION_PROVIDERS:
             e.append(f"notifications.provider 는 {NOTIFICATION_PROVIDERS} 중 하나여야 합니다.")
         if self.features.notifications.provider == "ses" and not self.features.notifications.ses_from:
@@ -1407,7 +1413,7 @@ _DOMAIN_HOST_KEYS = frozenset(("gateway", "admin_ui", "admin_api"))
 _FEATURE_KEYS = frozenset(("notifications", "alerting", "bi_insight", "pricing_lambda",
                            "web_search", "body_logging", "observability",
                            "dev_login", "service_keys",
-                           "aicm_adfs_provider", "business_alerts",))
+                           "aicm_adfs_provider", "aicm_test_attribute_groups", "business_alerts",))
 _ALERTING_KEYS = frozenset(("enabled", "emails", "log_shipping"))
 _NOTIF_KEYS = frozenset(("provider", "smtp_host", "smtp_port", "smtp_from",
                          "ses_from", "sender_name",
@@ -1589,6 +1595,8 @@ def from_dict(raw: dict) -> GatewayConfig:
                                     "features.service_keys"),
             aicm_adfs_provider=(features.get("aicm_adfs_provider").strip()
                                  if isinstance(features.get("aicm_adfs_provider"), str) else ""),
+            aicm_test_attribute_groups=_safe_bool(features.get("aicm_test_attribute_groups", False), errors,
+                "features.aicm_test_attribute_groups"),
             business_alerts=BusinessAlertsConfig(
                 enabled=_safe_bool(bizal.get("enabled", False), errors,
                                    "features.business_alerts.enabled"),

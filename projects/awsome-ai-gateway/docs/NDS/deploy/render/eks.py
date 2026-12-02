@@ -311,6 +311,7 @@ def desired_values(cfg: GatewayConfig) -> dict:
     admin_env = {
         "AICM_API_ENABLED": "true" if _aicm_provider else "false",
         "COGNITO_FEDERATED_PROVIDER_NAME": _aicm_provider,
+        "AICM_TEST_ATTRIBUTE_GROUPS": ("true" if (_aicm_provider and cfg.features.aicm_test_attribute_groups) else "false"),
     }
     if _aicm_provider:
         issuer_parts = schema.parse_cognito_user_pool_issuer(cfg.oidc.issuer_url)

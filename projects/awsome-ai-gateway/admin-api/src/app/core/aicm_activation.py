@@ -116,7 +116,8 @@ def evaluate_aicm_activation(settings=None) -> AicmActivation:
         )
     if not (getattr(s, "OIDC_AUDIENCE", "") or "").strip():
         reasons.append("OIDC_AUDIENCE is required for stage 3 (the SAML login app client id)")
-    if (getattr(s, "OIDC_GROUPS_CLAIM", "") or "") != "cognito:groups":
+    if ((getattr(s, "OIDC_GROUPS_CLAIM", "") or "") != "cognito:groups"
+            and not getattr(s, "AICM_TEST_ATTRIBUTE_GROUPS", False)):
         reasons.append("OIDC_GROUPS_CLAIM must be cognito:groups for stage-3 pool-group authority")
 
     if reasons:

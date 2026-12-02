@@ -333,6 +333,9 @@ class Settings(BaseSettings):
     # 이 기능이 없던 때와 같다(tests/unit/test_aicm_flag_off.py). 켜면 itg- 통합 토큰만
     # /aicm/v1 에서 통한다(svc- 토큰·사람 JWT 는 401, 토큰 발급 라우트만 사람 admin).
     AICM_API_ENABLED: bool = False
+    # 테스트 브릿지 — true 면 stage-3 게이트의 cognito:groups 정본 검사만 건너뛴다
+    # (SAML attribute 모드 환경의 API 테스트용 임시 조치). 정식 stage-3 전환 시 제거.
+    AICM_TEST_ATTRIBUTE_GROUPS: bool = False
     # 토큰 계보(lineage)당 분당 상한 — read(GET) / write(그 외 mutation) / lifecycle
     # (provision·deactivate). 토큰의 rate_limit_per_min 이 write 를 덮는다.
     AICM_RL_READ_PER_MIN: int = 600
