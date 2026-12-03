@@ -11,7 +11,7 @@
 #    동일하게 내려둠:
 #    - Ingress: HTTPS/ACM/WAF/도메인 대신 HTTP + host="" (방식 A)
 #    - OTel: sidecar → in-cluster (Chart sidecar ConfigMap 템플릿 미완성)
-#    - DEV_LOGIN_ENABLED: false (서명검증 없는 우회 경로 — prod 상시 차단, Cognito OIDC 사용)
+#    - global.devLoginEnabled: false (Cognito SSO 로그인 검증 완료 — dev-login 차단)
 #    - notificationWorkerUser: "gateway" (별도 DB role 생성 회피)
 #    ACM ARN / 도메인 / SSO / DB role 정책에 맞춰 재설정할 것.
 # ============================================================================
@@ -19,19 +19,23 @@
 global:
   environment: prod
   deploymentMode: eks-fargate
+  reportingTimezone: "Asia/Kolkata"
+  # Cognito SSO 로그인 검증 완료(2026-11-11) — dev-login 우회 차단.
+  # 서명 미검증 dev. 토큰을 파싱해 role 을 그대로 신뢰하므로 prod 에서는 반드시 false.
+  devLoginEnabled: false
   commonLabels:
     environment: prod
     managed-by: terraform
     cost-center: platform-ai
   # CHANGE_ME (account): 본인 AWS 계정의 ECR registry. terraform output ecr_registry 또는
   # `aws ecr describe-repositories --query 'repositories[0].repositoryUri' | cut -d/ -f1` 로 확인.
-  imageRegistry: "123456789012.dkr.ecr.ap-northeast-2.amazonaws.com"
+  imageRegistry: "796378120371.dkr.ecr.ap-south-1.amazonaws.com"
 
 database:
   enabled: false
   external:
     # CHANGE_ME (terraform output): RDS Proxy endpoint. terraform output -raw rds_proxy_endpoint
-    host: "llm-gateway-prod.proxy-xxx.ap-northeast-2.rds.amazonaws.com"
+    host: "<RDS_PROXY_ENDPOINT>"
     port: 5432
     name: "gateway"
     user: "gateway"
@@ -49,8 +53,8 @@ database:
     # 증명했다(rev83 통과). 이름은 describe-db-clusters 의 MasterUserSecret.SecretArn.
     # ⚠️ external-secrets IRSA 정책에 secret:rds!cluster-* 읽기 권한이 필요
     #    (terraform modules/irsa/main.tf 에 이미 선언 — 라이브 정책 v2 로 반영).
-    masterPasswordRemoteKey: ""  # rds!cluster-<uuid> — fill-org-values.sh 가 배포 시 실제값 주입
-    masterPasswordRemoteProperty: ""
+    masterPasswordRemoteKey: "rds!cluster-e5a9e4b8-1000-44f5-b57f-8f5daebca775"
+    masterPasswordRemoteProperty: "password"
     # pod 당 pool 50 (base 20 + burst 30). Aurora r7g.large max_connections ≈ 1800.
     # HPA max 30 × 50 = 1,500 → 한도의 83% 안전. RDS Proxy multiplex 로 실제는 더 여유.
     # VK 조회는 Redis cache hit 가 주경로라 실제 사용량은 100 내외.
@@ -71,7 +75,7 @@ redis:
   external:
     # CHANGE_ME (terraform output): ElastiCache configuration endpoint (cluster mode).
     # terraform output -raw elasticache_configuration_endpoint
-    host: "clustercfg.llm-gateway-prod.xxx.apn2.cache.amazonaws.com"
+    host: "<ELASTICACHE_ENDPOINT>"
     port: 6379
     tls: true
     clusterMode: true
@@ -81,13 +85,13 @@ redis:
     passwordSecretKey: "password"
 
 aws:
-  region: "ap-northeast-2"
+  region: "ap-south-1"
   # 코드가 읽지 않는 값(configmap 이 BEDROCK_ALLOWED_MODELS 로 내보내지만 소비처 없음).
   # 실제 모델 제어는 DB model_aliases + IAM bedrock_allowed_model_arns(tfvars).
   # 옛 서울 모델 목록이 혼란을 줘서 비움. 훅 자체는 base values 에 남겨둠.
   bedrockAllowedModels: []
   allowedStsRegions:
-    - "ap-northeast-2"
+    - "ap-south-1"
   allowedIamRoles:
     # 임의로 생성한 IamRoles, 고객에 맞게 변경 필요
     - Customer-Developer
@@ -116,46 +120,46 @@ ingress:
   enabled: true
   className: "alb"
   annotations:
+    alb.ingress.kubernetes.io/inbound-cidrs: "13.127.31.234/32,0.0.0.0/0"
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/target-type: ip  # Fargate 필수
-    # HTTPS 기본 (S10) — HTTP 평문 배포는 VK·OIDC id_token·세션 쿠키를 인터넷에
-    # 노출한다. certificate-arn 을 실제 ACM ARN 으로 교체할 것 — CHANGE_ME 그대로면
-    # ALB provisioning 이 실패해 빠르게 드러난다(조용한 평문 배포보다 낫다).
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
-    alb.ingress.kubernetes.io/ssl-redirect: "443"
-    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
-    alb.ingress.kubernetes.io/certificate-arn: "arn:aws:acm:ap-northeast-2:ACCOUNT_ID:certificate/CHANGE_ME"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
     alb.ingress.kubernetes.io/healthcheck-path: /health
     alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
     alb.ingress.kubernetes.io/backend-protocol: HTTP
     # SSE 스트리밍을 위해 idle timeout 충분히 (dev 300s → prod 600s 유지)
     alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=600
-  # host 는 실제 도메인을 넣는다. 빈 값은 ALB 가 모든 Host 를 수락해
-  # certificate-arn 의 ACM 도메인과 ALB DNS 가 어긋나도 조용히 지나간다 —
-  # CLI 클라이언트(Claude Code 등)는 TLS 검증에서 실패한다 (R24-S3r2).
-  # CHANGE_ME 그대로면 라우팅이 안 맞아 빠르게 드러난다.
+  # host 를 비워두면 ALB 가 모든 Host 헤더를 수락 (ALB DNS 로 직접 접근 가능)
   gateway:
-    host: "gateway.CHANGE_ME.example.com"
+    host: ""
     tls:
       enabled: false
     annotations:
-      # SSE 스트림이 롤아웃 중 끊기지 않으려면 deregistration 지연이
-      # preStop(15s) + uvicorn graceful(570s) 이상이어야 한다 — 기본 300s 는
-      # 15+570=585 에 미치지 못해 T+300 에 스트림을 절단한다 (R24-S4r2).
-      alb.ingress.kubernetes.io/target-group-attributes: "deregistration_delay.timeout_seconds=600"
+      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+      alb.ingress.kubernetes.io/certificate-arn: "arn:aws:acm:ap-south-1:796378120371:certificate/4d5f1723-d5ec-41f0-96de-89b94a69418c"
+      alb.ingress.kubernetes.io/ssl-redirect: "443"
   adminUi:
-    host: "admin.CHANGE_ME.example.com"
+    host: ""
     tls:
       enabled: false
     # 최종형(고객 권장): admin 을 private 서브넷 internal ALB 로 — 아래 2줄 해제.
     # 전제 S2S VPN. 상세: docs/us-llm-gateway/architecture.md 「고객사 최종 아키텍처」
     # annotations:
     #   alb.ingress.kubernetes.io/scheme: internal
+    annotations:
+      # ssirlabs.net 정식 ACM 인증서 — domain.name=ssirlabs.net 과 함께 host 규칙 적용.
+      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+      alb.ingress.kubernetes.io/certificate-arn: "arn:aws:acm:ap-south-1:796378120371:certificate/4d5f1723-d5ec-41f0-96de-89b94a69418c"
+      alb.ingress.kubernetes.io/ssl-redirect: "443"
   adminApi:
-    host: "api.CHANGE_ME.example.com"
+    host: ""
     tls:
       enabled: false
     # 최종형(고객 권장): 위 adminUi 와 동일 — 아래 2줄 해제 (gateway 는 public 유지)
+    annotations:
+      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+      alb.ingress.kubernetes.io/certificate-arn: "arn:aws:acm:ap-south-1:796378120371:certificate/4d5f1723-d5ec-41f0-96de-89b94a69418c"
+      alb.ingress.kubernetes.io/ssl-redirect: "443"
     # annotations:
     #   alb.ingress.kubernetes.io/scheme: internal
 
@@ -226,31 +230,17 @@ gatewayProxy:
   serviceAccount:
     annotations:
       # CHANGE_ME (terraform output): IRSA role ARN. terraform output -raw gateway_proxy_role_arn
-      eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/llm-gateway-prod-gateway-proxy-bedrock"
+      eks.amazonaws.com/role-arn: "arn:aws:iam::796378120371:role/llm-gateway-prod-gateway-proxy-bedrock"
   env:
     # uvicorn 워커 수. Dockerfile CMD 가 ${WORKERS:-4} 로 읽음(1.0.98+). cpu request
     # 500m(Fargate ≈0.5 vCPU)에서 4워커면 워커당 0.125 vCPU 기아 → /v1/messages p95 저하.
     # 2 = GIL 회피(멀티프로세스)와 CPU 기아 회피의 균형. burst 시 limit 2 vCPU 여유.
     # (과거엔 Dockerfile 하드코딩 4 라 이 값이 죽은 설정이었음 — 부하테스트 p95 숨은 원인.)
     WORKERS: "2"
-    # web search 비용 상한(2026-09-16 실측: 검색 4회 든 호출 1건 = 입력 132k 토큰·$1.56 — 검색 결과 본문이
-    #   반복마다 다시 입력으로 들어간다). 결과 1회 60,000자(≈15k 토큰)→12,000자, 결과 수 10→5, 턴당 검색 4→2,
-    #   반복 5→3. 게이트웨이 config.py 의 기본값을 여기서 덮어쓴다.
-    WEB_SEARCH_MAX_RESULT_CHARS: "12000"
-    WEB_SEARCH_MAX_RESULTS_DEFAULT: "5"
-    WEB_SEARCH_MAX_SEARCHES_PER_TURN: "3"
-    WEB_SEARCH_MAX_ITERATIONS: "2"
-    # uvicorn --timeout-graceful-shutdown — prod 산식: 15 preStop + 570 + 40 lifespan + 5
-    # = terminationGracePeriodSeconds 630. idleTimeout 540 아래로 내려가면 정상 스트림이
-    # 롤아웃마다 조기 절단되므로 540+30 으로 둔다(R24-M1).
-    UVICORN_GRACEFUL_SHUTDOWN_TIMEOUT: "570"
-  # SSE 스트리밍 타임아웃. prod ALB idle_timeout=600s(:114) 보다 60s 아래로 둔다 —
-  # 같거나 크면 ALB 가 먼저 끊어 클라이언트가 깔끔한 SSE 에러 대신 truncated stream 을
-  # 본다. prod 는 dev(300s) 보다 ALB 상한이 크므로 idleTimeout 도 그만큼 여유를 준다
-  # (extended thinking 이 긴 요청을 끊지 않도록). ALB 값 변경 시 함께 조정할 것.
-  streaming:
-    idleTimeout: 540
-    disconnectDrainTimeout: 30
+    # Server-side web search (§5). URL 은 set-websearch-url.sh 가 채운다.
+    AGENTCORE_GATEWAY_URL: "https://llm-gateway-websearch-prod-9s83jq1o95.gateway.bedrock-agentcore.us-east-1.amazonaws.com/mcp"
+    AGENTCORE_REGION: "us-east-1"     # 커넥터가 us-east-1 전용 (aws.region 과 다름)
+    AGENTCORE_TARGET_ID: "web-search-tool"
   resources:
     requests:
       cpu: "500m"
@@ -272,8 +262,6 @@ gatewayProxy:
   podDisruptionBudget:
     enabled: true
     minAvailable: 2
-  # 종료 예산 = 15 preStop + 570 uvicorn graceful + 40 lifespan + 5 여유 (R24-M1)
-  terminationGracePeriodSeconds: 630
   affinity:
     podAntiAffinity:
       preferredDuringSchedulingIgnoredDuringExecution:
@@ -324,7 +312,7 @@ adminApi:
   serviceAccount:
     annotations:
       # CHANGE_ME (terraform output): IRSA role ARN. terraform output -raw admin_api_role_arn
-      eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/llm-gateway-prod-admin-api"
+      eks.amazonaws.com/role-arn: "arn:aws:iam::796378120371:role/llm-gateway-prod-admin-api"
   resources:
     requests:
       cpu: "500m"
@@ -355,34 +343,16 @@ adminApi:
     # 기존 발급 키는 false 여도 폐기·만료 전까지 유효 — 발급만 차단된다.
     SERVICE_KEYS_ENABLED: "false"
     # CHANGE_ME (terraform output): Cognito User Pool ID. terraform output -raw cognito_user_pool_id
-    COGNITO_USER_POOL_ID: "ap-northeast-2_oofmkaz81"
-    COGNITO_REGION: "ap-northeast-2"
+    COGNITO_USER_POOL_ID: "ap-south-1_htFYPGP0m"
+    COGNITO_REGION: "ap-south-1"
     COGNITO_SYNC_DEACTIVATE_MISSING: "true"
-
-    # ── Bedrock invocation log 감사 대조 — prod 는 **끈 상태로 둔다** ──
-    # 이 스위치는 리전 단위로 **계정 전체**의 요청/응답 본문을 CloudWatch 에 남긴다
-    # (모델·principal 단위 스코프가 없다). prod 에서 켜면 게이트웨이를 지나는 모든
-    # 사용자 프롬프트가 로그에 적재되므로, 개인정보/보존기간 승인 없이는 켜지 않는다.
-    # 지금은 키 자체를 두지 않는다 — 코드 기본값이 빈 문자열이고, 감사 엔드포인트는
-    # 503(미설정)을 반환한다(라우터는 등록돼 있으므로 404 가 아니다).
-    #
-    # 참고: prod terraform 루트에는 bedrock-invocation-logging 모듈을 **의도적으로 넣지
-    # 않았다**(dev 루트에만 있다). 승인 후 켤 때 dev/main.tf 의 module 블록 +
-    # providers.tf 의 aws.bedrock_openai 별칭 + outputs.tf 3개를 prod 루트로 복사하고
-    # enable_bedrock_invocation_logging=true 로 apply 한 뒤, 그 output 값을 여기 적는다.
-    # REGION 은 배포 리전이 아니라 모델 실행 리전이다(GPT-5.6 runtime plane = us-east-2).
-    # BODIES_ENABLED 는 별개 승인 사항이다 — 켜면 열람마다 audit_logs 에
-    # VIEW_INVOCATION_LOG_BODY 가 남는다.
-    # BEDROCK_INVOCATION_LOG_GROUP: ""
-    # BEDROCK_INVOCATION_LOG_REGION: "us-east-2"
-    # BEDROCK_INVOCATION_LOG_BODIES_ENABLED: "false"
 
   # ── OIDC (Cognito) ──
   oidc:
     enabled: true
     # CHANGE_ME (terraform output): cognito_issuer_url. 형식 https://cognito-idp.{region}.amazonaws.com/{pool_id}
-    issuerUrl: "https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_oofmkaz81"
-    audience: ""               # Cognito app client_id — 비우면 aud 검증 꺼짐(install 경로가 주입)
+    issuerUrl: "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_htFYPGP0m"
+    audience: ""               # Cognito access_token 은 aud 없음 → 비워둠
     providerName: "oidc:cognito"
     groupsClaim: "cognito:groups"
     groupPrefix: "Claude_"
@@ -392,11 +362,17 @@ adminApi:
 
   adminBootstrap:
     # CHANGE_ME (org-specific): 첫 운영자 이메일. 이 사용자가 ClaudeAdmin 으로 승격됨.
-    # 본 deliverable 의 prod 환경 운영자는 kyutae-ai@amazon.com.
+    # 본 deliverable 의 prod 환경 운영자 이메일 (org-specific 값으로 교체).
     emails:
-      - "kyutae-ai@amazon.com"
+      - "seunghwan1228@nongshim.co.kr"
     groups:
       - "ClaudeAdmin"
+
+  # admin-ui 커스텀 로그인 폼(Cognito ROPC). 고객 SSO 전환 시 채울 것
+  # (auth.adminUiJwt.privateKeySecretName 도 함께 설정 — 03-secrets.md 참고).
+  adminUiLogin:
+    # CHANGE_ME (terraform output): terraform output -raw cognito_client_id
+    cognitoAppClientId: ""
 
 adminUi:
   replicaCount: 2
@@ -421,12 +397,9 @@ adminUi:
     enabled: true
     minReplicas: 2
     maxReplicas: 6
-  env:
-    # admin-ui (Next.js) 의 dev-login route 렌더 스위치 (admin-api 와 별개 env).
-    # prod 는 "false" — adminApi 쪽과 반드시 짝을 맞춘다. 한쪽만 내리면 UI 에 버튼은
-    # 보이는데 API 가 401 을 주거나(또는 그 반대) 혼란만 남는다.
-    DEV_LOGIN_ENABLED: "false"
 
+  env:
+    CHAT_ENABLED: "false"
 scheduler:
   image:
     # ⚠️ 태그 필수 명시(그전엔 없어서 appVersion 1.0.43-rebrand 폴백 — prod 라이브도 실제로
@@ -452,15 +425,9 @@ scheduler:
 
 notificationWorker:
   replicaCount: 2
-  # 1.0.45-ses: SES 발신 provider 추가 — 라이브 태그(1.0.44-phase2)를 덮어쓰지 않도록
-  #   새 태그로 올린다. 같은 태그로 rebuild 하면 매니페스트가 안 바뀌어 롤아웃이 없고
-  #   옛 이미지만 덮인다. 순서: 13-bump → rebuild-image → install-eks.
   image:
-    tag: "1.0.45-ses"
+    tag: "1.0.43-rebrand"     # = 현재 Chart.appVersion 고정(dev 도 이 값으로 폴백 중)
   serviceAccount:
-    # provider "ses" 사용 시 SES 발신용 IRSA role ARN 필요 (terraform output).
-    # annotations:
-    #   eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/llm-gateway-prod-notification-worker-ses"
     annotations: {}
   resources:
     requests:
@@ -474,36 +441,20 @@ notificationWorker:
     minReplicas: 2
     maxReplicas: 6
   email:
-    provider: "mock"          # 고객 내부 메일 API 연동 시 "internal_api", AWS SES 사용 시 "ses"로 전환
+    provider: "mock"          # 고객 내부 메일 API 연동 시 "internal_api"로 전환
     internalApi:
       url: ""                 # 고객 내부 메일 API URL
       fromAddress: "no-reply@llm-gateway.local"
       fromName: "LLM Gateway"
-    ses:
-      # region 을 비우면 aws.region 을 쓴다 — SES identity 가 다른 리전에
-      # 있을 때만 명시한다(IAM policy ARN 의 리전과 같아야 발송이 통과).
-      fromAddress: "no-reply@example.com"
-      fromName: "LLM Gateway"
+
+migration:
+  image:
+    tag: "1.0.49-xacct"       # alembic head=0022 를 아는 이미지. 비우면 1.0.43 이 0021 을 몰라 pre-upgrade 훅 실패
 
 costRecorderWorker:
   replicaCount: 3
-  # 태그 명시(그전엔 없어서 appVersion 폴백 — prod 라이브도 1.0.43-rebrand 로 돌고 있었다).
-  # 1.0.47-websearch: dev 와 통일. 선결조건이던 마이그레이션이 끝나 이제 적용한다
-  #   (prod alembic_version=0028, usage.usage_logs.web_search_count 존재 실측).
-  #   1.0.43 이미지의 INSERT 는 **컬럼 4개를 아예 빼고** 기록해 왔다 — 라이브 컨테이너의
-  #   batch_flusher.py 를 직접 열어 확인: reasoning_tokens / web_search_count /
-  #   availability_fallback_from / client 이 INSERT 목록에 없다. 즉 컬럼이 DB 에 생긴
-  #   뒤에도 이 워커는 계속 기본값(0/NULL)만 남겨 **조용히 0** 인 지표가 된다
-  #   (에러 로그가 없어서 무증상 — prod 로그 에러 0건인데도 데이터가 비어 있는 이유).
-  #   dev 는 같은 이미지로 15,879행에 reasoning_tokens 전건 + web_search 합 115 를
-  #   실제로 기록 중이라 실효성이 증명된다.
-  #   ⚠️ ttft_ms 는 이 이미지에도 **없다**(레포 HEAD 소스에는 있으나 이미지 미빌드) —
-  #   dev 15,879행 중 ttft_ms 채워진 행 0 으로 확인. TTFT 지표는 cost-recorder 재빌드가
-  #   필요하며 이번 범위 밖이다.
-  # 1.0.48-replayfix: cost-recorder 이중 차감(커밋~XACK 사이 파드 사망 시 budget_usages 재가산) ·
-  #   파드명 변경 시 PEL 배치 영구 유실(XAUTOCLAIM 60s) 수정 + upstream 9203164 동기화분.
   image:
-    tag: "1.0.49-us18"
+    tag: "1.0.47-websearch"   # web_search_count 배관 정합본
   resources:
     requests:
       cpu: "250m"
@@ -516,43 +467,7 @@ costRecorderWorker:
     minReplicas: 3
     maxReplicas: 6
 
-# ============================================================================
-# DB migration hook
-# ----------------------------------------------------------------------------
-# ⚠️ 그전에는 이 블록 자체가 없어서 Chart.appVersion(1.0.43-rebrand) 로 폴백했다. 그 이미지의
-# alembic 은 revision 0023 이후를 모르므로 head 까지 올릴 수 없다 → 반드시 명시한다.
-#
-# ⚠️ **prod DB 는 현재 revision 0004 다** (2026-08-20 실측, dev 는 0022). 즉 0005~0028 의
-# 24 단계가 한 번에 적용된다. prod 는 사실상 미사용 상태 —  users 4 / virtual_keys 2 /
-# usage_logs 2 / audit_logs 3 행, 최근 VK 발급 2026-05-18. 그래서 데이터 위험은 작지만
-# 스키마 변화 폭은 dev(0022→0028, 6단계)보다 훨씬 크다. dev 에서 head 까지 검증한 뒤 적용한다.
-#
-# 이 24 단계에 포함되는 파괴적/비가역 항목:
-#   - 0024: 활성 config 중복 제거(비활성화)는 **비가역** — downgrade 는 인덱스만 drop.
-#           적용 전 prod 활성 중복을 세어 0 건임을 확인해야 한다(dev 는 0 건 실측).
-#   - 0009/0017/0022/0028: routing_profiles 데이터 SET (Mantle/codex/374 x-account/GPT-5.6).
-#   - 0026: CREATE INDEX (CONCURRENTLY 아님 — env.py 가 transaction_per_migration=True)
-#           → 빌드 동안 usage_logs 쓰기 잠금. prod usage_logs 는 2 행이라 즉시 완료.
-# ⚠️ 1.0.50-models 로는 배포하지 말 것 — prod(0004) 에서 실제로 실패한 이미지다.
-# 02_create_tables.sql 이 budget_configs 의 COALESCE(client,'') 유니크 인덱스를
-# `ADD COLUMN IF NOT EXISTS client` backfill **보다 먼저** 실행해서
-# `column "client" does not exist` 로 죽었다(init SQL 145 행). CREATE TABLE IF NOT EXISTS
-# 는 테이블이 이미 있으면 통째로 no-op 이라 인라인 client 컬럼이 생기지 않기 때문 —
-# 즉 fresh DB 와 dev(≥0011)에서는 재현되지 않고 **부분 마이그레이션된 DB(=prod 0004)에서만**
-# 터진다. pre-upgrade hook 이라 워크로드/DB 변경 0 으로 안전하게 중단됐다(helm rev 7 실패).
-# 1.0.51-initorder 는 두 backfill 을 각자의 인덱스 앞으로 옮긴 수정본이고,
-# prod 의 실제 0004 스키마를 복제한 일회용 pgvector/pg16 에서 0004→0028 24 단계를 완주 증명했다
-# (음성대조군: 같은 DB 에 1.0.50 을 돌려 동일 지점 실패 재현).
-# 1.0.52-head0033: 0029(llama-3-70b) · 0030(Sonnet 5 공시단가 정정 −33%) ·
-#   0031(provider enum BEDROCK_RUNTIME_OPENAI) · 0032(gpt-5.6-{sol,terra,luna} 별칭) ·
-#   0033(gpt-5.6-sol 프로모션 단가 정정) 을 포함한다. 이미지 내용은 실행 없이
-#   `docker create` + `docker export | tar -tf` 로 0028..0033 정확히 6개임을 확인했다.
-# ⚠️ 이 태그는 **앱 이미지(gateway-proxy 1.0.55 / adminApi·scheduler 1.0.68)가 먼저 떠서
-#   provider enum 5라벨을 아는 상태가 된 뒤에만** 올린다. migration 은 pre-upgrade hook
-#   (hook-weight -5)이라 항상 앱 롤보다 먼저 도므로, 한 번에 올리면 0032 가 심은
-#   BEDROCK_RUNTIME_OPENAI 행을 4라벨 구버전 파드가 읽어 모델 카탈로그가 LookupError 로 전멸한다.
-# ⚠️ 0031 은 `ALTER TYPE ... ADD VALUE` 이고 downgrade() 는 `pass` 다. Postgres 는 enum
-#   라벨을 지울 수 없으므로 **이 태그를 한 번 돌리면 provider enum 은 영구히 5라벨**이다.
-migration:
-  image:
-    tag: "1.0.54-us19"
+auth:
+  adminUiJwt:
+    privateKeySecretName: "llm-gateway-app"
+    privateKeySecretKey: "admin_ui_jwt_private_key_pem"
