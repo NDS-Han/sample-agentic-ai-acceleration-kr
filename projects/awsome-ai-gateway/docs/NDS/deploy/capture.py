@@ -246,7 +246,7 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
 
     # 캡처 불가 항목 notes
     if not env.get("VIRTUAL_KEY_ENCRYPTION_KEY"):
-        notes.append(tr('.env 에 VIRTUAL_KEY_ENCRYPTION_KEY 가 없습니다 — VK DEK 유실 시 발급 키 전부 무효', 'There is no VIRTUAL_KEY_ENCRYPTION_KEY in .env — if the VK DEK is lost, all issued keys become invalid.'))
+        notes.append(tr('.env 에 VIRTUAL_KEY_ENCRYPTION_KEY 가 없습니다 — VK DEK 유실 시 발급 키 전부 무효', 'There is no VIRTUAL_KEY_ENCRYPTION_KEY in .env — if the VK DEK is lost, all issued keys become invalid'))
 
     if env_missing:
         # .env 가 없으면 env 기반 항목은 "못 읽음"이다 — compose environment
@@ -1156,7 +1156,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     # helm values 는 라이브 입력 — `../../x` 같은 env 가 _auto_env_dir·
     # gen 경로 결합으로 외부 디렉터리를 읽게 한다. 스키마 env 형식만 통과.
     if not _ENV_RE.fullmatch(env):
-        notes.append(tr('⚠ helm values 의 environment 값이 비정상입니다({0!r}) — env 디렉터리/gen 경로 탐색을 건너뜁니다', '⚠ The environment value in helm values is abnormal ({0!r}) — skipping env directory/gen path discovery', env))
+        notes.append(tr('⚠ helm values 의 environment 값이 비정상입니다({0!r}) — env 디렉터리/gen 경로 탐색을 건너뜁니다', '⚠ The environment value in helm values is invalid ({0!r}) — skipping env directory/gen path discovery', env))
         env = ""
     if env_dir is None:
         found = _auto_env_dir(env)

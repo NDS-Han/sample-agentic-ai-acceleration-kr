@@ -103,7 +103,7 @@ def ensure_gateway_url(env_name: str, repo_root: Path,
     r = _run(env_name, repo_root, "deploy", caller_role_arn)
     if r.returncode != 0:
         tail = (r.stderr or r.stdout or "").strip().splitlines()
-        print(tr('⚠ web_search 프로비저닝 실패 — {0} (boto3 필요 · deploy EC2 자격증명 확인). 플래그만 켜진 채로 진행하면 라우터가 검색을 건너뜁니다', '⚠ web_search provisioning failed — {0} (requires boto3 · check deploy EC2 credentials). Continuing with only the flag enabled, so the router skips search.', tail[-1] if tail else tr('오류 없음', 'no error output')), file=sys.stderr)
+        print(tr('⚠ web_search 프로비저닝 실패 — {0} (boto3 필요 · deploy EC2 자격증명 확인). 플래그만 켜진 채로 진행하면 라우터가 검색을 건너뜁니다', '⚠ web_search provisioning failed — {0} (requires boto3 · check deploy EC2 credentials). Continuing with only the flag enabled, so the router skips search', tail[-1] if tail else tr('오류 없음', 'no error output')), file=sys.stderr)
         return ""
     m = re.search(r"^AGENTCORE_GATEWAY_URL=(\S+)", r.stdout, re.M)
     url = _norm_mcp(m.group(1)) if m else ""

@@ -47,7 +47,7 @@ def _run(argv: list[str], *, cwd: Path | None = None, capture: bool = False) -> 
 def load_meta(gen_dir: Path, repo_root: Path | None = None) -> dict:
     p = gen_dir / "deploy.yaml"
     if not p.exists():
-        raise SystemExit(tr('{0} 없음 — 먼저 `deploy render` 를 실행하십시오', '{0} is missing — run `deploy render` first', p))
+        raise SystemExit(tr('{0} 없음 — 먼저 `deploy render` 를 실행하십시오', '{0} not found — run `deploy render` first', p))
     meta = yaml.safe_load(p.read_text()) or {}
     if not isinstance(meta, dict):
         raise SystemExit(tr('{0} 가 매핑 문서가 아닙니다 — `deploy render` 로 재생성하십시오', '{0} is not a mapping document — recreate it with `deploy render`', p))
@@ -2317,7 +2317,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "")
         if env_dir:
             human_owned = _human_declared_chat_agent(env_dir)
         if human_owned:
-            print(tr('ⓘ enable_chat_agent=true 가 env tfvars 에 선언돼 있습니다 — bi_insight off 지만 Runtime 은 사람 소유라 유지합니다', 'ⓘ enable_chat_agent=true is declared in env tfvars — bi_insight is off, but the Runtime is human-owned, so it is kept.'),
+            print(tr('ⓘ enable_chat_agent=true 가 env tfvars 에 선언돼 있습니다 — bi_insight off 지만 Runtime 은 사람 소유라 유지합니다', 'ⓘ enable_chat_agent=true is declared in env tfvars — bi_insight is off, but the Runtime is human-owned, so it is kept'),
                   file=sys.stderr)
         else:
             # 프로비저너 소유 Runtime 도 정리 — terraform 밖 리소스라 destroy 에 안

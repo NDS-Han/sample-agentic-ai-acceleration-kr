@@ -75,7 +75,7 @@ def _quiet(argv: list[str], *, input: str | None = None,
     except FileNotFoundError:
         raise SystemExit(tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0}: command not found — check installation/PATH', argv[0]))
     except subprocess.TimeoutExpired:
-        raise SystemExit(tr('{0} 응답 없음({1}s) — 네트워크/자격증명 확인 필요', '{0}: no response ({1}s) — check network/credentials', argv[0], timeout))
+        raise SystemExit(tr('{0} 응답 없음({1}s) — 네트워크/자격증명 확인 필요', '{0}: no response ({1}s) — check the network and credentials', argv[0], timeout))
 
 
 def _aws_json_file(service_args: list[str], region: str,

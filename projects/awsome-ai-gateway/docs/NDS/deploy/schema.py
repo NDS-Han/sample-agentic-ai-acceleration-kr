@@ -605,7 +605,7 @@ class GatewayConfig:
         if self.deploy.target == "eks":
             uncovered = sorted(EKS_TAGGABLE_SERVICES - {"migration"} - set(self.images.tags))
             if self.images.tags and not self.images.tag and uncovered:
-                w.append(tr('images.tags 가 {0} 를 덮지 않습니다 — env overlay 의 태그를 그대로 씁니다.', 'images.tags does not override {0} — the env overlay tag is used as is.', uncovered))
+                w.append(tr('images.tags 가 {0} 를 덮지 않습니다 — env overlay 의 태그를 그대로 씁니다.', 'images.tags does not cover {0} — the env overlay tag is used as is.', uncovered))
         if self.deploy.target in ("eks", "compose") and not self.oidc.enabled:
             if self.features.dev_login:
                 w.append(tr('oidc 비활성 + features.dev_login=true — admin-ui 가 서명 없는 dev 토큰으로 열립니다. 인터넷 노출 ALB 라면 network.allowed_cidrs 로 접근을 제한하고 임시로만 쓰십시오.', 'oidc disabled + features.dev_login=true — admin-ui opens with an unsigned dev token. If the ALB is exposed to the Internet, restrict access with network.allowed_cidrs and use it only temporarily.'))
