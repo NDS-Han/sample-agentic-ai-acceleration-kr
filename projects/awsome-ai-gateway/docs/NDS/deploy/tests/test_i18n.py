@@ -354,11 +354,15 @@ def _parent_map(tree: ast.AST) -> dict[ast.AST, ast.AST]:
             for child in ast.iter_child_nodes(parent)}
 
 
+# tr_lazy(ko, en) 는 표시 시점에 tr() 로 고르는 쌍 — 번역 검사에서는 tr() 과 같다
+_TR_FUNCS = frozenset({"tr", "tr_lazy"})
+
+
 def _inside_tr_fast(parents: dict[ast.AST, ast.AST], node: ast.AST) -> bool:
     cur = node
     while cur in parents:
         cur = parents[cur]
-        if isinstance(cur, ast.Call) and isinstance(cur.func, ast.Name) and cur.func.id == "tr":
+        if isinstance(cur, ast.Call) and isinstance(cur.func, ast.Name) and cur.func.id in _TR_FUNCS:
             return True
     return False
 
@@ -462,7 +466,7 @@ def _tr_pairs() -> list[tuple[Path, int, str, str]]:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                    and node.func.id == "tr" and len(node.args) >= 2):
+                    and node.func.id in _TR_FUNCS and len(node.args) >= 2):
                 continue
             ko = _literal_text(node.args[0])
             en = _literal_text(node.args[1])
@@ -887,3 +891,44 @@ def test_eks_upgrade_prompt_accepts_english_yes(monkeypatch, tmp_path, answer):
 @pytest.mark.parametrize("answer", ("", "n", "no", "예", "ㅇ", "아니오", "네", "yess"))
 def test_eks_upgrade_prompt_aborts_on_anything_else(monkeypatch, tmp_path, answer):
     assert _upgrade_until_confirm(monkeypatch, tmp_path, answer) == 1
+
+
+# --- tiers 라벨은 표시 시점에 번역 (import 시점 고정 금지) -------------------------
+
+def test_tier_labels_follow_language_at_display_time(monkeypatch):
+    from deploy import i18n, tiers
+
+    monkeypatch.setattr(i18n, "_LANG", "en", raising=False)
+    t3 = tiers.preset("t3")
+    assert t3.label == "Large scale — EKS + cluster mode (current prod)"
+    assert t3.users == "1000+ users"
+    assert t3.monthly_cost_usd == "Current prod level"
+    assert tiers.capacity_tier_text("500", "users") == "~500 users"
+    monkeypatch.setattr(i18n, "_LANG", "ko", raising=False)
+    assert t3.label == "대규모 — EKS + cluster mode (현재 prod)"
+    assert t3.users == "1000명+"
+    assert tiers.preset("t0").monthly_cost_usd == "~$120"
+    assert tiers.capacity_tier_text("500", "note").startswith("슬롯 점유")
+    # 값/로직 키는 그대로 — 표시 문구 외 필드는 바뀌지 않는다
+    assert tiers.eks_capacity_sizing(schema.from_dict(_deep_update(
+        _eks_doc(), {"deploy": {"capacity_tier": "500"}}))) == {
+            "gateway-proxy": {"min_replicas": 1, "max_replicas": 3},
+            "redis": {"pool_size": 150}}
+
+
+def test_programmatic_main_en_without_argv_flag_shows_english_tier_label(
+        tmp_path, monkeypatch, capsys):
+    from deploy import cli
+
+    monkeypatch.setattr(sys, "argv", ["deploy"])  # 프로세스 argv 에는 --en 없음
+    cfg_path = _write_config(tmp_path / "gateway.yaml", _compose_doc())
+    rc, text = _run_cli_en(["validate", "--config", str(cfg_path)], capsys)
+    assert rc == 0
+    # Rich 표는 폭에 맞춰 줄바꿈한다 — 줄바꿈 위치와 무관한 조각으로 확인
+    assert "Evaluation" in text and "single EC2" in text
+    assert "~50 users" in text
+    assert not HANGUL.search(text)
+    # 같은 프로세스에서 한국어로 다시 실행하면 한국어 라벨
+    rc = cli.main(["validate", "--config", str(cfg_path)])
+    out = capsys.readouterr().out
+    assert rc == 0 and "평가 — 단일 EC2" in out

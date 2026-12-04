@@ -76,6 +76,15 @@ def _canonical_arg(value):
     return value
 
 
+def tr_lazy(ko: str, en: str) -> tuple[str, str]:
+    """표시 시점에 tr(*pair) 로 고를 한↔영 쌍 — module-level 상수용.
+
+    import 시점에 tr() 을 부르면 그때의 언어로 굳는다. 상수에는 쌍만 두고
+    화면에 낼 때 번역한다.
+    """
+    return (ko, en)
+
+
 def english_enabled() -> bool:
     return _LANG == "en"
 

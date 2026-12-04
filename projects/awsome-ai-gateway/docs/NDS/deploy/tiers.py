@@ -5,14 +5,24 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from .i18n import tr
+from .i18n import tr, tr_lazy
+
+
+# 화면 표시용 문구는 tr_lazy() 로 (한국어, 영어) 쌍만 두고 읽을 때 tr() 한다 —
+# import 시점에 번역하면 sys.argv 에 --en 이 없는 프로세스의 main(["--en", ...])
+# 이 한국어 라벨을 보여 준다.
+_Text = tuple[str, str]
+
+
+def _show(value: "str | _Text") -> str:
+    return tr(*value) if isinstance(value, tuple) else value
 
 
 @dataclass(frozen=True)
 class TierPreset:
     name: str
-    label: str
-    users: str
+    label_text: _Text
+    users_text: _Text
     backend: str                       # 이 티어의 기본 deploy target
     db_mode: str                       # container | rds-serverless | rds-provisioned
     cache_mode: str                    # container | elasticache-single | elasticache-ha
@@ -20,25 +30,37 @@ class TierPreset:
     cache_spec: dict = field(default_factory=dict)
     compute_spec: dict = field(default_factory=dict)
     ha: str = "none"                   # none | backup-only | multi-az
-    monthly_cost_usd: str = ""         # 추정치(±50%) — 안내용
+    monthly_cost: "str | _Text" = ""   # 추정치(±50%) — 안내용
+
+    @property
+    def label(self) -> str:
+        return _show(self.label_text)
+
+    @property
+    def users(self) -> str:
+        return _show(self.users_text)
+
+    @property
+    def monthly_cost_usd(self) -> str:
+        return _show(self.monthly_cost)
 
 
 TIERS: dict[str, TierPreset] = {
     "t0": TierPreset(
         name="t0",
-        label=tr('평가 — 단일 EC2, 컨테이너 DB/캐시', 'Evaluation — single EC2, container DB/cache'),
-        users=tr('~50명 / 평가용', '~50 users / for evaluation'),
+        label_text=tr_lazy('평가 — 단일 EC2, 컨테이너 DB/캐시', 'Evaluation — single EC2, container DB/cache'),
+        users_text=tr_lazy('~50명 / 평가용', '~50 users / for evaluation'),
         backend="compose",
         db_mode="container",
         cache_mode="container",
         compute_spec={"instance": "t3.xlarge", "vcpu": 4, "mem_gb": 16},
         ha="backup-only",
-        monthly_cost_usd="~$120",
+        monthly_cost="~$120",
     ),
     "t1": TierPreset(
         name="t1",
-        label=tr('소규모 — ECS Fargate, Serverless DB', 'Small — ECS Fargate, Serverless DB'),
-        users=tr('100~300명', '100~300 users'),
+        label_text=tr_lazy('소규모 — ECS Fargate, Serverless DB', 'Small — ECS Fargate, Serverless DB'),
+        users_text=tr_lazy('100~300명', '100~300 users'),
         backend="ecs",
         db_mode="rds-serverless",
         db_spec={"engine": "aurora-postgresql", "min_acu": 1.0, "max_acu": 4.0, "multi_az": False},
@@ -46,7 +68,7 @@ TIERS: dict[str, TierPreset] = {
         cache_spec={"node_type": "cache.t4g.small", "replicas": 0},
         compute_spec={"tasks_per_service": 1, "gateway_tasks": 2},
         ha="backup-only",
-        monthly_cost_usd="~$200",
+        monthly_cost="~$200",
     ),
     "t2": TierPreset(
         name="t2",
@@ -55,8 +77,8 @@ TIERS: dict[str, TierPreset] = {
         # render 가 읽는 값만 둬서 "정의된 것과 실제" 가 어긋나지 않게).
         # cost-recorder/notification 워커도 desired_count=1 고정이다 (스트림
         # consumer 중복 방지) — 이 둘은 t2 에서도 단일 장애점이다.
-        label=tr('표준 — NAT/캐시/task Multi-AZ (DB는 serverless 단일 writer)', 'Standard — NAT/cache/task Multi-AZ (DB is serverless single writer)'),
-        users=tr('300~1000명', '300~1000 users'),
+        label_text=tr_lazy('표준 — NAT/캐시/task Multi-AZ (DB는 serverless 단일 writer)', 'Standard — NAT/cache/task Multi-AZ (DB is serverless single writer)'),
+        users_text=tr_lazy('300~1000명', '300~1000 users'),
         backend="ecs",
         db_mode="rds-serverless",
         db_spec={"engine": "aurora-postgresql", "min_acu": 1.0, "max_acu": 16.0},
@@ -64,7 +86,7 @@ TIERS: dict[str, TierPreset] = {
         cache_spec={"node_type": "cache.t4g.medium", "replicas": 1},
         compute_spec={"tasks_per_service": 2, "gateway_tasks": 4},
         ha="multi-az",
-        monthly_cost_usd="~$500",
+        monthly_cost="~$500",
     ),
     "t3": TierPreset(
         # ⚠️ eks 경로는 기존 인프라를 이어받는 모델이라 tier spec 을 소비하지
@@ -72,8 +94,8 @@ TIERS: dict[str, TierPreset] = {
         # 문서용 수치이며 어떤 렌더러도 읽지 않는다. eks 의 실제 크기는
         # 차트 values/HPA/requests 가 결정한다.
         name="t3",
-        label=tr('대규모 — EKS + cluster mode (현재 prod)', 'Large scale — EKS + cluster mode (current prod)'),
-        users=tr('1000명+', '1000+ users'),
+        label_text=tr_lazy('대규모 — EKS + cluster mode (현재 prod)', 'Large scale — EKS + cluster mode (current prod)'),
+        users_text=tr_lazy('1000명+', '1000+ users'),
         backend="eks",
         db_mode="rds-provisioned",
         db_spec={"instance_class": "db.r6g.large", "multi_az": True},
@@ -81,7 +103,7 @@ TIERS: dict[str, TierPreset] = {
         cache_spec={"node_type": "cache.t4g.medium", "cluster_mode": True, "replicas": 1},
         compute_spec={"hpa": True},
         ha="multi-az",
-        monthly_cost_usd=tr('현재 prod 수준', 'Current prod level'),
+        monthly_cost=tr_lazy('현재 prod 수준', 'Current prod level'),
     ),
 }
 
@@ -302,36 +324,41 @@ def ecs_db_budget(cfg) -> dict:
 # pool_size 는 워커 프로세스당 — 노드 최대 = pool × WORKERS(2) × max_replicas.
 EKS_CAPACITY_TIERS: dict[str, dict] = {
     "500": {
-        "users": tr("~500명", "~500 users"),
+        "users": tr_lazy("~500명", "~500 users"),
         "gateway-proxy": {"min_replicas": 1, "max_replicas": 3},
         "redis": {"pool_size": 150},
-        "note": tr("슬롯 점유 ~15% — replicas 는 용량이 아니라 HA 용도", "~15% slot utilization — replicas are for HA, not capacity"),
+        "note": tr_lazy("슬롯 점유 ~15% — replicas 는 용량이 아니라 HA 용도", "~15% slot utilization — replicas are for HA, not capacity"),
     },
     "1000": {
-        "users": tr("~1,000명", "~1,000 users"),
+        "users": tr_lazy("~1,000명", "~1,000 users"),
         "gateway-proxy": {"min_replicas": 2, "max_replicas": 5},
         "redis": {"pool_size": 150},
-        "note": tr("1pod 슬롯 ~30% — min2 는 HA+롤아웃 버스트 여유", "~30% slot utilization per pod — min 2 provides HA and rollout burst headroom"),
+        "note": tr_lazy("1pod 슬롯 ~30% — min2 는 HA+롤아웃 버스트 여유", "~30% slot utilization per pod — min 2 provides HA and rollout burst headroom"),
     },
     "3000": {
-        "users": tr("~3,000명", "~3,000 users"),
+        "users": tr_lazy("~3,000명", "~3,000 users"),
         "gateway-proxy": {"min_replicas": 3, "max_replicas": 6},
         "redis": {"pool_size": 150},
-        "note": tr("정상 2pod 가동(슬롯 44%) — min3 는 배포 중 1pod 결손 수용", "Normally 2 pods running (44% slots) — min 3 tolerates losing 1 pod during rollout"),
+        "note": tr_lazy("정상 2pod 가동(슬롯 44%) — min3 는 배포 중 1pod 결손 수용", "Normally 2 pods running (44% slots) — min 3 tolerates losing 1 pod during rollout"),
     },
     "6000": {
-        "users": tr("~6,000명", "~6,000 users"),
+        "users": tr_lazy("~6,000명", "~6,000 users"),
         "gateway-proxy": {"min_replicas": 4, "max_replicas": 8},
         "redis": {"pool_size": 150},
-        "note": tr("정상 3pod(슬롯 59%) — Redis 커넥션 150×2×8=2,400", "Normally 3 pods (59% slots) — Redis connections 150×2×8=2,400"),
+        "note": tr_lazy("정상 3pod(슬롯 59%) — Redis 커넥션 150×2×8=2,400", "Normally 3 pods (59% slots) — Redis connections 150×2×8=2,400"),
     },
     "6000+": {
-        "users": tr("~10,000명 이상", "~10,000+ users"),
+        "users": tr_lazy("~10,000명 이상", "~10,000+ users"),
         "gateway-proxy": {"min_replicas": 6, "max_replicas": 15},
         "redis": {"pool_size": 150},
-        "note": tr("정상 5pod — 이 밴드부터 ElastiCache 노드는 t4g.medium+ 검토", "Normally 5 pods — consider ElastiCache t4g.medium+ nodes from this band"),
+        "note": tr_lazy("정상 5pod — 이 밴드부터 ElastiCache 노드는 t4g.medium+ 검토", "Normally 5 pods — consider ElastiCache t4g.medium+ nodes from this band"),
     },
 }
+
+
+def capacity_tier_text(tier: str, key: str) -> str:
+    """EKS_CAPACITY_TIERS 의 표시 문구("users"/"note")를 현재 출력 언어로."""
+    return _show(EKS_CAPACITY_TIERS[tier][key])
 
 
 def eks_capacity_sizing(cfg) -> dict:
