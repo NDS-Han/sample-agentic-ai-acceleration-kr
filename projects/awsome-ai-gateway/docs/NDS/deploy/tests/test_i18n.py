@@ -918,12 +918,10 @@ def test_tier_labels_follow_language_at_display_time(monkeypatch):
     assert t3.label == "Large scale — EKS + cluster mode (current prod)"
     assert t3.users == "1000+ users"
     assert t3.monthly_cost_usd == "Current prod level"
-    assert tiers.capacity_tier_text("500", "users") == "~500 users"
     monkeypatch.setattr(i18n, "_LANG", "ko", raising=False)
     assert t3.label == "대규모 — EKS + cluster mode (현재 prod)"
     assert t3.users == "1000명+"
     assert tiers.preset("t0").monthly_cost_usd == "~$120"
-    assert tiers.capacity_tier_text("500", "note").startswith("슬롯 점유")
     # 값/로직 키는 그대로 — 표시 문구 외 필드는 바뀌지 않는다
     assert tiers.eks_capacity_sizing(schema.from_dict(_deep_update(
         _eks_doc(), {"deploy": {"capacity_tier": "500"}}))) == {

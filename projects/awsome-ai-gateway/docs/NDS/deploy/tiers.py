@@ -356,11 +356,6 @@ EKS_CAPACITY_TIERS: dict[str, dict] = {
 }
 
 
-def capacity_tier_text(tier: str, key: str) -> str:
-    """EKS_CAPACITY_TIERS 의 표시 문구("users"/"note")를 현재 출력 언어로."""
-    return _show(EKS_CAPACITY_TIERS[tier][key])
-
-
 def eks_capacity_sizing(cfg) -> dict:
     """deploy.capacity_tier 프리셋 + deploy.sizing 개별 오버라이드 병합.
 
