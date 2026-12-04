@@ -353,6 +353,11 @@ def test_eks_capture_live_drift_default_release_name(monkeypatch):
     assert any("9.9.9" in n and "gateway-proxy" in n for n in notes), notes
 
 
+def _confirm_via_fake(questionary, message, default=False, **kw):
+    """cli.confirm_yes_no 대역 — 가짜 questionary 의 confirm 이 스크립트된 답을 준다."""
+    return questionary.confirm(message, default=default, **kw)
+
+
 def test_configure_preserves_unprompted_fields(tmp_path, monkeypatch):
     """configure 가 질문 안 하는 필드(account_id/sizing/oidc 부가)를 보존."""
     import types
@@ -376,6 +381,7 @@ def test_configure_preserves_unprompted_fields(tmp_path, monkeypatch):
     fake.Choice = lambda label, value, checked=False: types.SimpleNamespace(
         label=label, value=value, checked=checked)
     monkeypatch.setattr(cli, "_questionary", lambda: fake)
+    monkeypatch.setattr(cli, "confirm_yes_no", _confirm_via_fake)
     existing = {
         "env": "dev", "aws": {"region": "ap-south-1", "account_id": "123456789012",
                               "allowed_roles": ["TeamDevRole"]},
@@ -1407,6 +1413,7 @@ def test_collect_doc_survives_scalar_leaf_sections(monkeypatch):
     fake.Choice = lambda label, value, checked=False: types.SimpleNamespace(
         label=label, value=value, checked=checked)
     monkeypatch.setattr(cli, "_questionary", lambda: fake)
+    monkeypatch.setattr(cli, "confirm_yes_no", _confirm_via_fake)
     broken = {"env": "dev",
               "aws": "scalar", "deploy": ["not", "a", "map"],
               "features": "oops", "oidc": 42,
@@ -1542,6 +1549,7 @@ def test_configure_domain_mode_default_gated(tmp_path, monkeypatch):
     fake.Choice = lambda label, value, checked=False: types.SimpleNamespace(
         label=label, value=value, checked=checked)
     monkeypatch.setattr(cli, "_questionary", lambda: fake)
+    monkeypatch.setattr(cli, "confirm_yes_no", _confirm_via_fake)
     # eks + selfsigned-temp → ecs 전환. schema 유효한 이전 doc 에서 시작.
     existing = {
         "env": "dev", "aws": {"region": "ap-south-1", "account_id": "123456789012"},

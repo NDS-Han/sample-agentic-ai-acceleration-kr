@@ -208,46 +208,46 @@ def yes_no_hint(default: bool) -> str:
 
 
 class _YesNoQuestion:
-    """questionary.Question 과 같은 ask()/unsafe_ask() — 입력 문자열을 bool 로."""
+    """questionary.Question 과 같은 ask()/unsafe_ask() — 입력 문자열을 bool 로.
 
-    def __init__(self, question, default: bool):
-        self._question = question
+    무효한 답이면 안내를 찍고 새 프롬프트로 다시 묻는다. questionary 의
+    validate 는 거부된 입력을 버퍼에 남겨 두므로(예: '예' 뒤 'y' → '예y')
+    쓰지 않는다.
+    """
+
+    def __init__(self, questionary, message: str, default: bool, kwargs: dict):
+        self._questionary = questionary
+        self._message = message
         self._default = default
+        self._kwargs = kwargs
 
-    def _to_bool(self, raw):
-        if raw is None:  # Ctrl-C — questionary 와 같이 None 을 돌려준다
-            return None
-        answer = yes_no_answer(raw, self._default)
-        return False if answer is None else answer
+    def _prompt(self):
+        return self._questionary.text(
+            self._message, instruction=yes_no_hint(self._default), **self._kwargs)
+
+    def _ask(self, method: str, args, kwargs):
+        while True:
+            raw = getattr(self._prompt(), method)(*args, **kwargs)
+            if raw is None:  # Ctrl-C — questionary 와 같이 None 을 돌려준다
+                return None
+            answer = yes_no_answer(raw, self._default)
+            if answer is not None:
+                return answer
+            print(tr("y/yes 또는 n/no 로 답하세요", "Answer y/yes or n/no"), flush=True)
 
     def ask(self, *args, **kwargs):
-        return self._to_bool(self._question.ask(*args, **kwargs))
+        return self._ask("ask", args, kwargs)
 
     def unsafe_ask(self, *args, **kwargs):
-        return self._to_bool(self._question.unsafe_ask(*args, **kwargs))
+        return self._ask("unsafe_ask", args, kwargs)
 
 
 def confirm_yes_no(questionary, message: str, default: bool = False, **kwargs):
     """확인 프롬프트 — 출력 언어와 무관하게 y/yes 또는 n/no 만 받는다.
 
     메시지 뒤에 기본값을 표시하는 [y/N] / [Y/n] 힌트를 붙이고, 빈 입력은
-    기본값이다. 무효한 입력은 오류를 보여 주고 다시 묻는다(yes 로 넘어가지
-    않음). questionary.confirm 처럼 ask() 를 가진 객체를 돌려준다.
+    기본값이다. 무효한 입력은 안내를 보여 주고 빈 입력 줄로 다시 묻는다(yes 로
+    넘어가지 않음). questionary.confirm 처럼 ask() 를 가진 객체를 돌려준다.
     """
-    try:
-        # 테스트는 questionary.confirm 을 가짜 프롬프트로 바꿔치기한다 — 그 경우
-        # 실제 TUI 대신 주입된 테스트 더블을 그대로 따라야 한다.
-        from questionary.prompts.confirm import confirm as stock_confirm
-        if questionary.confirm is not stock_confirm:
-            return questionary.confirm(message, default=default, **kwargs)
-    except ImportError:
-        pass
     kwargs.pop("auto_enter", None)  # 한 글자 즉시 확정 대신 Enter 로 확정한다
-    invalid = tr("y/yes 또는 n/no 로 답하세요", "Answer y/yes or n/no")
-
-    def validate(text: str):
-        return yes_no_answer(text, default) is not None or invalid
-
-    question = questionary.text(
-        message, instruction=yes_no_hint(default), validate=validate, **kwargs)
-    return _YesNoQuestion(question, default)
+    return _YesNoQuestion(questionary, message, default, kwargs)

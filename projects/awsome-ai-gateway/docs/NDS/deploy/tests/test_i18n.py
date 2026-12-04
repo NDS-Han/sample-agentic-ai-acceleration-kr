@@ -928,17 +928,45 @@ def test_yes_no_answer_accepts_english_only(monkeypatch, lang):
         assert i18n.yes_no_answer("   ", default) is default
 
 
+_DRIVE_TIMEOUT_S = 20
+
+
 def _drive_confirm(keys: str, default: bool, message: str = "진행할까요?"):
+    """실제 questionary 프롬프트에 keys 를 모두 넣고 입력을 닫은 뒤 답을 받는다.
+
+    입력이 모자라면 EOF 로 EOFError 가 나고(대기하지 않음), 그래도 멈추면
+    SIGALRM 감시가 테스트를 실패시킨다 — 프롬프트 테스트가 막히지 않게.
+    """
+    import signal
+
     import questionary
     from prompt_toolkit.input import create_pipe_input
     from prompt_toolkit.output import DummyOutput
 
     from deploy import i18n
 
-    with create_pipe_input() as pipe:
-        pipe.send_text(keys)
-        return i18n.confirm_yes_no(questionary, message, default=default,
-                                   input=pipe, output=DummyOutput()).ask()
+    def _timed_out(signum, frame):
+        raise TimeoutError(f"confirm prompt blocked > {_DRIVE_TIMEOUT_S}s on {keys!r}")
+
+    previous = signal.signal(signal.SIGALRM, _timed_out)
+    signal.alarm(_DRIVE_TIMEOUT_S)
+    try:
+        with create_pipe_input() as pipe:
+            pipe.send_text(keys)
+            pipe.close()
+            return i18n.confirm_yes_no(questionary, message, default=default,
+                                       input=pipe, output=DummyOutput()).ask()
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def test_drive_confirm_cannot_block_on_short_input():
+    """입력이 끝났는데 답이 확정되지 않으면 기다리지 않고 EOFError 로 끝난다."""
+    with pytest.raises(EOFError):
+        _drive_confirm("예\r", False)
+    with pytest.raises(EOFError):
+        _drive_confirm("", True)
 
 
 @pytest.mark.parametrize("lang", ("ko", "en"))
@@ -961,36 +989,63 @@ def test_confirm_yes_no_rejects_korean_answers(monkeypatch, lang, korean):
     from deploy import i18n
 
     monkeypatch.setattr(i18n, "_LANG", lang, raising=False)
-    backspaces = "\x7f" * len(korean)
-    # 무효 입력은 확정되지 않고 다시 묻는다 — 지운 뒤 n 이면 False
-    assert _drive_confirm(korean + "\r" + backspaces + "n\r", True) is False
+    # 무효 입력은 확정되지 않고 새 입력 줄로 다시 묻는다 — 이어서 n 이면 False
+    assert _drive_confirm(korean + "\rn\r", True) is False
     # 다시 묻는 중 빈 입력으로 확정하면 기본값 (No 기본 → False)
-    assert _drive_confirm(korean + "\r" + backspaces + "\r", False) is False
+    assert _drive_confirm(korean + "\r\r", False) is False
     # 무효 입력 후 Ctrl-C 는 취소(None) — yes 가 되지 않는다
     assert _drive_confirm(korean + "\r\x03", True) is None
 
 
-def test_confirm_yes_no_shows_default_hint_and_keeps_message():
+def test_confirm_yes_no_shows_default_hint_and_keeps_message(capsys):
     import types
-
-    from questionary.prompts.confirm import confirm as stock_confirm
 
     from deploy import i18n
 
     seen: list[dict] = []
+    answers = iter(["", "", "예", "yes"])
 
     def fake_text(message, **kw):
         seen.append({"message": message, **kw})
-        return types.SimpleNamespace(ask=lambda: "", unsafe_ask=lambda: "")
+        answer = next(answers)
+        return types.SimpleNamespace(ask=lambda: answer, unsafe_ask=lambda: answer)
 
-    fake = types.SimpleNamespace(confirm=stock_confirm, text=fake_text)
+    fake = types.SimpleNamespace(text=fake_text)
     assert i18n.confirm_yes_no(fake, "위 계획을 실제 환경에 적용합니까?", default=False).ask() is False
     assert i18n.confirm_yes_no(fake, "지금 배포 절차를 진행합니까?", default=True).ask() is True
-    assert [s["instruction"] for s in seen] == ["[y/N]", "[Y/n]"]
+    # 무효 답은 안내 후 새 프롬프트(빈 입력 줄)로 다시 묻는다 — validate 로 버퍼를 붙잡지 않음
+    assert i18n.confirm_yes_no(fake, "위 계획을 실제 환경에 적용합니까?", default=False).ask() is True
+    assert [s["instruction"] for s in seen] == ["[y/N]", "[Y/n]", "[y/N]", "[y/N]"]
     assert [s["message"] for s in seen] == [
-        "위 계획을 실제 환경에 적용합니까?", "지금 배포 절차를 진행합니까?"]
-    assert seen[0]["validate"]("예") != True  # noqa: E712 — 오류 문자열을 돌려준다
-    assert seen[0]["validate"]("yes") is True
+        "위 계획을 실제 환경에 적용합니까?", "지금 배포 절차를 진행합니까?",
+        "위 계획을 실제 환경에 적용합니까?", "위 계획을 실제 환경에 적용합니까?"]
+    assert all("validate" not in s and "default" not in s for s in seen)
+    assert capsys.readouterr().out == "y/yes 또는 n/no 로 답하세요\n"
+
+
+@pytest.mark.parametrize("lang", ("ko", "en"))
+def test_confirm_yes_no_reasks_with_empty_buffer(monkeypatch, lang):
+    """L4 — '예' Enter 뒤 'y' Enter 는 '예y' 가 아니라 새 입력 'y' 로 확정된다."""
+    from deploy import i18n
+
+    monkeypatch.setattr(i18n, "_LANG", lang, raising=False)
+    assert _drive_confirm("예\ry\r", False) is True
+    assert _drive_confirm("ㅇ\rno\r", True) is False
+    assert _drive_confirm("yy\rx\r\r", True) is True  # 두 번 무효 후 빈 입력 = 기본값
+
+
+def test_confirm_yes_no_does_not_delegate_to_questionary_confirm():
+    """L5 — questionary.confirm 이 무엇이든 정책 프롬프트(text)만 쓴다."""
+    import types
+
+    from deploy import i18n
+
+    def boom(*a, **k):
+        raise AssertionError("questionary.confirm 을 쓰면 안 된다")
+
+    fake = types.SimpleNamespace(
+        confirm=boom, text=lambda m, **kw: types.SimpleNamespace(ask=lambda: "y"))
+    assert i18n.confirm_yes_no(fake, "진행할까요?").ask() is True
 
 
 def test_no_korean_answer_tokens_left_in_prompts():
