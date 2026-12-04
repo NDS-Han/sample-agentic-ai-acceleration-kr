@@ -159,6 +159,15 @@ describe('OrgSearchBox', () => {
     expect(onSelectOrgNode).not.toHaveBeenCalled();
   });
 
+  it('closes the dropdown when clicking outside without selecting', async () => {
+    const { onSelectOrgNode } = setup();
+    await userEvent.type(screen.getByRole('combobox'), 'Alpha');
+    await screen.findByText('Alpha Team');
+    await userEvent.click(document.body);
+    expect(screen.queryByText('Alpha Team')).not.toBeInTheDocument();
+    expect(onSelectOrgNode).not.toHaveBeenCalled();
+  });
+
   it('shows an error message when the user search fails', async () => {
     searchUsersAction.mockResolvedValue({ success: false, error: 'boom' });
     setup();

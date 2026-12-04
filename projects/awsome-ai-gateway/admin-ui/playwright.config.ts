@@ -18,7 +18,8 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run dev',
-    url: 'http://localhost:3000',
+    url: 'http://localhost:3000/403',
+    timeout: 120_000,
     reuseExistingServer: !process.env.CI,
   },
 });
