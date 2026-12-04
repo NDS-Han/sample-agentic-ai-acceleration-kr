@@ -9,6 +9,7 @@ from collections import Counter
 from pathlib import Path
 
 from .saml_email_handler import VERIFICATION_CLAIM, email_hash
+from .i18n import tr
 
 
 POOL_TYPE = "AWS::Cognito::UserPool"
@@ -96,8 +97,7 @@ def _patch_attachment(aws, pool_args, config, wanted):
         result = aws(["cloudcontrol", "get-resource-request-status",
                       "--request-token", result["RequestToken"]])["ProgressEvent"]
     if result["OperationStatus"] != "SUCCESS":
-        raise SystemExit(f"Cognito Inbound Federation 변경 상태: {result['OperationStatus']}"
-                         f" {result.get('ErrorCode', '')} {result.get('StatusMessage', '')}")
+        raise SystemExit(tr('Cognito Inbound Federation 변경 상태: {0} {1} {2}', 'Cognito Inbound Federation change status: {0} {1} {2}', result['OperationStatus'], result.get('ErrorCode', ''), result.get('StatusMessage', '')))
 
 
 def _configuration(aws, pool_args, function_arn):
@@ -105,7 +105,7 @@ def _configuration(aws, pool_args, function_arn):
     config = json.loads(resource["Properties"]).get("LambdaConfig")
     current = (config or {}).get("InboundFederation")
     if current and current.get("LambdaArn") != function_arn:
-        raise SystemExit("User Pool에 별도로 관리되는 Inbound Federation 트리거가 있습니다.")
+        raise SystemExit(tr('User Pool에 별도로 관리되는 Inbound Federation 트리거가 있습니다.', 'There is a separately managed Inbound Federation trigger in the User Pool.'))
     return config, current
 
 
@@ -114,7 +114,7 @@ def reconcile(cfg, pool_id):
     if provider is None:
         return
     if not pool_id or not pool_id.startswith(f"{cfg.aws.region}_"):
-        raise SystemExit("SAML 이메일 검증에 사용할 리전의 Terraform Cognito User Pool ID가 없습니다.")
+        raise SystemExit(tr('SAML 이메일 검증에 사용할 리전의 Terraform Cognito User Pool ID가 없습니다.', 'No Terraform Cognito User Pool ID for the region used for SAML email verification.'))
 
     from . import bootstrap
 
@@ -126,7 +126,7 @@ def reconcile(cfg, pool_id):
     _, partition, _, region, account, _ = pool_arn.split(":", 5)
     caller_account = bootstrap.account_id(region)
     if account != caller_account or (cfg.aws.account_id and cfg.aws.account_id != account):
-        raise SystemExit("SAML 이메일 검증 대상 User Pool의 AWS 계정이 배포 계정과 다릅니다.")
+        raise SystemExit(tr('SAML 이메일 검증 대상 User Pool의 AWS 계정이 배포 계정과 다릅니다.', 'The AWS account for the SAML email validation target User Pool is different from the deployment account.'))
     name = "gateway-saml-email-" + pool_id.replace("_", "-")
     function_arn = f"arn:{partition}:lambda:{region}:{account}:function:{name}"
     pool_args = ["--type-name", POOL_TYPE, "--identifier", pool_id]
@@ -142,7 +142,7 @@ def reconcile(cfg, pool_id):
     mail_claim = cfg.infra.cognito_saml[provider]["attribute_mapping"]["email"]
     if (idp["ProviderType"] != "SAML" or mapping.get("email") != mail_claim
             or mapping.get("email_verified") != VERIFICATION_CLAIM):
-        raise SystemExit("Cognito SAML 이메일 매핑을 확인할 수 없습니다. NDS Terraform 적용 결과를 확인하세요.")
+        raise SystemExit(tr('Cognito SAML 이메일 매핑을 확인할 수 없습니다. NDS Terraform 적용 결과를 확인하세요.', 'Cognito SAML email mapping could not be verified. Check the results of applying NDS Terraform.'))
 
     users = aws(["cognito-idp", "list-users", "--user-pool-id", pool_id])["Users"]
     excluded = _duplicate_email_hashes(users, provider)
@@ -156,7 +156,7 @@ def reconcile(cfg, pool_id):
                    "--no-fail-on-empty-changeset"]
         result = bootstrap._quiet(command, timeout=600)
         if result.returncode:
-            raise SystemExit(f"SAML 이메일 Lambda 스택 적용 실패: {result.stderr.strip()}")
+            raise SystemExit(tr('SAML 이메일 Lambda 스택 적용 실패: {0}', 'SAML email Lambda stack apply failed: {0}', result.stderr.strip()))
 
     wanted = {"LambdaArn": function_arn, "LambdaVersion": "V1_0"}
     config, current = _configuration(aws, pool_args, function_arn)
@@ -165,6 +165,5 @@ def reconcile(cfg, pool_id):
 
     updated = aws(["cognito-idp", "describe-user-pool", "--user-pool-id", pool_id])["UserPool"]
     if updated.get("LambdaConfig", {}).get("InboundFederation") != wanted:
-        raise SystemExit("Cognito Inbound Federation 연결 결과가 요청한 설정과 다릅니다.")
-    print(f"Cognito Inbound Federation: {provider} 이메일 검증 연결 확인"
-          f" · 중복 주소 {len(excluded)}개 제외")
+        raise SystemExit(tr('Cognito Inbound Federation 연결 결과가 요청한 설정과 다릅니다.', 'Cognito Inbound Federation connection results are different from the requested settings.'))
+    print(tr('Cognito Inbound Federation: {0} 이메일 검증 연결 확인 · 중복 주소 {1}개 제외', 'Cognito Inbound Federation: {0} email verification connection confirmed · {1} duplicate addresses excluded', provider, len(excluded)))

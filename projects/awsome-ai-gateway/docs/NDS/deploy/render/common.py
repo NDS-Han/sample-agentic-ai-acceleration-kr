@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 from pathlib import Path
+from ..i18n import tr
 
 
 def _dmap(v) -> dict:
@@ -214,8 +215,7 @@ def write_env_file(path: Path, env: dict[str, str], header: str) -> None:
         # 파싱돼 임의 env 주입/파일 파괴가 된다. yaml block-scalar 등에서
         # 들어오는 개행은 선언 단계에서 걸러지지 않으므로 여기서 차단한다.
         if "\n" in str(v) or "\r" in str(v):
-            raise SystemExit(f".env 키 {k} 의 값에 개행이 있습니다 — "
-                             "gateway.yaml 선언을 확인하세요")
+            raise SystemExit(tr('.env 키 {0} 의 값에 개행이 있습니다 — gateway.yaml 선언을 확인하세요', 'There is a newline in the value of .env key {0} — check the gateway.yaml declaration', k))
     lines = [header.rstrip(), ""]
     for k, v in env.items():
         lines.append(f"{k}={v}")
