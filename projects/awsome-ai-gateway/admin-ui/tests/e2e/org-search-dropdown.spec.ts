@@ -1,12 +1,13 @@
 // Copyright 2026 © Amazon.com and Affiliates: This deliverable is considered Developed Content as defined in the AWS Service Terms.
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import fixtureData from './org-search-fixture-data.json';
 
 function devAdminJwt(): string {
   const payload = {
-    user_id: 'playwright-admin',
-    email: 'playwright@example.local',
-    display_name: 'Playwright Admin',
+    user_id: 'playwright-org-search-admin',
+    email: 'playwright-org-search@example.local',
+    display_name: 'Playwright Org Search Admin',
     role: 'ADMIN',
     team_id: null,
     department_id: null,
@@ -14,6 +15,27 @@ function devAdminJwt(): string {
     expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
   };
   return `dev.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.sig`;
+}
+
+async function installMockAuth(page: Page, baseURL: string | undefined): Promise<void> {
+  const origin = new URL(baseURL ?? 'http://localhost:3000').origin;
+  const jwt = devAdminJwt();
+  await page.route(`${origin}/api/auth/login`, async (route) => {
+    await route.fulfill({
+      status: 307,
+      headers: {
+        location: '/users',
+        'set-cookie': `admin_jwt=${jwt}; Path=/; HttpOnly; SameSite=Lax`,
+        'cache-control': 'no-store',
+      },
+      body: '',
+    });
+  });
+}
+
+async function signInAsAdmin(page: Page): Promise<void> {
+  await page.goto('/api/auth/login');
+  await page.waitForURL('/users');
 }
 
 function cssAlpha(color: string): number {
@@ -31,30 +53,36 @@ function cssAlpha(color: string): number {
 }
 
 test.describe('organization search dropdown stacking', () => {
-  test.beforeEach(async ({ context, baseURL }) => {
+  test.describe.configure({ mode: 'serial', timeout: 60_000 });
+
+  test.beforeEach(async ({ context, page, baseURL }) => {
     await context.addCookies([
-      {
-        name: 'admin_jwt',
-        value: devAdminJwt(),
-        url: baseURL ?? 'http://localhost:3000',
-      },
+      { name: 'locale', value: 'ko', url: baseURL ?? 'http://localhost:3000' },
     ]);
+    await installMockAuth(page, baseURL);
   });
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`first result is topmost and opaque in ${theme} theme`, async ({ page }) => {
+    test(`first email result is topmost and opaque on /users in ${theme} theme`, async ({ page }) => {
       await page.addInitScript((value) => {
         window.localStorage.setItem('theme', value);
       }, theme);
-      await page.goto('/users/org-search-fixture');
+      await signInAsAdmin(page);
+      await expect(page).toHaveURL(/\/users$/);
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+        .toBe(theme === 'dark');
+      await expect(page.getByRole('heading', { name: '사용자/팀 관리', level: 1 })).toBeVisible({ timeout: 30_000 });
 
       const input = page.getByRole('combobox');
-      await expect(input).toBeVisible();
-      await input.fill('Alpha');
+      await expect(input).toBeVisible({ timeout: 30_000 });
+      await input.fill(fixtureData.searchTerm);
 
+      const expectedUser = fixtureData.searchUsers.items[0];
       const firstOption = page.getByRole('option').first();
       await expect(firstOption).toBeVisible();
-      await expect(firstOption).toContainText('Alpha Team');
+      await expect(firstOption).toContainText(expectedUser.display_name);
+      await expect(firstOption).toContainText(expectedUser.email);
 
       const hitTest = await firstOption.evaluate((option) => {
         const rect = option.getBoundingClientRect();

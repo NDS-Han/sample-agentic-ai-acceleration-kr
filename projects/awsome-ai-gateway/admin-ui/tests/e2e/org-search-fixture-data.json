@@ -1,0 +1,140 @@
+{
+  "searchTerm": "alpha.user@example.com",
+  "tree": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "E2E Organization",
+    "type": "ORGANIZATION",
+    "children": [
+      {
+        "id": "00000000-0000-4000-8000-000000000011",
+        "name": "Department One",
+        "type": "DEPARTMENT",
+        "children": [
+          {
+            "id": "00000000-0000-4000-8000-000000000101",
+            "name": "Platform Team",
+            "type": "TEAM",
+            "children": [],
+            "meta": {
+              "member_count": 2,
+              "team_count": null,
+              "leader_name": null,
+              "leader_user_id": null,
+              "email": null,
+              "role": null,
+              "team_name": null,
+              "team_display_name": "Department One_Platform Team"
+            }
+          }
+        ],
+        "meta": {
+          "member_count": 2,
+          "team_count": 1,
+          "leader_name": null,
+          "leader_user_id": null,
+          "email": null,
+          "role": null,
+          "team_name": null
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000012",
+        "name": "Department Two",
+        "type": "DEPARTMENT",
+        "children": [],
+        "meta": {
+          "member_count": 0,
+          "team_count": 0,
+          "leader_name": null,
+          "leader_user_id": null,
+          "email": null,
+          "role": null,
+          "team_name": null
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000013",
+        "name": "Department Three",
+        "type": "DEPARTMENT",
+        "children": [],
+        "meta": {
+          "member_count": 0,
+          "team_count": 0,
+          "leader_name": null,
+          "leader_user_id": null,
+          "email": null,
+          "role": null,
+          "team_name": null
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000014",
+        "name": "Department Four",
+        "type": "DEPARTMENT",
+        "children": [],
+        "meta": {
+          "member_count": 0,
+          "team_count": 0,
+          "leader_name": null,
+          "leader_user_id": null,
+          "email": null,
+          "role": null,
+          "team_name": null
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000015",
+        "name": "Department Five",
+        "type": "DEPARTMENT",
+        "children": [],
+        "meta": {
+          "member_count": 0,
+          "team_count": 0,
+          "leader_name": null,
+          "leader_user_id": null,
+          "email": null,
+          "role": null,
+          "team_name": null
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000016",
+        "name": "Department Six",
+        "type": "DEPARTMENT",
+        "children": [],
+        "meta": {
+          "member_count": 0,
+          "team_count": 0,
+          "leader_name": null,
+          "leader_user_id": null,
+          "email": null,
+          "role": null,
+          "team_name": null
+        }
+      }
+    ],
+    "meta": {
+      "member_count": 2,
+      "team_count": 1,
+      "leader_name": null,
+      "leader_user_id": null,
+      "email": null,
+      "role": null,
+      "team_name": null
+    }
+  },
+  "searchUsers": {
+    "items": [
+      {
+        "id": "00000000-0000-4000-8000-000000001001",
+        "email": "alpha.user@example.com",
+        "saml_email": null,
+        "display_name": "Alpha User",
+        "role": "DEVELOPER",
+        "team_id": "00000000-0000-4000-8000-000000000101",
+        "team_name": "Platform Team"
+      }
+    ],
+    "truncated": false
+  }
+}

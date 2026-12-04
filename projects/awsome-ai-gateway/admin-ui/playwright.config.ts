@@ -17,9 +17,8 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:3000/403',
-    timeout: 120_000,
+    command: 'node tests/e2e/dev-with-mock-admin-api.mjs',
+    url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI,
   },
 });
