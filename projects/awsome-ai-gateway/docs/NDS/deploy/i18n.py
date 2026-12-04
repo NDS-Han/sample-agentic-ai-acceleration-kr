@@ -9,15 +9,36 @@ from __future__ import annotations
 import os
 import sys
 
+
+def _split_en_flag(argv) -> tuple[bool, list[str]]:
+    """argv 에서 ``--en`` 을 떼어 내고 (영어 여부, 나머지) 를 돌려준다.
+
+    ``--`` 뒤의 토큰은 옵션이 아니므로 건드리지 않는다.
+    """
+    rest: list[str] = []
+    en = False
+    passthrough = False
+    for arg in argv:
+        if passthrough:
+            rest.append(arg)
+        elif arg == "--":
+            passthrough = True
+            rest.append(arg)
+        elif arg == "--en":
+            en = True
+        else:
+            rest.append(arg)
+    return en, rest
+
+
+def _env_wants_english() -> bool:
+    return os.environ.get("DEPLOY_LANG", "").strip().lower() == "en"
+
+
 # 모듈 import 시점에도 언어를 잡는다 — argparse help 문자열처럼 main 진입 전에
 # 평가되는 module-level 문자열이 있으므로, DEPLOY_LANG 과 argv 의 --en 을 여기서
 # 먼저 본다. main 은 같은 규칙으로 다시 확정하고 argv 에서 --en 을 제거한다.
-_LANG = "en" if (
-    os.environ.get("DEPLOY_LANG", "").strip().lower() == "en"
-    or "--en" in sys.argv[1:]
-) else "ko"
-_KO_TO_EN: dict[str, str] = {}
-_EN_TO_KO: dict[str, str] = {}
+_LANG = "en" if (_env_wants_english() or _split_en_flag(sys.argv[1:])[0]) else "ko"
 
 
 def set_language(lang: str) -> None:
@@ -29,20 +50,62 @@ def language() -> str:
     return _LANG
 
 
+class _Tr(str):
+    """tr() 결과 — 화면 문자열이면서 생성물용 한국어 원문(``ko``)을 함께 든다.
+
+    capture notes 처럼 화면과 생성물 양쪽에 들어가는 문자열은 생성물 쪽에서
+    ``canonical_text()`` 로 한국어 원문을 꺼낸다. 문자열 내용으로 역조회하지
+    않으므로 우연히 같은 일반 문자열(예: 'chart')이나 영어가 같은 다른 번역이
+    서로 섞이지 않는다.
+    """
+
+    def __new__(cls, text: str, ko: str):
+        obj = super().__new__(cls, text)
+        obj.ko = ko
+        return obj
+
+    def __str__(self):
+        # str(x) · str(exc) 를 거쳐도 표식이 남도록 자기 자신을 돌려준다
+        return self
+
+    def __getnewargs__(self):
+        return (str.__str__(self), self.ko)
+
+
+def _register_yaml_representer() -> None:
+    """yaml 이 _Tr 을 일반 str 로 쓰게 한다 — 영어 모드에서 tr() 결과가
+    yaml.safe_dump 에 들어가도 RepresenterError / python 태그가 나지 않도록."""
+    try:
+        import yaml
+    except ImportError:  # pragma: no cover — deploy 는 PyYAML 을 필수로 쓴다
+        return
+
+    def represent(dumper, data):
+        # 덤퍼의 str 표현(예: helm 덤퍼의 모호한 스칼라 인용)을 그대로 따른다
+        return dumper.represent_data(str.__str__(data))
+
+    for dumper in (yaml.SafeDumper, yaml.Dumper):
+        dumper.add_representer(_Tr, represent)
+
+
+_register_yaml_representer()
+
+
+def _plain(text: str) -> str:
+    return text if type(text) is str else str.__str__(text)
+
+
 def tr(ko: str, en: str, *fmt_args, **fmt_kwargs) -> str:
     """현재 출력 언어의 문자열을 반환한다.
 
-    위치 인자가 있으면 두 템플릿을 같은 값으로 포맷한다. 포맷 결과의
-    한↔영 쌍을 프로세스 안에 기록해 두므로, capture notes 처럼 화면과
-    생성물 양쪽에 들어가는 문자열은 생성물 쪽에서 한국어 원문으로 되돌릴
-    수 있다(생성물은 언어 플래그와 무관하게 동일해야 하므로).
+    위치 인자가 있으면 두 템플릿을 같은 값으로 포맷한다. 화면 문자열이 한국어
+    원문과 다르면(영어 모드) 원문을 실은 ``_Tr`` 을 돌려준다. 원문은 인자까지
+    한국어여야 하므로, 인자가 ``_Tr``(또는 str() 이 ``_Tr`` 인 예외)이면 그
+    한국어 원문으로 바꿔 포맷한다. 일반 문자열 인자는 그대로 둔다.
     """
     if fmt_args or fmt_kwargs:
         ko_text = ko.format(*fmt_args, **fmt_kwargs)
         en_text = en.format(*fmt_args, **fmt_kwargs)
-        # 생성물용 한국어 원문은 인자까지 한국어여야 한다 — 영어 모드에서
-        # 번역된 문자열(CaptureError 메시지, tr() 결과)이 인자로 들어오면
-        # 그 인자도 한국어 원문으로 되돌려 등록한다. 반환값(화면)은 그대로.
         canon_args = tuple(_canonical_arg(a) for a in fmt_args)
         canon_kwargs = {k: _canonical_arg(v) for k, v in fmt_kwargs.items()}
         if (any(c is not a for c, a in zip(canon_args, fmt_args))
@@ -53,27 +116,38 @@ def tr(ko: str, en: str, *fmt_args, **fmt_kwargs) -> str:
     else:
         ko_text, en_text = ko, en
         ko_canon = ko_text
-    if ko_text != en_text:
-        _KO_TO_EN.setdefault(ko_text, en_text)
-    if ko_canon != en_text:
-        _KO_TO_EN.setdefault(ko_canon, en_text)
-        _EN_TO_KO.setdefault(en_text, ko_canon)
-    return en_text if _LANG == "en" else ko_text
+    shown = en_text if _LANG == "en" else ko_text
+    if shown == ko_canon:
+        return _plain(shown)
+    return _Tr(_plain(shown), _plain(ko_canon))
 
 
 def _canonical_arg(value):
-    """포맷 인자 중 등록된 영어 번역문을 한국어 원문으로 바꾼다.
+    """포맷 인자의 한국어 원문 — tr() 결과와 그 결과를 메시지로 가진 예외만 바꾼다.
 
-    예외 객체는 ``{0}`` 이 ``str(e)`` 로 포맷되므로 메시지가 등록된
-    영어 문자열일 때만 한국어 문자열로 바꾼다. 그 외 값은 그대로 둔다.
+    예외는 메시지만 한국어로 바꾼 사본을 돌려준다. 템플릿의 ``{0}`` /
+    ``{0!r}`` / ``{0!s}`` 가 한국어 모드와 같은 모양(타입명 포함)으로 포맷된다.
     """
-    if isinstance(value, str):
-        return _EN_TO_KO.get(value, value)
+    if isinstance(value, _Tr):
+        return value.ko
     if isinstance(value, BaseException):
-        ko = _EN_TO_KO.get(str(value))
-        if ko is not None:
-            return ko
+        message = str(value)
+        if isinstance(message, _Tr):
+            return _exception_with_korean_message(value, message)
     return value
+
+
+def _exception_with_korean_message(exc: BaseException, message: "_Tr"):
+    try:
+        clone = type(exc).__new__(type(exc))
+        clone.args = tuple(_canonical_arg(a) for a in exc.args)
+        if hasattr(exc, "__dict__"):
+            clone.__dict__.update(exc.__dict__)
+        if str(clone) == message.ko:
+            return clone
+    except Exception:  # 비표준 생성자/__str__ — 메시지 문자열로 대신한다
+        pass
+    return message.ko
 
 
 def tr_lazy(ko: str, en: str) -> tuple[str, str]:
@@ -90,15 +164,8 @@ def english_enabled() -> bool:
 
 
 def canonical_text(text: str) -> str:
-    """생성물 기록용 한국어 원문 — 등록된 영어 문자열이면 한국어로 되돌린다."""
-    return _EN_TO_KO.get(text, text)
-
-
-def localized_text(text: str) -> str:
-    """이미 포맷된 한국어 문자열의 등록된 영어 대응문을 반환한다."""
-    if _LANG != "en":
-        return text
-    return _KO_TO_EN.get(text, text)
+    """생성물 기록용 한국어 원문 — tr() 결과면 그 원문, 아니면 그대로."""
+    return text.ko if isinstance(text, _Tr) else text
 
 
 def configure_from_argv(argv: list[str] | tuple[str, ...] | None) -> list[str]:
@@ -108,10 +175,9 @@ def configure_from_argv(argv: list[str] | tuple[str, ...] | None) -> list[str]:
     동작해야 하는 이 플래그만 여기서 제거한다. help 텍스트는 언어 설정 후에
     만들어져야 하므로 main 의 가장 앞에서 호출한다.
     """
-    raw = list(sys.argv[1:] if argv is None else argv)
-    env_en = os.environ.get("DEPLOY_LANG", "").strip().lower() == "en"
-    set_language("en" if env_en or "--en" in raw else "ko")
-    return [a for a in raw if a != "--en"]
+    flag_en, rest = _split_en_flag(sys.argv[1:] if argv is None else argv)
+    set_language("en" if _env_wants_english() or flag_en else "ko")
+    return rest
 
 
 YES_ANSWERS = frozenset({"y", "yes"})

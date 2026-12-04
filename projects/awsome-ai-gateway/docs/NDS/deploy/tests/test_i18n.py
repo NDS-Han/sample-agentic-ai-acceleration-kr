@@ -649,12 +649,9 @@ _ECS_OUTPUTS = {
 }
 
 
-def _fresh_registry(monkeypatch, lang: str) -> None:
+def _use_language(lang: str) -> None:
     from deploy import i18n
 
-    # 이전 테스트가 남긴 한↔영 쌍에 기대지 않는다 — 한 번의 CLI 실행과 같은 조건
-    monkeypatch.setattr(i18n, "_EN_TO_KO", {})
-    monkeypatch.setattr(i18n, "_KO_TO_EN", {})
     i18n.set_language(lang)
 
 
@@ -685,7 +682,7 @@ def _run_capture(kind: str, tmp_path: Path, monkeypatch, lang: str):
     from deploy import capture
     from deploy.tests import test_capture as tc
 
-    _fresh_registry(monkeypatch, lang)
+    _use_language(lang)
     try:
         if kind == "ecs-denied":
             _fake_ecs_denied(monkeypatch)
@@ -745,7 +742,7 @@ def test_cli_capture_file_is_byte_identical_in_english(tmp_path, monkeypatch, ca
     monkeypatch.setattr(cli, "GEN_ROOT", tmp_path / "gen")
 
     def run(lang: str) -> tuple[int, bytes, str]:
-        _fresh_registry(monkeypatch, "ko")
+        _use_language("ko")
         _fake_ecs_denied(monkeypatch)
         out = tmp_path / f"captured-{lang}.yaml"
         argv = ["doctor", "--capture", "--target", "ecs", "--env-dir", str(env_dir),
@@ -764,6 +761,148 @@ def test_cli_capture_file_is_byte_identical_in_english(tmp_path, monkeypatch, ca
     assert "채택(cp)하면 삭제되는 yaml 전용 키" in ko_bytes.decode("utf-8")
     assert "yaml-only keys that adopting (cp) would delete" in en_screen
     assert en_bytes == ko_bytes
+
+
+# --- canonical_text: tr() 결과의 한국어 원문은 내용이 아니라 객체가 든다 ----------
+
+def _canonical_in(lang: str, build):
+    from deploy import i18n
+
+    i18n.set_language(lang)
+    try:
+        return i18n.canonical_text(build())
+    finally:
+        i18n.set_language("ko")
+
+
+def test_canonical_text_leaves_plain_data_strings_alone():
+    """L1 — 'chart' 같은 일반 데이터 인자는 같은 영어가 등록돼 있어도 바뀌지 않는다."""
+    from deploy.i18n import tr
+
+    def build():
+        tr("chart 기본값", "chart")  # 같은 프로세스에서 먼저 쓰인 번역
+        return tr("라이브 값: {0}", "live value: {0}", "chart")
+
+    assert _canonical_in("ko", build) == _canonical_in("en", build) == "라이브 값: chart"
+    from deploy import i18n
+    assert i18n.canonical_text("chart") == "chart"
+    assert type(i18n.canonical_text("chart")) is str
+
+
+@pytest.mark.parametrize("conv", ("{0}", "{0!s}", "{0!r}"))
+def test_canonical_text_keeps_exception_conversion(conv):
+    """L2 — 예외 인자는 템플릿의 변환(!r/!s)을 한국어 모드와 같게 유지한다."""
+    from deploy.capture import CaptureError
+    from deploy.i18n import tr
+
+    def build():
+        err = CaptureError(tr("조회 실패", "lookup failed"))
+        return tr("오류 " + conv, "error " + conv, err)
+
+    ko = _canonical_in("ko", build)
+    assert _canonical_in("en", build) == ko
+    if conv == "{0!r}":
+        assert ko == "오류 CaptureError('조회 실패')"
+    else:
+        assert ko == "오류 조회 실패"
+
+
+def test_canonical_text_same_english_different_korean_do_not_collide():
+    """L3 — 영어가 같은 두 번역도 각자의 한국어 원문으로 돌아간다."""
+    from deploy import i18n
+    from deploy.capture import CaptureError
+    from deploy.i18n import tr
+
+    ko_a = "{0} 응답 없음({1}s) — 네트워크/자격증명 확인 필요"
+    ko_b = "{0} 응답 없음({1}s) — 네트워크/자격 확인 필요"
+    en = "{0}: no response ({1}s)"
+    for lang in ("ko", "en"):
+        i18n.set_language(lang)
+        try:
+            first = tr(ko_a, en, "aws", 60)  # 먼저 쓰인 쪽이 이기지 않는다
+            note = tr("조회 실패: {0}", "lookup failed: {0}", CaptureError(tr(ko_b, en, "aws", 60)))
+            assert i18n.canonical_text(first) == "aws 응답 없음(60s) — 네트워크/자격증명 확인 필요"
+            assert i18n.canonical_text(note) == "조회 실패: aws 응답 없음(60s) — 네트워크/자격 확인 필요"
+        finally:
+            i18n.set_language("ko")
+
+
+def test_tr_marker_survives_note_paths():
+    """capture notes 경로 — 직접 append, `or` 폴백, str()/f-string, copy 뒤에도 원문 유지."""
+    import pickle
+
+    from deploy import i18n
+    from deploy.i18n import tr
+
+    i18n.set_language("en")
+    try:
+        unread = "" or tr("읽지 못함", "could not read")
+        assert type(i18n.canonical_text(unread)) is str
+        for value in (unread, str(unread), f"{unread}", copy.copy(unread),
+                      copy.deepcopy(unread), pickle.loads(pickle.dumps(unread))):
+            assert value == "could not read"
+            assert i18n.canonical_text(value) == "읽지 못함"
+        note = tr("추론 근거: {0}.", "inferred from: {0}.", unread)
+        assert note == "inferred from: could not read."
+        assert i18n.canonical_text(note) == "추론 근거: 읽지 못함."
+        # 영어와 한국어가 같으면 표식 없이 일반 문자열 — 원문도 그대로
+        same = tr("{0}", "{0}", "eks")
+        assert type(same) is str and i18n.canonical_text(same) == "eks"
+    finally:
+        i18n.set_language("ko")
+    # 한국어 모드의 tr() 결과는 일반 str 그대로다
+    assert type(tr("읽지 못함", "could not read")) is str
+    assert type(tr("값 {0}", "value {0}", 1)) is str
+
+
+def test_tr_result_dumps_to_yaml_and_json_as_plain_text():
+    """영어 모드 tr() 결과(_Tr)가 yaml/json 덤프에 들어가도 일반 문자열로 쓰인다."""
+    import json
+
+    from deploy import i18n
+    from deploy.i18n import tr
+    from deploy.render.eks import _HelmSafeDumper
+
+    i18n.set_language("en")
+    try:
+        doc = {"note": tr("읽지 못함", "could not read"), "flag": tr("예", "yes")}
+    finally:
+        i18n.set_language("ko")
+    assert yaml.safe_dump(doc, sort_keys=False) == "note: could not read\nflag: 'yes'\n"
+    assert yaml.dump(doc, sort_keys=False) == "note: could not read\nflag: 'yes'\n"
+    assert yaml.dump(doc, Dumper=_HelmSafeDumper, sort_keys=False) == (
+        "note: could not read\nflag: 'yes'\n")
+    assert json.dumps(doc) == '{"note": "could not read", "flag": "yes"}'
+
+
+def test_tr_english_maps_to_one_korean_text():
+    """같은 영어 문구가 다른 한국어 문구 둘에 쓰이지 않는다(화면에서 구분되도록)."""
+    seen: dict[str, tuple[str, str]] = {}
+    clashes = []
+    for path, line, ko, en in _tr_pairs():
+        where = f"{path.relative_to(NDS_ROOT)}:{line}"
+        prev = seen.setdefault(en, (ko, where))
+        if prev[0] != ko:
+            clashes.append(f"{en!r}: {prev[1]} vs {where}")
+    assert clashes == []
+
+
+@pytest.mark.parametrize("argv,expected_lang,expected_rest", (
+    (["--en", "validate"], "en", ["validate"]),
+    (["validate", "--en"], "en", ["validate"]),
+    (["validate", "--", "--en"], "ko", ["validate", "--", "--en"]),
+    (["--en", "validate", "--", "--en", "x"], "en", ["validate", "--", "--en", "x"]),
+))
+def test_configure_from_argv_keeps_en_after_double_dash(monkeypatch, argv, expected_lang, expected_rest):
+    """L7 — `--` 뒤의 `--en` 은 옵션이 아니라 값이므로 제거하지 않는다."""
+    from deploy import i18n
+
+    monkeypatch.delenv("DEPLOY_LANG", raising=False)
+    try:
+        assert i18n.configure_from_argv(argv) == expected_rest
+        assert i18n.language() == expected_lang
+    finally:
+        i18n.set_language("ko")
 
 
 # --- 확인 프롬프트 답변 정책: 영어 y/yes · n/no 만 (양쪽 출력 모드 공통) ----------
