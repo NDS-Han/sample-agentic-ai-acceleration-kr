@@ -1266,7 +1266,8 @@
       "chartHint": "사용자를 클릭하면 모델별 사용량을 볼 수 있습니다",
       "openBreakdown": "{name}: 모델별 사용량 열기",
       "exportCsv": "사용자 × 모델 (CSV)"
-    }
+    },
+    "chartScrollRegion": "{title} 차트 스크롤 영역"
   },
   "analyticsModels": {
     "summaryMeta": "모델 {count}개 · 총 {cost}",

@@ -68,6 +68,19 @@ function texts(node: ReactNode, out: string[] = []): string[] {
   return out;
 }
 
+function hasTypeInsideSelfStart(node: ReactNode, type: unknown, inside = false): boolean {
+  if (Array.isArray(node)) return node.some((n) => hasTypeInsideSelfStart(n, type, inside));
+  if (!isValidElement(node)) return false;
+  const props = node.props as { children?: ReactNode; className?: unknown };
+  const nowInside =
+    inside ||
+    (node.type === 'div' &&
+      typeof props.className === 'string' &&
+      props.className.split(/\s+/).includes('self-start'));
+  if (node.type === type) return inside;
+  return hasTypeInsideSelfStart(props.children, type, nowInside);
+}
+
 async function page(sp: Record<string, string>) {
   const tree = await AnalyticsPage({ searchParams: Promise.resolve(sp) } as never);
   const els = walk(tree);
@@ -142,6 +155,14 @@ describe('분석 페이지 — 조회 불가 구간이면 조회하지 않는다
     const p = await page({ period: '2026-10', group_by: 'model' });
     expect(p.dataSections).toBe(4);
     expect(p.refresh.disabled).toBe(false);
+  });
+
+  it('비용 추이·breakdown 카드는 self-start wrapper 안에 있어 서로의 높이에 늘어나지 않는다', async () => {
+    const tree = await AnalyticsPage({
+      searchParams: Promise.resolve({ period: '2026-10', group_by: 'model' }),
+    } as never);
+    expect(hasTypeInsideSelfStart(tree, CostTrendChart)).toBe(true);
+    expect(hasTypeInsideSelfStart(tree, BreakdownChart)).toBe(true);
   });
 });
 

@@ -273,13 +273,17 @@ export default async function AnalyticsPage(props: AnalyticsPageProps) {
             <ROIMetricsCards filter={filter} latestMonth={effectiveMonth} />
           </Suspense>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Suspense key={`trend-${sectionKey}`} fallback={<SkeletonCard count={1} />}>
-              <CostTrendChart filter={filter} latestMonth={effectiveMonth} />
-            </Suspense>
-            <Suspense key={`breakdown-${sectionKey}`} fallback={<SkeletonCard count={1} />}>
-              <BreakdownChart filter={filter} latestMonth={effectiveMonth} />
-            </Suspense>
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+            <div className="self-start">
+              <Suspense key={`trend-${sectionKey}`} fallback={<SkeletonCard count={1} />}>
+                <CostTrendChart filter={filter} latestMonth={effectiveMonth} />
+              </Suspense>
+            </div>
+            <div className="self-start">
+              <Suspense key={`breakdown-${sectionKey}`} fallback={<SkeletonCard count={1} />}>
+                <BreakdownChart filter={filter} latestMonth={effectiveMonth} />
+              </Suspense>
+            </div>
             {/* 사용자 × 모델 토큰 사용량 — By User 모드 전용, Cost by User 바로 아래 전체 폭.
                 클라이언트가 프록시로 직접 조회하므로 표 조작이 페이지를 다시 그리지 않는다. */}
             {filter.group_by === 'user' && (

@@ -1266,7 +1266,8 @@
       "chartHint": "Click a user for the model breakdown",
       "openBreakdown": "{name}: open model breakdown",
       "exportCsv": "User × model (CSV)"
-    }
+    },
+    "chartScrollRegion": "{title} chart scroll area"
   },
   "analyticsModels": {
     "summaryMeta": "{count} models · {cost} total",
