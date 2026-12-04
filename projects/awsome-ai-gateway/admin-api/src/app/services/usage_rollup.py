@@ -132,6 +132,11 @@ class RollupScope:
     #: 필요한 질의는 billable_only 없이 HAVING 으로 거른다(usage_reads.model_detail).
     billable_only: bool = False
     by_day: bool = False
+    #: 롤업 테이블만 읽는다 — raw usage.usage_logs 를 어떤 분기로도 읽지 않는다(첫 사용량 날짜
+    #: 조회 포함). 신뢰할 롤업이 없는 시간 버킷(대개 진행 중인 현재 시간, 미집계·dirty 시간)은
+    #: 빠지고, 그런 과거 날짜는 fetch_meta 의 delayed_days 로 드러난다. 외부 연동(AICM)처럼
+    #: 게이트웨이 핫 테이블에 부하를 주면 안 되는 읽기용.
+    rollup_only: bool = False
     #: 테스트·벤치가 "오늘"·"지금" 을 고정할 수 있게 둔다. None = 리포팅 tz 의 오늘 / 현재 시각.
     today: date | None = None
     tz: str | None = None
@@ -161,7 +166,8 @@ class RollupScope:
         teams = ",".join(sorted(str(t) for t in self.teams)) if self.teams is not None else "*"
         users = ",".join(sorted(str(u) for u in self.users)) if self.users is not None else "*"
         return (f"{self.start}~{self.end}|t={teams}|u={users}|c={self.client or 'all'}"
-                f"|b={int(self.billable_only)}|d={int(self.by_day)}")
+                f"|b={int(self.billable_only)}|d={int(self.by_day)}"
+                + ("|ro=1" if self.rollup_only else ""))
 
 
 def norm_client(client: str | None) -> str | None:
@@ -199,8 +205,12 @@ def _filters(scope: RollupScope) -> tuple[str, str]:
     return agg_f, raw_f
 
 
-def _class_ctes(by_day: bool) -> str:
-    """날짜·월·시간 버킷 분류 CTE(레지스트리만 읽는다). 데이터 질의와 메타 질의가 공유한다."""
+def _class_ctes(by_day: bool, rollup_only: bool = False) -> str:
+    """날짜·월·시간 버킷 분류 CTE(레지스트리만 읽는다). 데이터 질의와 메타 질의가 공유한다.
+
+    rollup_only 면 첫 사용량 날짜를 usage_logs 에서 찾지 않고 구간 시작일로 둔다 — 첫 사용량
+    이전 날짜는 'h' 로 분류되지만 신뢰 가능한 시간 롤업이 없어 아무것도 읽지 않는다(raw 분기 없음).
+    """
     months = f"""
 r_months AS (
   SELECT m.period, m.covered_through, m.built_at
@@ -220,9 +230,11 @@ r_months AS (
 ),"""
     # 첫 사용량 이전 날짜는 정의상 비어 있다 — 레지스트리가 없어도 읽지 않는다(지연 표시도 없음).
     # min(requested_at) 은 requested_at 인덱스의 끝점 조회 하나다(테이블 크기와 무관).
+    first = ("SELECT CAST(:r_start AS date) AS d" if rollup_only else
+             "SELECT (min(requested_at) AT TIME ZONE :r_tz)::date AS d FROM usage.usage_logs")
     return f"""
 r_first AS (
-  SELECT (min(requested_at) AT TIME ZONE :r_tz)::date AS d FROM usage.usage_logs
+  {first}
 ),
 r_days AS (
   SELECT g.d::date AS d
@@ -277,15 +289,7 @@ def source_ctes(scope: RollupScope) -> str:
   FROM usage.monthly_aggregates a
   WHERE a.period = ANY(ARRAY(SELECT period FROM r_months)){agg_f}
   UNION ALL""" if not scope.by_day else ""
-    return f"""{_class_ctes(scope.by_day)},
-x AS ({month_branch}
-  SELECT a.date AS day, {_ROLLUP_COLS}
-  FROM usage.daily_aggregates a
-  WHERE a.date = ANY(ARRAY(SELECT d FROM r_src WHERE kind = 'd')){agg_f}
-  UNION ALL
-  SELECT a.date AS day, {_ROLLUP_COLS}
-  FROM usage.hourly_aggregates a
-  WHERE a.hour_start = ANY(ARRAY(SELECT s FROM r_bk WHERE good)){agg_f}
+    raw_branch = "" if scope.rollup_only else f"""
   UNION ALL
   -- raw: 신뢰 가능한 롤업이 없는 시간 버킷만, 버킷 하나씩 requested_at 범위 스캔.
   SELECT r.*
@@ -303,7 +307,16 @@ x AS ({month_branch}
     FROM usage.usage_logs l
     WHERE l.requested_at >= bk.s AND l.requested_at < bk.e{raw_f}
     GROUP BY l.user_id, l.team_id, l.dept_id, l.model_alias, COALESCE(l.client, 'other'), l.status
-  ) r
+  ) r"""
+    return f"""{_class_ctes(scope.by_day, scope.rollup_only)},
+x AS ({month_branch}
+  SELECT a.date AS day, {_ROLLUP_COLS}
+  FROM usage.daily_aggregates a
+  WHERE a.date = ANY(ARRAY(SELECT d FROM r_src WHERE kind = 'd')){agg_f}
+  UNION ALL
+  SELECT a.date AS day, {_ROLLUP_COLS}
+  FROM usage.hourly_aggregates a
+  WHERE a.hour_start = ANY(ARRAY(SELECT s FROM r_bk WHERE good)){agg_f}{raw_branch}
 )"""
 
 
@@ -355,7 +368,7 @@ async def fetch_meta(session: AsyncSession, scope: RollupScope) -> ReadMeta:
     레지스트리만 읽는다(usage_logs 를 보지 않는다) — 데이터 질의와 별도 문장이지만 같은
     트랜잭션이라 대개 같은 시점이다(READ COMMITTED 라 문장마다 스냅샷은 다를 수 있다 — 표시용).
     """
-    sql = _META_SQL_TMPL.format(ctes=_class_ctes(scope.by_day).lstrip())
+    sql = _META_SQL_TMPL.format(ctes=_class_ctes(scope.by_day, scope.rollup_only).lstrip())
     row = (await session.execute(text(sql), bind(scope))).one()
     return ReadMeta(data_as_of=row.as_of, delayed_days=list(row.delayed or []))
 

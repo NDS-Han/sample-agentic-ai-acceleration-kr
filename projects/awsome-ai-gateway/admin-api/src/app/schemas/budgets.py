@@ -219,19 +219,35 @@ class UsageByAppResponse(BaseModel):
     apps: list[UsageByAppItem]
 
 
+# 금액을 str 로 두는 이유: read_cache 의 jsonable_encoder 가 Decimal 을 float 로 바꾼다.
 class UsageByUserAppItem(BaseModel):
+    """One (user, app) row. Amounts are decimal strings: `used_usd` (model + web-search cost) is
+    "0" when the user has no usage for that app in the period (otherwise 6 decimals);
+    `limit_usd` has 4 decimals: "0.0000" means the gateway blocks the user outright (no team,
+    or the team has no budget), null means no cap applies. For past periods `limit_usd` is an
+    approximation (current team and current app-group cap are used)."""
+
     user_id: str
     email: str | None = None
     is_active: bool
     client: str
-    used_usd: Decimal
-    call_count: int = 0
-    limit_usd: Decimal | None = None
+    used_usd: str
+    limit_usd: str | None = None
 
 
 class UsageByUserAppResponse(BaseModel):
     period: str
     generated_at: str
+    data_as_of: str | None = Field(
+        None, description="Latest rollup time used. Usage is read from rollups only, so hours "
+                          "not yet aggregated (including the hour in progress) are not included.")
+    delayed_days: list[str] = Field(
+        default_factory=list,
+        description="Past days (YYYY-MM-DD) whose rollup is not ready; their usage is missing "
+                    "from used_usd until aggregated. Normally empty.")
+    total: int
+    limit: int
+    offset: int
     items: list[UsageByUserAppItem]
 
 

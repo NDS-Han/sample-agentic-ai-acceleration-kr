@@ -97,7 +97,7 @@ def test_flag_on_routes_commit_before_response(monkeypatch):
 
     app = _app(monkeypatch, True)
     aicm = [r for r in app.routes if isinstance(r, APIRoute) and r.path.startswith("/aicm/v1")]
-    assert len(aicm) == 25  # admin mirror 만 — legacy 는 제거됨(aicm-legacy-cleanup)
+    assert len(aicm) == 26  # admin mirror 만 — legacy 는 제거됨(aicm-legacy-cleanup)
     assert all(isinstance(r, CommittingRoute) for r in aicm)
 
 

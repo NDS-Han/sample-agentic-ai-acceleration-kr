@@ -1261,6 +1261,118 @@
         "title": "UsageByAppResponse",
         "type": "object"
       },
+      "UsageByUserAppItem": {
+        "description": "One (user, app) row. Amounts are decimal strings: `used_usd` (model + web-search cost) is\n\"0\" when the user has no usage for that app in the period (otherwise 6 decimals);\n`limit_usd` has 4 decimals: \"0.0000\" means the gateway blocks the user outright (no team,\nor the team has no budget), null means no cap applies. For past periods `limit_usd` is an\napproximation (current team and current app-group cap are used).",
+        "properties": {
+          "client": {
+            "title": "Client",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "limit_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Usd"
+          },
+          "used_usd": {
+            "title": "Used Usd",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "is_active",
+          "client",
+          "used_usd"
+        ],
+        "title": "UsageByUserAppItem",
+        "type": "object"
+      },
+      "UsageByUserAppResponse": {
+        "properties": {
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest rollup time used. Usage is read from rollups only, so hours not yet aggregated (including the hour in progress) are not included.",
+            "title": "Data As Of"
+          },
+          "delayed_days": {
+            "description": "Past days (YYYY-MM-DD) whose rollup is not ready; their usage is missing from used_usd until aggregated. Normally empty.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Delayed Days",
+            "type": "array"
+          },
+          "generated_at": {
+            "title": "Generated At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsageByUserAppItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "generated_at",
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "UsageByUserAppResponse",
+        "type": "object"
+      },
       "UserAllowedModelsResponse": {
         "properties": {
           "managed_by": {
@@ -1818,6 +1930,80 @@
           }
         ],
         "summary": "Aicm Get Usage By App",
+        "tags": [
+          "AICM Admin Mirror",
+          "AICM Admin Mirror"
+        ]
+      }
+    },
+    "/aicm/v1/admin/budgets/usage-by-user-app": {
+      "get": {
+        "description": "Per-user, per-app usage and effective limit for one month.\n\nRows: every active user x each app they are allowed to use (claude-code, cowork), with\nused_usd \"0\" when there is no usage; plus any user x client with usage > 0 in the period,\neven if the user is inactive or the app (e.g. codex) is not allowed. Non-allowed apps never\nget zero rows. Sorted by (user_id, client); paginate with limit/offset, `total` counts all\nrows.\n\n`used_usd` is model + web-search cost. `limit_usd` is the lowest of the per-app, app-group,\npersonal (or team default) and team caps valid for the period; \"0.0000\" means the gateway\nblocks the user outright (no team, or the team has no budget); null means no cap applies.\nFor past periods `limit_usd` is an approximation: budget configs are matched to the period,\nbut the team is the user's current team and the app-group cap is its current value.\n\nUsage is read from rollups only: recent hours not yet aggregated (including the hour in\nprogress) are not included (`data_as_of`), and past days without a rollup are listed in\n`delayed_days`. Team leaders see only their teams.",
+        "operationId": "aicm_get_usage_by_user_app",
+        "parameters": [
+          {
+            "description": "YYYY-MM",
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "description": "YYYY-MM",
+              "title": "Period",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 1000,
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageByUserAppResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "integrationTokenSvc": []
+          }
+        ],
+        "summary": "Aicm Get Usage By User App",
         "tags": [
           "AICM Admin Mirror",
           "AICM Admin Mirror"
