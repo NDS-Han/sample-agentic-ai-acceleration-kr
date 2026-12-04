@@ -39,6 +39,8 @@ from app.schemas.budgets import (
     TeamUserBudgetSummaryPage,
     UsageByAppItem,
     UsageByAppResponse,
+    UsageByUserAppItem,
+    UsageByUserAppResponse,
     UserAppBudgetsResponse,
     UserAppGroupBudgetsResponse,
 )
