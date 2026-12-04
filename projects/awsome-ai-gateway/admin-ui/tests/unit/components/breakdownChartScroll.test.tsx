@@ -65,8 +65,10 @@ describe('BreakdownChartClient 스크롤 높이', () => {
 
     // 32px/행 유지 — 30개면 내부 막대 영역은 960px 다.
     expect(bars).toHaveStyle({ height: '960px' });
-    // 보이는 막대 영역 384px(12행) + 고정 축 30px. 카드는 더 이상 항목 수만큼 커지지 않는다.
-    expect(scroll).toHaveStyle({ height: '414px' });
+    // 보이는 막대 영역 320px(10행) + 고정 축 28px. 카드 전체 높이가
+    // 비용 추이 카드의 자연 높이(약 410px)를 넘지 않게 하는 상한이다.
+    expect(scroll).toHaveStyle({ height: '348px' });
+    expect(fixedAxis).toHaveStyle({ height: '28px' });
     expect(scroll).toHaveAttribute('data-overflowing', 'true');
     expect(scroll).toHaveAttribute('tabindex', '0');
     expect(scroll).toHaveAttribute('aria-label', 'Cost by Model chart scroll area');
@@ -84,7 +86,9 @@ describe('BreakdownChartClient 스크롤 높이', () => {
     const bars = screen.getByTestId('breakdown-bars-content');
 
     expect(bars).toHaveStyle({ height: '160px' });
-    expect(scroll).toHaveStyle({ height: '414px' });
+    // 적은 항목은 뷰포트가 콘텐츠 높이로 줄어든다 — grid stretch 로 카드가
+    // 비용 추이 높이까지 늘어날 때 차트는 위쪽에 붙고 스크롤만 생기지 않는다.
+    expect(scroll).toHaveStyle({ height: '188px' });
     expect(scroll).toHaveAttribute('data-overflowing', 'false');
     expect(screen.queryByTestId('breakdown-bottom-fade')).not.toBeInTheDocument();
   });

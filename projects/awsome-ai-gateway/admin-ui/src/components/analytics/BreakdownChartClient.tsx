@@ -21,8 +21,8 @@ import { CATEGORICAL_PALETTE, useChartTheme } from '@/lib/utils/chartTheme';
 import { requestUserModelDrawer, type UserModelTarget } from './userModel';
 
 const BAR_ROW_HEIGHT = 32;
-const MAX_VISIBLE_BAR_HEIGHT = 384;
-const FIXED_AXIS_HEIGHT = 30;
+const MAX_VISIBLE_BAR_HEIGHT = 320;
+const FIXED_AXIS_HEIGHT = 28;
 
 interface BreakdownChartClientProps {
   labels: string[];
@@ -73,7 +73,8 @@ export function BreakdownChartClient({ labels, values, title, userTargets }: Bre
   // 막대 하나당 고정 높이 — 항목 수에 따라 내부 콘텐츠가 늘어나도 라벨을 건너뛰지 않는다.
   const barAreaHeight = points.length * BAR_ROW_HEIGHT;
   const overflows = barAreaHeight > MAX_VISIBLE_BAR_HEIGHT;
-  const scrollHeight = FIXED_AXIS_HEIGHT + MAX_VISIBLE_BAR_HEIGHT;
+  const visibleBarHeight = Math.min(barAreaHeight, MAX_VISIBLE_BAR_HEIGHT);
+  const scrollHeight = FIXED_AXIS_HEIGHT + visibleBarHeight;
 
   const ticks = niceTicks(points.reduce((m, p) => Math.max(m, p.value), 0));
   const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
@@ -122,10 +123,10 @@ export function BreakdownChartClient({ labels, values, title, userTargets }: Bre
 
   return (
     <div ref={rootRef}>
-      <div className="mb-2 text-center text-sm font-medium">{title}</div>
-      {clickable && (
-        <div className="-mt-1 mb-2 text-center text-xs text-primary">{tu('chartHint')}</div>
-      )}
+      <div className="mb-2 flex flex-wrap items-baseline justify-center gap-x-2 text-center">
+        <div className="text-sm font-medium">{title}</div>
+        {clickable && <div className="text-xs text-primary">{tu('chartHint')}</div>}
+      </div>
       <div className="relative">
         <div
           data-testid="breakdown-scroll-region"
