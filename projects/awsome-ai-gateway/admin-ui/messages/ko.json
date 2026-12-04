@@ -1944,6 +1944,11 @@
     "keyRequests": "요청",
     "keyCost": "비용",
     "noKeys": "발급된 키가 없습니다",
+    "noKeysByStatus": {
+      "ACTIVE": "활성 키가 없습니다",
+      "EXPIRED": "만료된 키가 없습니다",
+      "REVOKED": "폐기된 키가 없습니다"
+    },
     "byModelTitle": "모델별 사용량",
     "colModel": "모델",
     "colTokens": "토큰",

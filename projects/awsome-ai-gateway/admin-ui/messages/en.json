@@ -1944,6 +1944,11 @@
     "keyRequests": "Requests",
     "keyCost": "Cost",
     "noKeys": "No keys issued",
+    "noKeysByStatus": {
+      "ACTIVE": "No active keys",
+      "EXPIRED": "No expired keys",
+      "REVOKED": "No revoked keys"
+    },
     "byModelTitle": "Usage by model",
     "colModel": "Model",
     "colTokens": "Tokens",
