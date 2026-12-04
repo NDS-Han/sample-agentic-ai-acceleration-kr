@@ -25,6 +25,22 @@ render는 admin-api env로 `AICM_API_ENABLED` 와 `COGNITO_FEDERATED_PROVIDER_NA
 - AICM 토큰은 계약의 미러 경로에서 사용합니다. 일반 관리자 JWT와 범용 서비스 토큰은 각 인증 흐름에 맞는 별도의 주소를 사용합니다.
 - 기능이 꺼져 있는 동안 기존 AICM-scoped 토큰은 계속 거부됩니다. 기능을 다시 켜면 만료·폐기되지 않은 토큰은 다시 유효해질 수 있으므로, rollback이 영구 무효화여야 하면 사람 관리자가 `DELETE /admin/service-tokens/{token_id}` 로 필요한 계보를 폐기하고 재활성화 전에 남은 scope/CIDR을 검토합니다.
 
+### 네트워크 경로와 VPN 라우팅 — 수동 관리 (terraform 대상 아님)
+
+AICM 서버(DSK Private Cloud VM, 예: `10.166.227.29`)는 DSK 프록시를 경유하지 않고 AWS와 **직접** 통신합니다. 이 경로가 성립하려면 AWS 측에 서버 대역으로의 리턴 라우트가 필요한데, 대상 리소스인 VPN 연결(`SSIR-PaloAlto-VPN`, `vpn-0127d5317079256ec`)과 VGW propagation은 **terraform 관리 범위 밖의 수동 운영 인프라**입니다. 따라서 라우팅은 terraform이 아니라 AWS CLI/콘솔로 수동 작업해야 하며, `./deploy apply`는 이 라우팅을 생성하지도 변경하지도 않습니다.
+
+```bash
+# static VPN 연결에 서버 prefix 라우트 추가 (수동, 1회)
+aws ec2 create-vpn-connection-route \
+  --vpn-connection-id vpn-0127d5317079256ec \
+  --destination-cidr-block <aicm-server-ip>/32 --region ap-south-1
+```
+
+- 추가된 라우트는 VGW propagation으로 VPC 라우트 테이블에 자동 전파됩니다(`active` 확인 수 분 소요).
+- 2026-12-02에 `10.166.227.29/32`를 이 방법으로 추가했습니다(DSK Security S/W팀 요청). VPN 연결이 재생성되면 이 라우트는 소실되므로 **재수동 추가가 필요**합니다.
+- Palo Alto는 policy-based VPN이므로, AWS 측 라우팅과 별개로 DSK 측 터널의 encryption domain(proxy ID/traffic selector)에 해당 prefix가 포함돼 있어야 트래픽이 터널을 통과합니다 — DSK 측 책임 영역입니다.
+- 라우팅과 별개로 ALB 보안 그룹 ingress(`gateway.yaml`의 `allowed_cidrs` — terraform/helm 관리)와 서비스 토큰의 `allowed_cidrs`(발급 시 지정)에도 서버 IP가 포함돼 있어야 합니다. 세 가지가 모두 맞아야 연결이 성립합니다.
+
 ## AICM 서비스 토큰 발급
 
 AICM 활성 조건을 충족한 내부 환경에서 진행합니다. `ADMIN_API_URL`에는 해당 환경의 Admin API 기본 주소를, `ADMIN_JWT`에는 로그인한 사람 관리자의 JWT를 설정합니다. 발급 요청은 `POST /admin/service-tokens`로 보냅니다.

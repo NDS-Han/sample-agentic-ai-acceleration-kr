@@ -104,6 +104,22 @@ and review remaining scoped tokens, scopes, and CIDRs before re-enable.
 > (they had zero consumers — AICM manages Cognito directly via AWS SDK and calls only the mirror).
 > Legacy `itg-` tokens no longer authenticate anywhere.
 
+## Network path and VPN routing — manual management (not terraform)
+
+The AICM server (a DSK Private Cloud VM, e.g. `10.166.227.29`) communicates with AWS **directly** — it does not traverse the DSK proxy. For this path to work, AWS needs a return route toward the server prefix. However, the target resources — the VPN connection (`SSIR-PaloAlto-VPN`, `vpn-0127d5317079256ec`) and VGW route propagation — are **manually operated infrastructure outside terraform management**. Routing must therefore be configured manually via AWS CLI/console, not terraform; `./deploy apply` neither creates nor modifies this routing.
+
+```bash
+# Add the server prefix route to the static VPN connection (manual, one-time)
+aws ec2 create-vpn-connection-route \
+  --vpn-connection-id vpn-0127d5317079256ec \
+  --destination-cidr-block <aicm-server-ip>/32 --region ap-south-1
+```
+
+- Added routes propagate automatically into the VPC route tables via VGW propagation (takes a few minutes to become `active`).
+- On 2026-12-02, `10.166.227.29/32` was added this way (requested by the DSK Security SW team). If the VPN connection is ever recreated, this route is lost and **must be re-added manually**.
+- Palo Alto is a policy-based VPN: independently of AWS-side routing, the tunnel's encryption domain (proxy IDs / traffic selectors) on the DSK side must include the prefix, or traffic will not pass through the tunnel — this is DSK's responsibility.
+- Independently of routing, the server IP must also be present in both the ALB security group ingress (`allowed_cidrs` in `gateway.yaml` — terraform/helm managed) and the service token's `allowed_cidrs` (set at issuance). All three must be correct for connectivity to work.
+
 ## Issue an AICM service token
 
 Use an internal environment where AICM activation is complete. Set `ADMIN_API_URL` to the Admin API base URL for that environment and `ADMIN_JWT` to the JWT of a signed-in human administrator. Send the issuance request to `POST /admin/service-tokens`.

@@ -171,3 +171,5 @@ node_modules
 
 # 로컬 리뷰 산출물 (kiro/opus diff·로그)
 .review-tmp/
+deployment/gateway.merged-*.yaml
+deployment/terraform/**/tfplan
