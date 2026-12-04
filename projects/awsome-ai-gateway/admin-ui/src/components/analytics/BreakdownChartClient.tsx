@@ -20,6 +20,10 @@ import type { ModelBreakdown, TeamBreakdown } from '@/types/entities';
 import { CATEGORICAL_PALETTE, useChartTheme } from '@/lib/utils/chartTheme';
 import { requestUserModelDrawer, type UserModelTarget } from './userModel';
 
+const BAR_ROW_HEIGHT = 32;
+const MAX_VISIBLE_BAR_HEIGHT = 320;
+const FIXED_AXIS_HEIGHT = 28;
+
 interface BreakdownChartClientProps {
   labels: string[];
   values: number[];
@@ -66,11 +70,17 @@ export function BreakdownChartClient({ labels, values, title, userTargets }: Bre
   const yAxisWidth = Math.max(72, Math.round(maxChars * 6.4) + 12);
   const formatLabel = (label: string) =>
     label.length > LABEL_MAX_CHARS ? `${label.slice(0, LABEL_MAX_CHARS - 1)}…` : label;
-  // 막대 하나당 고정 높이 — 항목 수에 따라 차트가 늘어나 라벨을 건너뛰지 않는다.
-  const chartHeight = Math.max(160, points.length * 32 + 40);
+  // 막대 하나당 고정 높이 — 항목 수에 따라 내부 콘텐츠가 늘어나도 라벨을 건너뛰지 않는다.
+  const barAreaHeight = points.length * BAR_ROW_HEIGHT;
+  const overflows = barAreaHeight > MAX_VISIBLE_BAR_HEIGHT;
+  const visibleBarHeight = Math.min(barAreaHeight, MAX_VISIBLE_BAR_HEIGHT);
+  const scrollHeight = FIXED_AXIS_HEIGHT + visibleBarHeight;
 
   const ticks = niceTicks(points.reduce((m, p) => Math.max(m, p.value), 0));
   const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
+  const xDomain = [0, ticks[ticks.length - 1]] as const;
+  const formatTick = (v: number | string) => fmtUsdTick(Number(v), step);
+  const chartMargin = { top: 0, right: 16, left: 0, bottom: 0 };
 
   // By User 모드의 이름 tick — 키보드(Enter/Space)로도 열리도록 버튼 역할.
   const renderUserTick = (props: {
@@ -113,65 +123,114 @@ export function BreakdownChartClient({ labels, values, title, userTargets }: Bre
 
   return (
     <div ref={rootRef}>
-      <div className="mb-2 text-center text-sm font-medium">{title}</div>
-      {clickable && (
-        <div className="-mt-1 mb-2 text-center text-xs text-primary">{tu('chartHint')}</div>
-      )}
-      <ResponsiveContainer width="100%" height={chartHeight}>
-        <BarChart
-          data={points}
-          layout="vertical"
-          margin={{ top: 4, right: 16, left: 0, bottom: 0 }}
+      <div className="mb-2 flex flex-wrap items-baseline justify-center gap-x-2 text-center">
+        <div className="text-sm font-medium">{title}</div>
+        {clickable && <div className="text-xs text-primary">{tu('chartHint')}</div>}
+      </div>
+      <div className="relative">
+        <div
+          data-testid="breakdown-scroll-region"
+          data-overflowing={overflows}
+          role="region"
+          tabIndex={0}
+          aria-label={t('chartScrollRegion', { title })}
+          className={`overflow-x-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset ${
+            overflows ? 'overflow-y-auto' : 'overflow-y-hidden'
+          }`}
+          style={{ height: scrollHeight }}
         >
-          <CartesianGrid horizontal={false} stroke={theme.grid} />
-          <XAxis
-            type="number"
-            ticks={ticks}
-            domain={[0, ticks[ticks.length - 1]]}
-            tickFormatter={(v) => fmtUsdTick(Number(v), step)}
-            tick={{ fontSize: 11, fill: theme.textMuted }}
-            axisLine={{ stroke: theme.grid }}
-            tickLine={false}
+          <div style={{ height: FIXED_AXIS_HEIGHT + barAreaHeight }}>
+            <div
+              data-testid="breakdown-fixed-axis"
+              className="sticky top-0 z-10 border-b border-border bg-card"
+              style={{ height: FIXED_AXIS_HEIGHT }}
+            >
+              <ResponsiveContainer width="100%" height={FIXED_AXIS_HEIGHT}>
+                <BarChart data={points} layout="vertical" margin={chartMargin} tabIndex={-1}>
+                  <XAxis
+                    type="number"
+                    height={FIXED_AXIS_HEIGHT}
+                    ticks={ticks}
+                    domain={xDomain}
+                    allowDataOverflow
+                    tickFormatter={formatTick}
+                    tick={{ fontSize: 11, fill: theme.textMuted }}
+                    axisLine={{ stroke: theme.grid }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="label"
+                    width={yAxisWidth}
+                    tick={false}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <div data-testid="breakdown-bars-content" style={{ height: barAreaHeight }}>
+              <ResponsiveContainer width="100%" height={barAreaHeight}>
+                <BarChart data={points} layout="vertical" margin={chartMargin}>
+                  <CartesianGrid horizontal={false} stroke={theme.grid} />
+                  <XAxis
+                    hide
+                    type="number"
+                    ticks={ticks}
+                    domain={xDomain}
+                    allowDataOverflow
+                    tickFormatter={formatTick}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="label"
+                    interval={0}
+                    width={yAxisWidth}
+                    tickFormatter={clickable ? undefined : formatLabel}
+                    tick={clickable ? renderUserTick : { fontSize: 11, fill: theme.textMuted }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(127,127,127,0.10)' }}
+                    formatter={(value) => [fmtUsdExact(Number(value)), t('costUsd')]}
+                    contentStyle={{
+                      background: theme.surface,
+                      border: '1px solid hsl(var(--border))',
+                      borderRadius: 8,
+                      fontSize: 12,
+                    }}
+                    // 다크에서 기본 항목 텍스트가 검정으로 남아 배경과 충돌한다 —
+                    // 라벨/값 모두 테마 해석값으로 명시한다.
+                    labelStyle={{ color: theme.text }}
+                    itemStyle={{ color: theme.text }}
+                  />
+                  {/* 막대마다 카테고리 색 — 항목 구분 또렷. 축 눈금이 $ 단위라
+                      예전 하단의 'Item'/'USD' 모서리 라벨은 두지 않는다. */}
+                  <Bar
+                    dataKey="value"
+                    radius={[0, 6, 6, 0]}
+                    barSize={18}
+                    onClick={clickable ? (_data, index) => openUser(index) : undefined}
+                    cursor={clickable ? 'pointer' : undefined}
+                  >
+                    {points.map((_, i) => (
+                      <Cell key={i} fill={CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+        {overflows && (
+          <div
+            data-testid="breakdown-bottom-fade"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent"
           />
-          <YAxis
-            type="category"
-            dataKey="label"
-            interval={0}
-            width={yAxisWidth}
-            tickFormatter={clickable ? undefined : formatLabel}
-            tick={clickable ? renderUserTick : { fontSize: 11, fill: theme.textMuted }}
-            axisLine={false}
-            tickLine={false}
-          />
-          <Tooltip
-            cursor={{ fill: 'rgba(127,127,127,0.10)' }}
-            formatter={(value) => [fmtUsdExact(Number(value)), t('costUsd')]}
-            contentStyle={{
-              background: theme.surface,
-              border: '1px solid hsl(var(--border))',
-              borderRadius: 8,
-              fontSize: 12,
-            }}
-            // 다크에서 기본 항목 텍스트가 검정으로 남아 배경과 충돌한다 —
-            // 라벨/값 모두 테마 해석값으로 명시한다.
-            labelStyle={{ color: theme.text }}
-            itemStyle={{ color: theme.text }}
-          />
-          {/* 막대마다 카테고리 색 — 항목 구분 또렷. 축 눈금이 $ 단위라
-              예전 하단의 'Item'/'USD' 모서리 라벨은 두지 않는다. */}
-          <Bar
-            dataKey="value"
-            radius={[0, 6, 6, 0]}
-            barSize={18}
-            onClick={clickable ? (_data, index) => openUser(index) : undefined}
-            cursor={clickable ? 'pointer' : undefined}
-          >
-            {points.map((_, i) => (
-              <Cell key={i} fill={CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length]} />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
+        )}
+      </div>
     </div>
   );
 }

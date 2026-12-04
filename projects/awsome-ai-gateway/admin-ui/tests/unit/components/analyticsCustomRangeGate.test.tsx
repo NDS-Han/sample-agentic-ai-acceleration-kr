@@ -68,6 +68,39 @@ function texts(node: ReactNode, out: string[] = []): string[] {
   return out;
 }
 
+function containsType(node: ReactNode, type: unknown): boolean {
+  if (Array.isArray(node)) return node.some((n) => containsType(n, type));
+  if (!isValidElement(node)) return false;
+  if (node.type === type) return true;
+  return containsType((node.props as { children?: ReactNode }).children, type);
+}
+
+function chartGrid(tree: ReactNode): ReactElement | undefined {
+  return walk(tree).find((e) => {
+    if (e.type !== 'div') return false;
+    const className = (e.props as { className?: unknown }).className;
+    return (
+      typeof className === 'string' &&
+      className.includes('grid') &&
+      containsType((e.props as { children?: ReactNode }).children, CostTrendChart) &&
+      containsType((e.props as { children?: ReactNode }).children, BreakdownChart)
+    );
+  });
+}
+
+function hasTypeInsideSelfStart(node: ReactNode, type: unknown, inside = false): boolean {
+  if (Array.isArray(node)) return node.some((n) => hasTypeInsideSelfStart(n, type, inside));
+  if (!isValidElement(node)) return false;
+  const props = node.props as { children?: ReactNode; className?: unknown };
+  const nowInside =
+    inside ||
+    (node.type === 'div' &&
+      typeof props.className === 'string' &&
+      props.className.split(/\s+/).includes('self-start'));
+  if (node.type === type) return inside;
+  return hasTypeInsideSelfStart(props.children, type, nowInside);
+}
+
 async function page(sp: Record<string, string>) {
   const tree = await AnalyticsPage({ searchParams: Promise.resolve(sp) } as never);
   const els = walk(tree);
@@ -142,6 +175,17 @@ describe('분석 페이지 — 조회 불가 구간이면 조회하지 않는다
     const p = await page({ period: '2026-10', group_by: 'model' });
     expect(p.dataSections).toBe(4);
     expect(p.refresh.disabled).toBe(false);
+  });
+
+  it('비용 추이·breakdown 카드는 기본 grid stretch 배치라 짧은 breakdown 이 추이 높이에 맞춰진다', async () => {
+    const tree = await AnalyticsPage({
+      searchParams: Promise.resolve({ period: '2026-10', group_by: 'model' }),
+    } as never);
+    const grid = chartGrid(tree);
+    expect(grid).toBeDefined();
+    expect((grid!.props as { className?: string }).className).not.toMatch(/\bitems-start\b/);
+    expect(hasTypeInsideSelfStart(tree, CostTrendChart)).toBe(false);
+    expect(hasTypeInsideSelfStart(tree, BreakdownChart)).toBe(false);
   });
 });
 
