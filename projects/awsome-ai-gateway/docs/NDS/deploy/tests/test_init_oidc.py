@@ -70,8 +70,14 @@ EXT_ANSWERS = {
 }
 
 
+def _confirm_via_fake(questionary, message, default=False, **kw):
+    """cli.confirm_yes_no 대역 — 가짜 questionary 의 confirm 이 스크립트된 답을 준다."""
+    return questionary.confirm(message, default=default, **kw)
+
+
 def _doc(monkeypatch, answers: dict, existing: dict | None = None) -> dict:
     monkeypatch.setattr(cli, "_questionary", lambda: FakeQ(answers))
+    monkeypatch.setattr(cli, "confirm_yes_no", _confirm_via_fake)
     monkeypatch.setattr(cli, "_aws_account_id",
                         lambda *a, **k: "123456789012")
     return cli._collect_doc(existing)

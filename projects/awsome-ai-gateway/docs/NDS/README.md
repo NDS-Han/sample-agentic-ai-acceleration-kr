@@ -110,6 +110,16 @@ Claude Code, Cowork, Codex를 연결하는 NDS Gateway의 배포·운영 문서�
                      #   --plan: 홉 계획·애드온 버전만 출력
 ```
 
+화면 출력은 기본 한국어입니다. 영어로 보려면 `./deploy --en <command>`처럼
+명령 어디에나 `--en`을 붙이거나 `DEPLOY_LANG=en`을 설정하세요. 생성되는
+파일과 실행 명령은 언어 설정과 무관하게 동일합니다.
+
+확인 프롬프트(`... [y/N]` / `[Y/n]`)는 출력 언어와 관계없이 영어 답변만
+받습니다 — `y`/`yes`는 진행, `n`/`no`는 중단(대소문자·앞뒤 공백 무시),
+Enter만 누르면 대문자로 표시된 기본값입니다. `예`/`아니오`/`ㅇ`/`ㄴ`은 받지
+않습니다(진행으로 처리하지 않고 다시 묻거나, `upgrade eks`처럼 중단합니다).
+`-y`/`--yes`는 이전과 같이 확인을 건너뜁니다.
+
 `teardown`은 apply가 소유하는 것만 지웁니다 — compose는 컨테이너+네트워크
 (`--purge`로 볼륨=DB까지), ecs는 terraform이 만든 AWS 리소스 전부
 (deletion protection이 켜진 티어는 해제 후 삭제), eks는 helm release만 —

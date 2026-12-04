@@ -71,3 +71,15 @@ NDS Gateway connects Claude Code, Cowork, and Codex to a managed model gateway. 
 | EKS | New Kubernetes deployments and larger workloads | EKS infrastructure and the gateway Helm release |
 
 Use `./deploy bootstrap` for a new managed environment, `./deploy doctor --capture` to adopt an existing environment, and `./deploy apply --plan` to review a change before applying it.
+
+Deploy CLI output is Korean by default. Add `--en` anywhere in the command
+(`./deploy --en doctor`, or equivalently after the subcommand) or set
+`DEPLOY_LANG=en` to show all screen output in English. Generated files and the
+commands the deployer runs are identical in both language modes.
+
+Confirmation prompts (`... [y/N]` / `[Y/n]`) accept English answers only, in
+both language modes: `y`/`yes` to proceed, `n`/`no` to stop (case-insensitive,
+surrounding spaces ignored), and Enter alone picks the capitalized default.
+Korean answers (`예`/`아니오`/`ㅇ`/`ㄴ`) are not accepted: the prompt asks again,
+or stops in the case of `upgrade eks`, and never treats them as yes. `-y`/`--yes`
+still skips confirmation as before.

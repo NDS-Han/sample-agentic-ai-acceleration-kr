@@ -29,6 +29,7 @@ import yaml
 
 from .bootstrap import EKS_SERVICES
 from .schema import GatewayConfig
+from .i18n import tr
 
 
 def _q(argv: list[str], *, cwd: Path | None = None,
@@ -38,15 +39,15 @@ def _q(argv: list[str], *, cwd: Path | None = None,
         return subprocess.run(argv, cwd=cwd, input=input,
                               capture_output=True, text=True, timeout=timeout)
     except FileNotFoundError:
-        raise SystemExit(f"{argv[0]} 명령을 못 찾았습니다 — PATH 확인 필요")
+        raise SystemExit(tr('{0} 명령을 못 찾았습니다 — PATH 확인 필요', 'Command {0} not found — check PATH', argv[0]))
     except subprocess.TimeoutExpired:
-        raise SystemExit(f"{argv[0]} 타임아웃({timeout}s): {' '.join(argv[:4])}")
+        raise SystemExit(tr('{0} 타임아웃({1}s): {2}', '{0} timed out ({1}s): {2}', argv[0], timeout, ' '.join(argv[:4])))
 
 
 def _head_tag(repo_root: Path) -> str:
     r = _q(["git", "rev-parse", "--short=8", "HEAD"], cwd=repo_root)
     if r.returncode != 0 or not r.stdout.strip():
-        raise SystemExit("git HEAD 조회 실패 — 이미지 태그를 만들 수 없습니다")
+        raise SystemExit(tr('git HEAD 조회 실패 — 이미지 태그를 만들 수 없습니다', 'git HEAD lookup failed — Unable to create image tag'))
     return r.stdout.strip()
 
 
@@ -74,9 +75,9 @@ def detect_rebuilds(cfg: GatewayConfig, repo_root: Path,
             continue
         changed = _ctx_changed(repo_root, pin, ctx)
         if changed is True:
-            want[helm_key] = f"{pin}→HEAD 변경"
+            want[helm_key] = tr("{0}→HEAD 변경", "{0}→HEAD changed", pin)
         elif changed is None:
-            want[helm_key] = f"핀 {pin or '(없음)'} 비교 불가"
+            want[helm_key] = tr("핀 {0} 비교 불가", "cannot compare pin {0}", pin or tr("(없음)", "(none)"))
     return want
 
 
@@ -103,10 +104,7 @@ def _migration_gate(cfg: GatewayConfig, repo_root: Path,
             "--", "db/versions/"], cwd=repo_root)
     if r.returncode != 0:
         raise SystemExit(
-            f"db/versions/ 에 migration 핀({mig_pin}) 이후 신규 revision 이 "
-            "있습니다 — 스키마부터 배포해야 합니다.\n"
-            "  `./deploy apply --build --all` (migration 포함 전체) 또는 "
-            "deployment/scripts/rebuild-image.sh migration dev 후 재시도")
+            tr('db/versions/ 에 migration 핀({0}) 이후 신규 revision 이 있습니다 — 스키마부터 배포해야 합니다.\n  `./deploy apply --build --all` (migration 포함 전체) 또는 deployment/scripts/rebuild-image.sh migration dev 후 재시도', 'There is a new revision in db/versions/ after the migration pin ({0}) — deploy the schema first.\n  `./deploy apply --build --all` (everything, including migration) or run deployment/scripts/rebuild-image.sh migration dev, then retry', mig_pin))
 
 
 def _ecr_has_tag(repo: str, tag: str, region: str,
@@ -138,8 +136,7 @@ def _registry(cfg: GatewayConfig, region: str) -> tuple[str, str, str | None]:
         from .eks_apply import _aws_account_id  # 늦은 import — 호출 시점 로드
         account = _aws_account_id(region)
         if not account:
-            raise SystemExit("images.registry 미지정 + account 추론 실패 — "
-                             "ECR 대상을 정할 수 없습니다")
+            raise SystemExit(tr('images.registry 미지정 + account 추론 실패 — ECR 대상을 정할 수 없습니다', 'images.registry not specified + account inference failed — Unable to determine ECR target'))
         registry = f"{account}.dkr.ecr.{region}.amazonaws.com"
     m = _ECR_RE.match(registry)
     if m:
@@ -155,16 +152,14 @@ def _push_set(cfg: GatewayConfig, region: str, tag: str,
         pw = _q(["aws", "ecr", "get-login-password",
                  "--region", ecr_region])
         if pw.returncode != 0:
-            raise SystemExit(f"ECR 로그인 실패: {pw.stderr.strip()[:200]}")
+            raise SystemExit(tr('ECR 로그인 실패: {0}', 'ECR login failure: {0}', pw.stderr.strip()[:200]))
         login = _q(["docker", "login", "--username", "AWS",
                     "--password-stdin", registry], input=pw.stdout)
         if login.returncode != 0:
             raise SystemExit(
-                f"docker login 실패: {login.stderr.strip()[:200]}")
+                tr('docker login 실패: {0}', 'docker login failed: {0}', login.stderr.strip()[:200]))
     else:
-        print(f"ⓘ images.registry({registry}) 가 ECR 이 아닙니다 — ECR "
-              "로그인/태그 확인을 건너뜁니다. 대상 레지스트리에 docker "
-              "login 돼 있어야 push 가 성공합니다", file=sys.stderr)
+        print(tr('ⓘ images.registry({0}) 가 ECR 이 아닙니다 — ECR 로그인/태그 확인을 건너뜁니다. 대상 레지스트리에 docker login 돼 있어야 push 가 성공합니다', 'ⓘ images.registry({0}) is not ECR — skipping ECR login/tag checks. push only succeeds if docker is logged in to the target registry', registry), file=sys.stderr)
 
     for helm_key, repo, ctx in EKS_SERVICES:
         if helm_key not in want:
@@ -173,12 +168,10 @@ def _push_set(cfg: GatewayConfig, region: str, tag: str,
         have = (_ecr_has_tag(repo, tag, ecr_region, registry_id)
                 if ecr_region else False)  # 비-ECR 은 존재 확인 불가 → 빌드
         if have is True:
-            print(f"  ⏭ {image} — ECR 에 이미 있음(태그 동일 = 코드 동일) "
-                  "— 빌드 생략, 핀만 갱신", file=sys.stderr)
+            print(tr('  ⏭ {0} — ECR 에 이미 있음(태그 동일 = 코드 동일) — 빌드 생략, 핀만 갱신', '  ⏭ {0} — already in ECR (same tag = same code) — build skipped, pin updated only', image), file=sys.stderr)
             continue
         if have is None:
-            raise SystemExit(f"ECR 조회 실패 — {repo}:{tag} 존재 여부를 알 수 "
-                             "없어 멈춥니다(덮어쓰기 방지)")
+            raise SystemExit(tr('ECR 조회 실패 — {0}:{1} 존재 여부를 알 수 없어 멈춥니다(덮어쓰기 방지)', 'ECR lookup failed — cannot tell whether {0}:{1} exists, stopping (to avoid overwriting)', repo, tag))
         print(f"  🔨 {image} — {want[helm_key]}", file=sys.stderr)
         # cold 빌드(npm install 없음 상태)는 5분을 넘길 수 있다 — admin-ui
         # 캐시 적중도 ~2분이라 git 조회와 같은 타임아웃을 쓰면 스푸리어스 실패.
@@ -186,17 +179,15 @@ def _push_set(cfg: GatewayConfig, region: str, tag: str,
                 "-t", image, str(repo_root / ctx)], cwd=repo_root,
                timeout=1800)
         if r.returncode != 0:
-            raise SystemExit(f"docker build 실패 ({image}): "
-                             f"{(r.stderr or r.stdout or '')[-400:]}")
+            raise SystemExit(tr('docker build 실패 ({0}): {1}', 'docker build failed ({0}): {1}', image, (r.stderr or r.stdout or '')[-400:]))
         r = _q(["docker", "push", image], timeout=900)
         if r.returncode != 0:
             # 동시 apply 레이스 — 상대가 먼저 같은 태그를 push 한 경우 성공.
             if "AlreadyExists" in (r.stderr or ""):
-                print(f"  ⓘ {image} — push 레이스로 이미 존재 — 건너뜀",
+                print(tr('  ⓘ {0} — push 레이스로 이미 존재 — 건너뜀', '  ⓘ {0} — already exists (push race) — skipped', image),
                       file=sys.stderr)
                 continue
-            raise SystemExit(f"docker push 실패 ({image}): "
-                             f"{(r.stderr or r.stdout or '')[-400:]}")
+            raise SystemExit(tr('docker push 실패 ({0}): {1}', 'docker push failed ({0}): {1}', image, (r.stderr or r.stdout or '')[-400:]))
 
 
 _TAG_LINE = re.compile(r"^(\s*)([A-Za-z_][\w]*)\s*:\s*([\"']?)[^#\s]*\3")
@@ -213,7 +204,7 @@ def rewrite_tags(text: str, updates: dict[str, str]) -> str:
     start = next((i for i, l in enumerate(lines)
                   if re.match(r"^images\s*:", l)), None)
     if start is None:
-        raise SystemExit("gateway.yaml 에 images: 섹션이 없습니다")
+        raise SystemExit(tr('gateway.yaml 에 images: 섹션이 없습니다', 'There is no images: section in gateway.yaml'))
     end = next((i for i in range(start + 1, len(lines))
                 if lines[i] and not lines[i][0].isspace()
                 and not lines[i].lstrip().startswith("#")), len(lines))
@@ -257,9 +248,9 @@ def propagate_shared(want: dict[str, str]) -> dict[str, str]:
     scheduler 핀도 반드시 따라간다(values 주석 "adminApi.image.tag 와
     항상 같은 값"). --build/--plan 양쪽에서 쓴다."""
     if "adminApi" in want and "scheduler" not in want:
-        want = {**want, "scheduler": "adminApi 이미지 공유"}
+        want = {**want, "scheduler": tr("adminApi 이미지 공유", "shares the adminApi image")}
     elif "scheduler" in want and "adminApi" not in want:
-        want = {**want, "adminApi": "scheduler 이미지 공유"}
+        want = {**want, "adminApi": tr("scheduler 이미지 공유", "shares the scheduler image")}
     return want
 
 
@@ -291,26 +282,24 @@ def build_and_pin(cfg: GatewayConfig, repo_root: Path, config_path: Path,
         if pin != tag:
             continue
         if not ecr_region:
-            want[helm_key] = "핀=HEAD — 비-ECR 이라 존재 확인 불가"
+            want[helm_key] = tr("핀=HEAD — 비-ECR 이라 존재 확인 불가", "pin=HEAD — cannot check existence because registry is not ECR")
             continue
         have = _ecr_has_tag(repo, tag, ecr_region, registry_id)
         if have is False:
-            want[helm_key] = "핀=HEAD인데 ECR 에 이미지 없음"
+            want[helm_key] = tr("핀=HEAD인데 ECR 에 이미지 없음", "pin=HEAD but image is missing in ECR")
         elif have is None:
-            print(f"⚠ {repo}:{tag} ECR 조회 실패 — 존재 여부를 확인할 수 "
-                  "없어 그대로 진행합니다(없으면 ImagePullBackOff)",
+            print(tr('⚠ {0}:{1} ECR 조회 실패 — 존재 여부를 확인할 수 없어 그대로 진행합니다(없으면 ImagePullBackOff)', '⚠ {0}:{1} ECR lookup failed — cannot check whether it exists, proceeding anyway (if missing: ImagePullBackOff)', repo, tag),
                   file=sys.stderr)
     want = propagate_shared(want)  # ensure 가 adminApi 를 늦게 넣은 경우 추종
 
     if not want:
-        print("ⓘ 빌드할 변경분이 없습니다 — 핀은 그대로 둡니다", file=sys.stderr)
+        print(tr('ⓘ 빌드할 변경분이 없습니다 — 핀은 그대로 둡니다', 'ⓘ No changes to build — pins left as is'), file=sys.stderr)
         return []
 
     dirty = _dirty_ctxs(repo_root, [ctx for k, _, ctx in EKS_SERVICES
                                   if k in want])
     if dirty:
-        print(f"⚠ 미커밋 변경이 있는 빌드 컨텍스트: {', '.join(dirty)} — "
-              f"빌드 내용과 태그({tag})가 어긋납니다. 커밋 후 재실행 권장",
+        print(tr('⚠ 미커밋 변경이 있는 빌드 컨텍스트: {0} — 빌드 내용과 태그({1})가 어긋납니다. 커밋 후 재실행 권장', '⚠ Build context with uncommitted changes: {0} — build content does not match the tag ({1}). Commit and re-run (recommended)', ', '.join(dirty), tag),
               file=sys.stderr)
 
     _push_set(cfg, cfg.aws.region, tag, want, repo_root)
@@ -319,8 +308,7 @@ def build_and_pin(cfg: GatewayConfig, repo_root: Path, config_path: Path,
     # 오염시킨다 — gateway.yaml 처럼 무시된 정본이 관례라 미리 알린다.
     if _q(["git", "ls-files", "--error-unmatch", config_path.name],
           cwd=config_path.parent).returncode == 0:
-        print(f"⚠ {config_path} 는 git 추적 파일입니다 — 핀 갱신이 "
-              "커밋된 파일을 변경합니다", file=sys.stderr)
+        print(tr('⚠ {0} 는 git 추적 파일입니다 — 핀 갱신이 커밋된 파일을 변경합니다', '⚠ {0} is a git-tracked file — pin updates change committed files', config_path), file=sys.stderr)
 
     updates = {k: tag for k in want}
     from .cli import _atomic_write
@@ -330,9 +318,8 @@ def build_and_pin(cfg: GatewayConfig, repo_root: Path, config_path: Path,
         yaml.safe_load(new_text)
     except yaml.YAMLError as exc:
         raise SystemExit(
-            f"핀 갱신 결과가 YAML 로 파싱되지 않습니다 — "
-            f"{config_path} 는 건드리지 않았습니다: {exc}")
+            tr('핀 갱신 결과가 YAML 로 파싱되지 않습니다 — {0} 는 건드리지 않았습니다: {1}', 'Pin update result does not parse as YAML — {0} was left untouched: {1}', config_path, exc))
     _atomic_write(config_path, new_text)
-    print(f"  gateway.yaml 핀 갱신: "
+    print(tr('  gateway.yaml 핀 갱신: ', '  gateway.yaml pin updates: ')
           + ", ".join(f"{k}={t}" for k, t in updates.items()), file=sys.stderr)
     return sorted(updates)

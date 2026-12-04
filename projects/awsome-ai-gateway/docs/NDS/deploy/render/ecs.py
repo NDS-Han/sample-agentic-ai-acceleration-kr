@@ -21,6 +21,7 @@ from ..schema import GatewayConfig
 from ..tiers import ecs_service_sizing as service_sizing
 from ..tiers import effective_cache_spec, effective_db_spec, preset
 from . import common
+from ..i18n import tr
 
 
 def _tf_value(v) -> str:
@@ -40,7 +41,7 @@ def _tf_value(v) -> str:
             f"{k if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]*', str(k)) else json.dumps(str(k), ensure_ascii=False)}"
             f" = {_tf_value(x)}" for k, x in v.items())
         return "{ " + inner + " }"
-    raise TypeError(f"tfvars 변환 미지원 타입: {type(v)}")
+    raise TypeError(tr('tfvars 변환 미지원 타입: {0}', 'Unsupported type for tfvars conversion: {0}', type(v)))
 
 
 def desired_tfvars(cfg: GatewayConfig, extra_vars: dict | None = None) -> dict:
@@ -296,17 +297,13 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
               if v.get("max_count", v["desired_count"]) > v["desired_count"]]
     if scaled:
         notes.append(
-            f"service autoscaling: {', '.join(sorted(scaled))} 에 CPU 60%/Mem 70% "
-            f"target-tracking 정책이 붙습니다 (상한=max_count — deploy.sizing 으로 조정). "
-            f"싱글톤 워커·admin-ui·scheduler 는 min=max=desired 로 핀됩니다.")
+            tr('service autoscaling: {0} 에 CPU 60%/Mem 70% target-tracking 정책이 붙습니다 (상한=max_count — deploy.sizing 으로 조정). 싱글톤 워커·admin-ui·scheduler 는 min=max=desired 로 핀됩니다.', 'service autoscaling: CPU 60%/Mem 70% target-tracking policies are attached to {0} (upper limit=max_count — adjust with deploy.sizing). Singleton worker·admin-ui·scheduler are pinned to min=max=desired.', ', '.join(sorted(scaled))))
     t = preset(cfg.deploy.size_tier)
     eff_db, eff_cache = effective_db_spec(cfg), effective_cache_spec(cfg)
     t_db_mode = "serverless" if t.db_mode == "rds-serverless" else "provisioned"
     if eff_db["mode"] != t_db_mode:
         notes.append(
-            f"⚠ infra.db.mode={eff_db['mode']} — tier 기본({t_db_mode})과 다른 모드 "
-            f"전환은 리소스 재생성급 변경입니다. 기존 배포면 데이터 이관 절차를 먼저 "
-            f"확인하세요.")
+            tr('⚠ infra.db.mode={0} — tier 기본({1})과 다른 모드 전환은 리소스 재생성급 변경입니다. 기존 배포면 데이터 이관 절차를 먼저 확인하세요.', '⚠ infra.db.mode={0} — switching to a mode other than the tier default ({1}) is a resource-recreating change. For an existing deployment, check the data migration procedure first.', eff_db['mode'], t_db_mode))
     ic = cfg.infra.cache
     if cfg.infra.db.min_acu is not None or cfg.infra.db.max_acu is not None or \
             cfg.infra.db.instance_class or cfg.infra.db.mode or ic.mode or \
@@ -317,42 +314,25 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
                  if eff_cache["mode"] == "cluster"
                  else f"{eff_cache['num_clusters']}node")
         notes.append(
-            f"infra.db/cache override 적용 — 실효: db={eff_db['mode']} "
-            f"({eff_db.get('min_acu')}~{eff_db.get('max_acu')} ACU 또는 "
-            f"{eff_db['instance_class']}), cache={eff_cache['mode']} "
-            f"{eff_cache['node_type']} {_topo}")
+            tr('infra.db/cache override 적용 — 실효: db={0} ({1}~{2} ACU 또는 {3}), cache={4} {5} {6}', 'infra.db/cache override applied — effective: db={0} ({1}~{2} ACU or {3}), cache={4} {5} {6}', eff_db['mode'], eff_db.get('min_acu'), eff_db.get('max_acu'), eff_db['instance_class'], eff_cache['mode'], eff_cache['node_type'], _topo))
     if not cfg.aws.allowed_roles:
         notes.append(
-            "CLI 로그인(STS 경로): aws.allowed_roles 가 비어 있어 allowed_iam_roles=[] "
-            "으로 렌더했습니다 — gateway-cli 로그인이 fail-closed(403)로 전부 거부됩니다. "
-            "쓰려면 gateway.yaml 의 aws.allowed_roles 를 채우세요.")
+            tr('CLI 로그인(STS 경로): aws.allowed_roles 가 비어 있어 allowed_iam_roles=[] 으로 렌더했습니다 — gateway-cli 로그인이 fail-closed(403)로 전부 거부됩니다. 쓰려면 gateway.yaml 의 aws.allowed_roles 를 채우세요.', 'CLI login (STS path): aws.allowed_roles is empty, so allowed_iam_roles=[] was rendered — every gateway-cli login is rejected fail-closed (403). To use it, fill in aws.allowed_roles in gateway.yaml.'))
     if cfg.features.web_search:
         notes.append(
-            "web_search: apply 시 AgentCore Gateway(us-east-1)를 멱등 프로비저닝하고 "
-            "URL 을 agentcore_gateway_url 로 tfvars 에 기록합니다 — boto3 필요. "
-            "routing_profiles.web_search_enabled DB 행은 별도로 필요합니다(admin-ui /models).")
+            tr('web_search: apply 시 AgentCore Gateway(us-east-1)를 멱등 프로비저닝하고 URL 을 agentcore_gateway_url 로 tfvars 에 기록합니다 — boto3 필요. routing_profiles.web_search_enabled DB 행은 별도로 필요합니다(admin-ui /models).', 'web_search: apply idempotently provisions an AgentCore Gateway (us-east-1) and writes the URL to tfvars as agentcore_gateway_url — boto3 required. A routing_profiles.web_search_enabled DB row is also required (admin-ui /models).'))
     if cfg.features.pricing_lambda:
         notes.append(
-            "pricing_lambda: apply 가 role+함수를 boto3 로 멱등 보장하고 "
-            "litellm_pricing_lambda tfvars 로 task env·invoke 권한을 엽니다 — "
-            "함수 삭제만 terraform 범위 밖입니다 (teardown 이 별도 정리).")
+            tr('pricing_lambda: apply 가 role+함수를 boto3 로 멱등 보장하고 litellm_pricing_lambda tfvars 로 task env·invoke 권한을 엽니다 — 함수 삭제만 terraform 범위 밖입니다 (teardown 이 별도 정리).', 'pricing_lambda: apply idempotently ensures the role+function with boto3, and the litellm_pricing_lambda tfvar enables the task env and invoke permission — only function deletion is outside terraform (teardown handles it separately).'))
     if cfg.features.bi_insight:
         notes.append(
-            "bi_insight: apply 가 enable_chat_agent/db_tools tfvars 로 "
-            "module.agentcore_runtime+chat-reader-pw task def 를 만들고 "
-            "provision_agentcore_chatagent.py 로 Runtime·비밀번호를 멱등 "
-            "동기화합니다 — ARN 은 agentcore_runtime_arn tfvars 로 기록됩니다 "
-            "(boto3 agentcore/ecs/secretsmanager 권한 필요. Runtime 리전은 "
-            "ECR 과 같아야 하므로 CHAT_AGENT_REGION 을 배포 리전과 정렬하십시오).")
+            tr('bi_insight: apply 가 enable_chat_agent/db_tools tfvars 로 module.agentcore_runtime+chat-reader-pw task def 를 만들고 provision_agentcore_chatagent.py 로 Runtime·비밀번호를 멱등 동기화합니다 — ARN 은 agentcore_runtime_arn tfvars 로 기록됩니다 (boto3 agentcore/ecs/secretsmanager 권한 필요. Runtime 리전은 ECR 과 같아야 하므로 CHAT_AGENT_REGION 을 배포 리전과 정렬하십시오).', 'bi_insight: apply creates module.agentcore_runtime+chat-reader-pw task def via the enable_chat_agent/db_tools tfvars and idempotently syncs the Runtime/password with provision_agentcore_chatagent.py — the ARN is recorded in the agentcore_runtime_arn tfvar (requires boto3 agentcore/ecs/secretsmanager permissions. The Runtime region must match ECR, so align CHAT_AGENT_REGION with your deployment region).'))
     if cfg.domain.mode == "cloudfront-temp":
         notes.append(
-            "domain.mode=cloudfront-temp: ecs 경로에 CloudFront 모듈이 없어 domain=none "
-            "으로 렌더했습니다 — 임시 HTTPS 는 route53-acm 또는 ALB DNS+HTTP 를 쓰십시오.")
+            tr('domain.mode=cloudfront-temp: ecs 경로에 CloudFront 모듈이 없어 domain=none 으로 렌더했습니다 — 임시 HTTPS 는 route53-acm 또는 ALB DNS+HTTP 를 쓰십시오.', 'domain.mode=cloudfront-temp: There is no CloudFront module in the ecs path, so it was rendered as domain=none — For temporary HTTPS, use route53-acm or ALB DNS+HTTP.'))
     if cfg.oidc.enabled:
         notes.append(
-            "oidc: ecs 경로는 Cognito user pool 을 생성하고 그 출력(issuer/client_id/hosted UI)을 "
-            "OIDC 소스로 씁니다 — gateway.yaml 의 issuer_url/client_id 값은 무시됩니다. "
-            "외부 IdP 연동은 아직 미지원입니다.")
+            tr('oidc: ecs 경로는 Cognito user pool 을 생성하고 그 출력(issuer/client_id/hosted UI)을 OIDC 소스로 씁니다 — gateway.yaml 의 issuer_url/client_id 값은 무시됩니다. 외부 IdP 연동은 아직 미지원입니다.', 'oidc: the ecs path creates a Cognito user pool and uses its outputs (issuer/client_id/hosted UI) as the OIDC source — issuer_url/client_id in gateway.yaml are ignored. External IdP integration is not supported yet.'))
     return notes
 
 

@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from .i18n import tr
 
 PROVISIONER = Path("deployment/scripts/provision_agentcore_chatagent.py")
 
@@ -36,7 +37,7 @@ def resolved_region(region: str = "") -> str:
     env 값은 tfvars/`--set` 에 그대로 박히므로 리전 형식 외 입력은 거절한다."""
     env = os.environ.get("CHAT_AGENT_REGION")
     if env and not re.fullmatch(r"^[a-z]{2}(-gov|-iso|-isob)?-[a-z]+-\d+$", env):
-        raise SystemExit(f"CHAT_AGENT_REGION '{env}' 이 리전 형식이 아닙니다")
+        raise SystemExit(tr("CHAT_AGENT_REGION '{0}' 이 리전 형식이 아닙니다", "CHAT_AGENT_REGION '{0}' is not a region format", env))
     return env or region or "ap-northeast-2"
 
 
@@ -191,7 +192,7 @@ def _run(repo_root: Path, sub: str, outs: dict, meta: dict | None = None,
          timeout: int = 1500, region: str = "") -> subprocess.CompletedProcess:
     script = repo_root / PROVISIONER
     if not script.exists():
-        return subprocess.CompletedProcess([], 1, "", f"{script} 없음")
+        return subprocess.CompletedProcess([], 1, "", tr('{0} 없음', '{0} is missing', script))
     try:
         return subprocess.run(
             [sys.executable, str(script), sub],
@@ -230,20 +231,19 @@ def ensure_runtime_arn(repo_root: Path, outs: dict, meta: dict | None = None,
     ECS_REGION) — eks 경로는 넘기지 않는다."""
     arn = status_arn(repo_root, outs, env_name=env_name, region=region)
     if not arn:
-        print(f"bi_insight: AgentCore Runtime 이 없어 프로비저닝합니다 "
-              f"(region={resolved_region(region)}, name={_agent_name(outs, env_name)})",
+        print(tr('bi_insight: AgentCore Runtime 이 없어 프로비저닝합니다 (region={0}, name={1})', 'bi_insight: AgentCore Runtime does not exist, provisioning it (region={0}, name={1})', resolved_region(region), _agent_name(outs, env_name)),
               file=sys.stderr)
     r = _run(repo_root, "deploy", outs, meta=meta,
              migration_image=migration_image, context=context, extras=extras,
              env_name=env_name, region=region)
     if r.returncode != 0:
         tail = (r.stderr or "").strip().splitlines()[-3:]
-        print(f"⚠ chat-agent 프로비저닝 실패 — {'; '.join(tail) or r.stdout[:200]}",
+        print(tr('⚠ chat-agent 프로비저닝 실패 — {0}', '⚠ chat-agent provisioning failed — {0}', '; '.join(tail) or r.stdout[:200]),
               file=sys.stderr)
         return ""
     m = re.search(r"^AGENTCORE_RUNTIME_ARN=(\S+)", r.stdout, re.M)
     if not m:
-        print(f"⚠ 프로비저너 출력에서 ARN 을 찾지 못했습니다: {r.stdout[:200]}",
+        print(tr('⚠ 프로비저너 출력에서 ARN 을 찾지 못했습니다: {0}', '⚠ ARN not found in provisioner output: {0}', r.stdout[:200]),
               file=sys.stderr)
         return ""
     for line in (r.stderr or "").strip().splitlines():
@@ -275,13 +275,13 @@ def ensure_lambda_build(repo_root: Path) -> bool:
         r = subprocess.run(["bash", str(script)], cwd=repo_root,
                            capture_output=True, text=True, timeout=600)
     except (subprocess.TimeoutExpired, OSError) as exc:
-        print(f"⚠ Lambda 빌드 실패 — {exc}", file=sys.stderr)
+        print(tr('⚠ Lambda 빌드 실패 — {0}', '⚠ Lambda build failed — {0}', exc), file=sys.stderr)
         return False
     if r.returncode != 0:
         tail = (r.stderr or r.stdout or "").strip().splitlines()[-3:]
-        print(f"⚠ Lambda 빌드 실패 — {'; '.join(tail)}", file=sys.stderr)
+        print(tr('⚠ Lambda 빌드 실패 — {0}', '⚠ Lambda build failed — {0}', '; '.join(tail)), file=sys.stderr)
         return False
-    print("  Lambda 빌드 완료 (query_db + get_schema)", file=sys.stderr)
+    print(tr('  Lambda 빌드 완료 (query_db + get_schema)', '  Lambda build completed (query_db + get_schema)'), file=sys.stderr)
     return True
 
 
@@ -303,7 +303,7 @@ def teardown(repo_root: Path, env_name: str, region: str = "",
              timeout=180, region=region)
     if r.returncode != 0:
         tail = (r.stderr or "").strip().splitlines()[-2:]
-        print(f"⚠ chat-agent Runtime teardown 실패 — {'; '.join(tail) or '?'}",
+        print(tr('⚠ chat-agent Runtime teardown 실패 — {0}', '⚠ chat-agent Runtime teardown failed — {0}', '; '.join(tail) or '?'),
               file=sys.stderr)
         return False
     for line in (r.stderr or "").strip().splitlines():

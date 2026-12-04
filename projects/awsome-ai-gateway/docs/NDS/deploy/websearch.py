@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from .i18n import tr
 
 PROVISIONER = Path("deployment/scripts/provision_agentcore_websearch.py")
 AGENTCORE_REGION = "us-east-1"   # 관리형 WebSearch 커넥터는 us-east-1 전용
@@ -53,7 +54,7 @@ def _run(env_name: str, repo_root: Path, sub: str,
          caller_role_arn: str = "") -> subprocess.CompletedProcess:
     script = repo_root / PROVISIONER
     if not script.exists():
-        return subprocess.CompletedProcess([], 1, "", f"{script} 없음")
+        return subprocess.CompletedProcess([], 1, "", tr('{0} 없음', '{0} is missing', script))
     try:
         return subprocess.run(
             [sys.executable, str(script), sub],
@@ -97,21 +98,17 @@ def ensure_gateway_url(env_name: str, repo_root: Path,
     url = status_url(env_name, repo_root, caller_role_arn)
     if url:
         return url
-    print("web_search: AgentCore Gateway 가 없어 프로비저닝합니다 "
-          f"(region={AGENTCORE_REGION}, name=llm-gateway-websearch-{env_name})",
+    print(tr('web_search: AgentCore Gateway 가 없어 프로비저닝합니다 (region={0}, name=llm-gateway-websearch-{1})', 'web_search: AgentCore Gateway does not exist, provisioning it (region={0}, name=llm-gateway-websearch-{1})', AGENTCORE_REGION, env_name),
           file=sys.stderr)
     r = _run(env_name, repo_root, "deploy", caller_role_arn)
     if r.returncode != 0:
         tail = (r.stderr or r.stdout or "").strip().splitlines()
-        print(f"⚠ web_search 프로비저닝 실패 — {tail[-1] if tail else '오류 없음'} "
-              "(boto3 필요 · deploy EC2 자격증명 확인). 플래그만 켜진 채로 "
-              "진행하면 라우터가 검색을 건너뜁니다", file=sys.stderr)
+        print(tr('⚠ web_search 프로비저닝 실패 — {0} (boto3 필요 · deploy EC2 자격증명 확인). 플래그만 켜진 채로 진행하면 라우터가 검색을 건너뜁니다', '⚠ web_search provisioning failed — {0} (requires boto3 · check deploy EC2 credentials). Continuing with only the flag enabled, so the router skips search', tail[-1] if tail else tr('오류 없음', 'no error output')), file=sys.stderr)
         return ""
     m = re.search(r"^AGENTCORE_GATEWAY_URL=(\S+)", r.stdout, re.M)
     url = _norm_mcp(m.group(1)) if m else ""
     if not url:
-        print("⚠ web_search 프로비저닝 출력에서 URL 을 못 읽었습니다 — "
-              "플래그만 켜진 채로 진행합니다", file=sys.stderr)
+        print(tr('⚠ web_search 프로비저닝 출력에서 URL 을 못 읽었습니다 — 플래그만 켜진 채로 진행합니다', '⚠ Could not read the URL from web_search provisioning output — continuing with only the flag enabled'), file=sys.stderr)
     return url
 
 
@@ -122,10 +119,7 @@ def teardown(env_name: str, repo_root: Path, caller_role_arn: str = "") -> bool:
     r = _run(env_name, repo_root, "teardown", caller_role_arn)
     if r.returncode != 0:
         tail = (r.stderr or r.stdout or "").strip().splitlines()
-        print(f"⚠ web_search teardown 실패 — {tail[-1] if tail else '오류 없음'} "
-              f"(수동: REGION={AGENTCORE_REGION} GW_NAME=llm-gateway-websearch-{env_name} "
-              f"ROLE_NAME=llm-gateway-{env_name}-agentcore-websearch-gw "
-              "python3 deployment/scripts/provision_agentcore_websearch.py teardown)",
+        print(tr('⚠ web_search teardown 실패 — {0} (수동: REGION={1} GW_NAME=llm-gateway-websearch-{2} ROLE_NAME=llm-gateway-{3}-agentcore-websearch-gw python3 deployment/scripts/provision_agentcore_websearch.py teardown)', '⚠ web_search teardown failed — {0} (manual: REGION={1} GW_NAME=llm-gateway-websearch-{2} ROLE_NAME=llm-gateway-{3}-agentcore-websearch-gw python3 deployment/scripts/provision_agentcore_websearch.py teardown)', tail[-1] if tail else tr('오류 없음', 'no error output'), AGENTCORE_REGION, env_name, env_name),
               file=sys.stderr)
         return False
     return True
