@@ -10,6 +10,11 @@ const fixture = JSON.parse(
 );
 const nextBin = fileURLToPath(new URL('../../node_modules/next/dist/bin/next', import.meta.url));
 const ORG_SEARCH_TEST_USER_ID = 'playwright-org-search-admin';
+const nextDevPort = Number(process.env.ORG_SEARCH_E2E_PORT ?? 3101);
+
+if (!Number.isInteger(nextDevPort) || nextDevPort < 1 || nextDevPort > 65535) {
+  throw new Error(`invalid ORG_SEARCH_E2E_PORT: ${process.env.ORG_SEARCH_E2E_PORT}`);
+}
 
 function sendJson(response, status, body) {
   response.writeHead(status, {
@@ -106,7 +111,7 @@ mockAdminApi.listen(0, '127.0.0.1', () => {
     throw new Error('mock admin-api did not bind to a TCP port');
   }
 
-  const child = spawn(process.execPath, [nextBin, 'dev'], {
+  const child = spawn(process.execPath, [nextBin, 'dev', '--port', String(nextDevPort)], {
     env: {
       ...process.env,
       ADMIN_API_URL: `http://127.0.0.1:${address.port}`,
