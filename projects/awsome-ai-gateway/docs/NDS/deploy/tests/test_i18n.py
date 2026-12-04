@@ -708,7 +708,7 @@ def test_capture_yaml_nested_error_and_unread_notes_stay_korean(tmp_path, monkey
     assert "서비스 상태 조회 실패" in text
     assert "추론 근거: gateway task 1개, 읽지 못함." in text
     assert any("aws ecs describe-services failed: AccessDenied" in n for n in en_notes)
-    assert any("unread" in n for n in en_notes)
+    assert any("could not read." in n for n in en_notes)
     assert en_bytes == ko_bytes
 
 

@@ -94,9 +94,9 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
     try:
         composed = yaml.safe_load(compose_path.read_text()) or {}
     except (yaml.YAMLError, UnicodeDecodeError) as exc:
-        raise CaptureError(tr('{0} 파싱 실패: {1}', '{0} Parse failure: {1}', compose_path, exc))
+        raise CaptureError(tr('{0} 파싱 실패: {1}', '{0}: parse failed: {1}', compose_path, exc))
     if not isinstance(composed, dict):
-        raise CaptureError(tr('{0} 의 최상위가 mapping 이 아닙니다', 'The top level of {0} is not mapping', compose_path))
+        raise CaptureError(tr('{0} 의 최상위가 mapping 이 아닙니다', 'The top level of {0} is not a mapping', compose_path))
     services = _dmap(composed.get("services"))
     env_path = out_dir / ".env"
     env = parse_env_file(env_path)
@@ -151,10 +151,10 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
         domain = {"mode": "none"}
     else:
         domain = {"mode": "none"}
-        notes.append(tr('Caddyfile 에서 라우팅을 못 읽어 domain.mode=none 으로 둡니다', 'Unable to read routing from Caddyfile, leave domain.mode=none'))
+        notes.append(tr('Caddyfile 에서 라우팅을 못 읽어 domain.mode=none 으로 둡니다', 'Could not read routing from Caddyfile, so domain.mode is left as none'))
 
     # network.mode — compose 는 public/private 구분이 없다 (호스트 방화벽 영역)
-    notes.append(tr('network.mode 는 compose 에서 구분이 없어 public 으로 둡니다', 'There is no distinction in network.mode in compose, so leave it as public.'))
+    notes.append(tr('network.mode 는 compose 에서 구분이 없어 public 으로 둡니다', 'network.mode has no distinction in compose, so it is left as public'))
 
     # images — 앱 서비스의 image: 핀 여부 (build: 면 레지스트리 없음)
     registry, tag = "", ""
@@ -179,9 +179,9 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
         notif["internal_api_url"] = env.get("EMAIL_API_URL", "")
         notif["internal_api_from"] = env.get("EMAIL_SENDER_ADDRESS", "")
         if not notif["internal_api_url"]:
-            notes.append(tr('EMAIL_SENDER_TYPE=internal_api 인데 EMAIL_API_URL 이 없습니다 — notifications.internal_api_url 을 채우세요 (없으면 스키마 오류로 채택이 막힙니다)', 'EMAIL_SENDER_TYPE=internal_api but there is no EMAIL_API_URL — Fill in notifications.internal_api_url (if missing, adoption is blocked due to a schema error)'))
+            notes.append(tr('EMAIL_SENDER_TYPE=internal_api 인데 EMAIL_API_URL 이 없습니다 — notifications.internal_api_url 을 채우세요 (없으면 스키마 오류로 채택이 막힙니다)', 'EMAIL_SENDER_TYPE=internal_api but EMAIL_API_URL is missing — fill in notifications.internal_api_url (otherwise the schema error blocks adoption)'))
     elif provider not in ("mock", "ses", "smtp", "internal_api"):
-        notes.append(tr('EMAIL_SENDER_TYPE={0} 는 스키마에 없는 값 — mock 으로 두고 확인하세요', 'EMAIL_SENDER_TYPE={0} is a value that is not in the schema — leave it as a mock and check', provider))
+        notes.append(tr('EMAIL_SENDER_TYPE={0} 는 스키마에 없는 값 — mock 으로 두고 확인하세요', 'EMAIL_SENDER_TYPE={0} is not a schema value — recorded as mock; check it before adopting', provider))
 
     # features — 스키마 키를 전부 기록한다. 라이브 신호를 못 읽은 기능은
     # false 로 명시해야 캡처 결과가 "기능 목록" 역할을 한다(키가 아예
@@ -242,11 +242,11 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
             "required_group": env.get("OIDC_REQUIRED_GROUP", ""),
         }
         if env.get("OIDC_CLIENT_SECRET"):
-            notes.append(tr('OIDC_CLIENT_SECRET 이 .env 에 있습니다 — 캡처 yaml 에는 쓰지 않았습니다(시크릿). 필요하면 직접 옮기거나 .env 에 두세요', 'OIDC_CLIENT_SECRET is in .env — not written in capture yaml (secret). If necessary, move it directly or place it in .env'))
+            notes.append(tr('OIDC_CLIENT_SECRET 이 .env 에 있습니다 — 캡처 yaml 에는 쓰지 않았습니다(시크릿). 필요하면 직접 옮기거나 .env 에 두세요', 'OIDC_CLIENT_SECRET is in .env — not written to the capture yaml (secret). If needed, move it yourself or keep it in .env'))
 
     # 캡처 불가 항목 notes
     if not env.get("VIRTUAL_KEY_ENCRYPTION_KEY"):
-        notes.append(tr('.env 에 VIRTUAL_KEY_ENCRYPTION_KEY 가 없습니다 — VK DEK 유실 시 발급 키 전부 무효', 'There is no VIRTUAL_KEY_ENCRYPTION_KEY in .env — If VK DEK is lost, all issued keys are invalid.'))
+        notes.append(tr('.env 에 VIRTUAL_KEY_ENCRYPTION_KEY 가 없습니다 — VK DEK 유실 시 발급 키 전부 무효', 'There is no VIRTUAL_KEY_ENCRYPTION_KEY in .env — if the VK DEK is lost, all issued keys become invalid.'))
 
     if env_missing:
         # .env 가 없으면 env 기반 항목은 "못 읽음"이다 — compose environment
@@ -303,7 +303,7 @@ def _sp(argv: list[str], *, cwd: Path | None = None, timeout: int = 60,
     except FileNotFoundError:
         raise CaptureError(tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0}: command not found — check installation/PATH', tool or argv[0]))
     except subprocess.TimeoutExpired:
-        raise CaptureError(tr('{0} 응답 없음({1}s) — 네트워크/자격 확인 필요', '{0} No response ({1}s) — Network/credentials verification required', tool or argv[0], timeout))
+        raise CaptureError(tr('{0} 응답 없음({1}s) — 네트워크/자격 확인 필요', '{0}: no response ({1}s) — check network/credentials', tool or argv[0], timeout))
 
 
 def _safe_int(v, default: int = 0) -> int:
@@ -346,7 +346,7 @@ def _taskdef_env(region: str, task_arn: str,
         c = next((x for x in defs
                   if container_name and x.get("name") == container_name), defs[0])
         if container_name and c.get("name") != container_name:
-            print(tr("ⓘ 컨테이너 '{0}' 없음 — 첫 컨테이너 '{1}' 를 읽습니다 (사이드카일 수 있음)", "ⓘ No container '{0}' — read first container '{1}' (may be a sidecar)", container_name, c.get('name', '?')),
+            print(tr("ⓘ 컨테이너 '{0}' 없음 — 첫 컨테이너 '{1}' 를 읽습니다 (사이드카일 수 있음)", "ⓘ No container '{0}' — reading the first container '{1}' (may be a sidecar)", container_name, c.get('name', '?')),
                   file=sys.stderr)
         cenv = c.get("environment") or []
         return {e["name"]: e.get("value", "") for e in cenv
@@ -386,14 +386,14 @@ def capture_ecs(env_dir: Path, region: str,
             domain["zone_id"] = zid
             notes.append(tr('domain.zone_id={0} 를 Route53 에서 매칭했습니다', 'domain.zone_id={0} matched in Route53', zid))
         else:
-            notes.append(tr('zone_id 매칭 실패 — Route53 콘솔에서 확인해 채우세요', 'zone_id matching failed — check and fill in Route53 console'))
+            notes.append(tr('zone_id 매칭 실패 — Route53 콘솔에서 확인해 채우세요', 'zone_id matching failed — look it up in the Route53 console and fill it in'))
     else:
         domain = {"mode": "none"}
 
     # task def 에서 env 계약 역추출
     name_map = outputs.get("service_names") or {}
     if not isinstance(name_map, dict):
-        notes.append(tr('service_names output 이 맵이 아닙니다 — 서비스 이름 역매핑을 건너뜁니다', 'service_names output is not a map — skip demapping service names'))
+        notes.append(tr('service_names output 이 맵이 아닙니다 — 서비스 이름 역매핑을 건너뜁니다', 'service_names output is not a map — skipping reverse mapping of service names'))
         name_map = {}
     service_names = list(name_map.values())
     image_tag, sizing, sender_type, sizing_env, nw_env = "", {}, "mock", {}, {}
@@ -410,7 +410,7 @@ def capture_ecs(env_dir: Path, region: str,
         sender_type = sizing_env.get("EMAIL_SENDER_TYPE", "mock")
     except (CaptureError, KeyError, IndexError) as e:
         api_env_ok = False
-        notes.append(tr('admin-api task def 조회 실패 — env 기반 항목은 추정입니다: {0}', 'admin-api task def lookup failed — env based entry is guess: {0}', e))
+        notes.append(tr('admin-api task def 조회 실패 — env 기반 항목은 추정입니다: {0}', 'admin-api task def lookup failed — env-based settings are guesses: {0}', e))
         # task def env 에서 오는 기능키 전부 "못 읽음"이다 — false 로 두면
         # 채택 apply 가 켜진 기능을 끈다. 특히 body_logging=false 는
         # Firehose/S3 managed 리소스 destroy 라 반드시 unknown 표기.
@@ -488,12 +488,12 @@ def capture_ecs(env_dir: Path, region: str,
             except CaptureError:
                 pass
     except (CaptureError, KeyError, IndexError) as e:
-        notes.append(tr('서비스 상태 조회 실패 — sizing 은 비워둡니다: {0}', 'Service status query failed — leave sizing blank: {0}', e))
+        notes.append(tr('서비스 상태 조회 실패 — sizing 은 비워둡니다: {0}', 'Service status lookup failed — sizing left blank: {0}', e))
 
     notif = {"provider": sender_type if sender_type in
              ("mock", "ses", "smtp", "internal_api") else "mock"}
     if sender_type not in ("mock", "ses", "smtp", "internal_api"):
-        notes.append(tr('EMAIL_SENDER_TYPE={0} 는 스키마에 없는 값 — provider 를 mock 으로 기록했으니 채택 전 확인하세요', 'EMAIL_SENDER_TYPE={0} is a value that is not in the schema — provider is recorded as a mock, so check before adopting', sender_type))
+        notes.append(tr('EMAIL_SENDER_TYPE={0} 는 스키마에 없는 값 — provider 를 mock 으로 기록했으니 채택 전 확인하세요', 'EMAIL_SENDER_TYPE={0} is not a schema value — provider was recorded as mock; check it before adopting', sender_type))
     if sender_type == "ses":
         notif["ses_from"] = sizing_env.get("EMAIL_SENDER_ADDRESS", "")
     elif sender_type == "smtp":
@@ -587,15 +587,15 @@ def capture_ecs(env_dir: Path, region: str,
     except (CaptureError, KeyError, ValueError):
         pass
     if infra_doc:
-        notes.append(tr('infra.db/infra.cache 를 라이브 스펙으로 기록했습니다 — 채택해도 apply 가 실제 인프라 크기를 유지합니다', 'Recorded infra.db/infra.cache as a live spec — apply will retain the actual infrastructure size if adopted'))
+        notes.append(tr('infra.db/infra.cache 를 라이브 스펙으로 기록했습니다 — 채택해도 apply 가 실제 인프라 크기를 유지합니다', 'Recorded infra.db/infra.cache from the live spec — after adoption, apply keeps the actual infrastructure size'))
 
     gw_tasks = sizing.get("gateway-proxy", {}).get("desired_count", 1)
     # 신호 종합: task 4+/ACU>4/캐시 multi-node 중 하나라도 크면 t2
     is_big = gw_tasks >= 4 or db_acu_max > 4 or cache_nodes >= 2
     tier = "t2" if is_big else "t1"
-    sig = ", ".join(tier_signals) or tr("읽지 못함", "unread")
+    sig = ", ".join(tier_signals) or tr("읽지 못함", "could not read")
     notes.append(
-        tr('size_tier={0} 추론 근거: gateway task {1}개, {2}. task 수/cpu/memory 는 deploy.sizing 에 라이브 값으로 기록했고 ACU/캐시는 infra.* 에 기록했습니다 — 채택 전 실제 스펙과 대조하세요', 'size_tier={0} Inference basis: {1} gateway tasks, {2}. Number of tasks/cpu/memory are recorded as live values in deploy.sizing and ACU/cache are recorded in infra.* — check against actual specifications before adoption.', tier, gw_tasks, sig))
+        tr('size_tier={0} 추론 근거: gateway task {1}개, {2}. task 수/cpu/memory 는 deploy.sizing 에 라이브 값으로 기록했고 ACU/캐시는 infra.* 에 기록했습니다 — 채택 전 실제 스펙과 대조하세요', 'size_tier={0} inferred from: {1} gateway tasks, {2}. Task count/cpu/memory were recorded as live values in deploy.sizing and ACU/cache in infra.* — check them against the real specs before adopting', tier, gw_tasks, sig))
 
     oidc = {}
     issuer = outputs.get("cognito_issuer_url") or sizing_env.get("OIDC_ISSUER_URL", "")
@@ -628,11 +628,11 @@ def capture_ecs(env_dir: Path, region: str,
         allowed_cidrs, alb_scheme = _alb_ingress_cidrs(alb_dns, region)
         if alb_scheme == "internal":
             net_mode = "private"
-            notes.append(tr('ALB Scheme=internal — network.mode=private 로 기록합니다', 'ALB Scheme=internal — Record as network.mode=private'))
+            notes.append(tr('ALB Scheme=internal — network.mode=private 로 기록합니다', 'ALB Scheme=internal — recorded as network.mode=private'))
         if allowed_cidrs:
-            notes.append(tr('allowed_cidrs={0} 를 ALB SG 에서 역산했습니다', 'allowed_cidrs={0} was calculated in ALB SG', allowed_cidrs))
+            notes.append(tr('allowed_cidrs={0} 를 ALB SG 에서 역산했습니다', 'allowed_cidrs={0} derived from the ALB SG', allowed_cidrs))
     else:
-        notes.append(tr('ALB 주소를 Route53/output 어느 쪽으로도 못 읽었습니다 — network.mode=public 기록은 미검증입니다. internal ALB 배포라면 private 으로 바로잡으세요', 'ALB address could not be read from either Route53/output — network.mode=public record is unverified. If deploying internal ALB, change it to private.'))
+        notes.append(tr('ALB 주소를 Route53/output 어느 쪽으로도 못 읽었습니다 — network.mode=public 기록은 미검증입니다. internal ALB 배포라면 private 으로 바로잡으세요', 'Could not read the ALB address from Route53 or output — the network.mode=public value is unverified. If this deployment uses an internal ALB, change it to private.'))
         if unknown is not None:
             unknown.add("network.mode")
     if not allowed_cidrs:
@@ -645,7 +645,7 @@ def capture_ecs(env_dir: Path, region: str,
     if bc.get("dynamodb_table"):
         tfstate["tfstate_table"] = bc["dynamodb_table"]
     if not tfstate:
-        notes.append(tr('tfstate_bucket/table — .terraform/terraform.tfstate 가 없어 못 읽었습니다 (terraform init 후 재캡처하거나 수동 입력)', 'tfstate_bucket/table — Unable to read because .terraform/terraform.tfstate does not exist (recapture after terraform init or input manually)'))
+        notes.append(tr('tfstate_bucket/table — .terraform/terraform.tfstate 가 없어 못 읽었습니다 (terraform init 후 재캡처하거나 수동 입력)', 'tfstate_bucket/table — could not read them because .terraform/terraform.tfstate does not exist (re-capture after terraform init, or enter them manually)'))
 
     tv = _tfvars(env_dir)
     if tv.get("bedrock_allowed_model_arns"):
@@ -928,7 +928,7 @@ def _capture_hosts(domain: dict, ing: dict, notes: list[str]) -> None:
         notes.append(tr('ingress host 가 파생 규칙(gateway./admin./admin-api.{0})과 일치합니다 — domain.hosts 생략', 'ingress host matches derived rule (gateway./admin./admin-api.{0}) — domain.hosts omitted', base))
         return
     domain["hosts"] = overrides
-    notes.append(tr('ingress hosts: gateway={0} admin={1} admin-api={2} — 파생 규칙과 달라 domain.hosts 로 캡처했습니다', 'ingress hosts: gateway={0} admin={1} admin-api={2} — Different from the derived rule, captured as domain.hosts', hosts['gateway'], hosts['admin_ui'], hosts['admin_api']))
+    notes.append(tr('ingress hosts: gateway={0} admin={1} admin-api={2} — 파생 규칙과 달라 domain.hosts 로 캡처했습니다', 'ingress hosts: gateway={0} admin={1} admin-api={2} — they differ from the derived naming, so they were captured as domain.hosts', hosts['gateway'], hosts['admin_ui'], hosts['admin_api']))
     skipped = {k: h for k, h in hosts.items()
                if h and h != derived[k] and k not in overrides}
     if skipped:
@@ -1156,7 +1156,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     # helm values 는 라이브 입력 — `../../x` 같은 env 가 _auto_env_dir·
     # gen 경로 결합으로 외부 디렉터리를 읽게 한다. 스키마 env 형식만 통과.
     if not _ENV_RE.fullmatch(env):
-        notes.append(tr('⚠ helm values 의 environment 값이 비정상입니다({0!r}) — env 디렉터리/gen 경로 탐색을 건너뜁니다', '⚠ The environment value in helm values is abnormal ({0!r}) — skip navigation to env directory/gen path', env))
+        notes.append(tr('⚠ helm values 의 environment 값이 비정상입니다({0!r}) — env 디렉터리/gen 경로 탐색을 건너뜁니다', '⚠ The environment value in helm values is abnormal ({0!r}) — skipping env directory/gen path discovery', env))
         env = ""
     if env_dir is None:
         found = _auto_env_dir(env)
@@ -1183,7 +1183,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     elif gw_host:
         domain = {"mode": "route53-acm", "name": _domain_base(gw_host, env)}
         _capture_hosts(domain, ing, notes)
-        notes.append(tr('ingress 에 인증서가 없어 HTTP 일 수 있습니다 — domain.mode 확인 필요', "ingress doesn't have a certificate so it might be HTTP – domain.mode needs to be checked"))
+        notes.append(tr('ingress 에 인증서가 없어 HTTP 일 수 있습니다 — domain.mode 확인 필요', "ingress has no certificate, so it may be HTTP — check domain.mode"))
     else:
         domain = {"mode": "none"}
         notes.append(tr('ingress.host 비어 있음 — ALB DNS 직접 접근 모드로 추정', 'ingress.host empty — assumed ALB DNS direct access mode'))
@@ -1223,7 +1223,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         if live_cidrs:
             live_cidr_map[iname] = live_cidrs
             if live_cidrs != cidrs_raw:
-                notes.append(tr('⚠ ingress/{0} 의 live inbound-cidrs ({1})가 helm values 와 다릅니다 — kubectl 패치 드리프트. 라이브 값으로 캡처합니다', '⚠ live inbound-cidrs ({1}) in ingress/{0} are different from helm values — kubectl patch drift. Capture with live values', iname, live_cidrs))
+                notes.append(tr('⚠ ingress/{0} 의 live inbound-cidrs ({1})가 helm values 와 다릅니다 — kubectl 패치 드리프트. 라이브 값으로 캡처합니다', '⚠ live inbound-cidrs ({1}) in ingress/{0} differ from helm values — kubectl patch drift. Capturing the live value', iname, live_cidrs))
     # 시행 중인 값은 helm values 가 아니라 라이브 어노테이션이다 — live 가 더
     # 좁은 제한을 패치해 둔 경우 values 값 채택은 ALB 를 다시 연다.
     if live_cidr_map:
@@ -1282,7 +1282,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
             # 채택 태그로 잘못 핀되지 않게 표면화한다.
             pick = containers[0]
             notes.append(
-                tr("{0}: 동명 컨테이너 부재 — 첫 컨테이너 '{1}' 이미지로 태그를 채택했습니다 (사이드카일 수 있으니 확인하세요)", "{0}: Absence of container with the same name — tag was adopted as the first container '{1}' image (it may be a sidecar, please check)", svc_key, pick.get('name', '?')))
+                tr("{0}: 동명 컨테이너 부재 — 첫 컨테이너 '{1}' 이미지로 태그를 채택했습니다 (사이드카일 수 있으니 확인하세요)", "{0}: no container with the same name — took the tag from the first container '{1}' image (it may be a sidecar, please check)", svc_key, pick.get('name', '?')))
         img = str((pick or {}).get("image") or "") if isinstance(pick, dict) else ""
         live_tag = img.rsplit(":", 1)[-1] if ":" in img else ""
         if live_tag:
@@ -1296,7 +1296,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         declared = str(_val(v, key, "image", "tag"))
         live_tag = live_tags.get(svc, "")
         if live_tag and declared and live_tag != declared:
-            notes.append(tr('⚠ {0} 라이브 이미지 태그 {1} ≠ helm values {2} — 수동 set image 또는 stale release. 라이브 값으로 캡처', '⚠ {0} live image tag {1} ≠ helm values {2} — Manual set image or stale release. Capture with live values', svc, live_tag, declared))
+            notes.append(tr('⚠ {0} 라이브 이미지 태그 {1} ≠ helm values {2} — 수동 set image 또는 stale release. 라이브 값으로 캡처', '⚠ {0} live image tag {1} ≠ helm values {2} — manual set image or stale release. Captured the live value', svc, live_tag, declared))
         elif live_tag and not declared and app_version and live_tag != app_version:
             notes.append(tr('⚠ {0} 라이브 이미지 태그 {1} ≠ 차트 appVersion {2} 폴백 — 수동 set image 추정. 라이브 값으로 캡처', '⚠ {0} live image tag {1} ≠ chart appVersion fallback {2} — probably a manual set image. Captured the live value', svc, live_tag, app_version))
         # 캡처는 현재 상태 기준 — 라이브 > values 명시 > 차트 폴백 순.
@@ -1433,7 +1433,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         if not ui_env.get("OIDC_CLIENT_ID"):
             notes.append(tr('adminUi.env.OIDC_CLIENT_ID 를 못 읽었습니다 — 확인해 채우세요', 'Failed to read adminUi.env.OIDC_CLIENT_ID — check and fill in'))
     else:
-        notes.append(tr('OIDC issuer 없음 — admin-ui 는 dev-login 모드일 수 있습니다', 'No OIDC issuer — admin-ui can be in dev-login mode'))
+        notes.append(tr('OIDC issuer 없음 — admin-ui 는 dev-login 모드일 수 있습니다', 'No OIDC issuer — admin-ui may be in dev-login mode'))
 
     # ── terraform outputs (env_dir 있으면) — region/cognito 보강 ─────────────
     outs: dict = {}
@@ -1446,7 +1446,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
             live_cluster = _kube_context_cluster(context)
             tf_cluster = str(outs.get("cluster_name") or "")
             if live_cluster and tf_cluster and live_cluster != tf_cluster:
-                notes.append(tr('⚠ tf_env_dir 의 cluster_name={0} 가 kube context 클러스터({1})와 다릅니다 — 다른 환경의 env 디렉토리라 terraform 유래 값을 채택하지 않습니다', '⚠ cluster_name={0} in tf_env_dir is different from the kube context cluster ({1}) — it is an env directory in a different environment and does not accept terraform-derived values.', tf_cluster, live_cluster))
+                notes.append(tr('⚠ tf_env_dir 의 cluster_name={0} 가 kube context 클러스터({1})와 다릅니다 — 다른 환경의 env 디렉토리라 terraform 유래 값을 채택하지 않습니다', "⚠ cluster_name={0} in tf_env_dir differs from the kube context cluster ({1}) — it is another environment's env directory, so terraform-derived values are not adopted", tf_cluster, live_cluster))
                 env_dir, outs = None, {}
             elif live_cluster and tf_cluster:
                 notes.append(tr('tf_env_dir={0} 이 라이브 클러스터({1})와 일치합니다', 'tf_env_dir={0} matches live cluster ({1})', env_dir.name, live_cluster))
@@ -1490,7 +1490,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     if "enabled" not in features["alerting"]:
         # eks 는 overlay 가 "켜기"만 소유하므로 미확인 시 키를 비워둔다 —
         # enabled 미기록은 다음 apply 가 alerting 을 켜지도 끄지도 않는다.
-        notes.append(tr('alerting.enabled 는 terraform output(alerting_sns_topic_arn)으로만 확인 가능 — 읽지 못해 생략했습니다. 활성이었다면 features.alerting.enabled: true 를 직접 기록하세요', 'alerting.enabled can only be checked with terraform output (alerting_sns_topic_arn) — I omitted it because it was unreadable. If it was enabled, write features.alerting.enabled: true directly'))
+        notes.append(tr('alerting.enabled 는 terraform output(alerting_sns_topic_arn)으로만 확인 가능 — 읽지 못해 생략했습니다. 활성이었다면 features.alerting.enabled: true 를 직접 기록하세요', 'alerting.enabled can only be checked via terraform output (alerting_sns_topic_arn) — it could not be read, so it was omitted. If it was enabled, set features.alerting.enabled: true yourself'))
 
     # ── 역산 가능 항목 복원 — zone_id / tfstate / infra / eks 고유 자원 ──────
     tfstate: dict = {}
@@ -1544,7 +1544,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
             names = sorted(n for n in (
                 str(_dmap(i.get("metadata")).get("name") or "")
                 for i in es_items if isinstance(i, dict)) if n)
-            notes.append(tr('ESO ExternalSecret 감지: {0} — 시크릿 백엔드(SM) 값은 의도적으로 캡처하지 않습니다', 'ESO ExternalSecret detection: {0} — Secret backend (SM) values are intentionally not captured', ', '.join(names)))
+            notes.append(tr('ESO ExternalSecret 감지: {0} — 시크릿 백엔드(SM) 값은 의도적으로 캡처하지 않습니다', 'ESO ExternalSecret detected: {0} — secret backend (SM) values are intentionally not captured', ', '.join(names)))
     except CaptureError:
         pass  # CRD 없음 = ESO 미사용
     cluster = str(outs.get("cluster_name") or "")
@@ -1576,7 +1576,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     eso = _val(v, "externalSecrets", "enabled")
     inline_secrets = bool(_val(v, "secrets", default={}) or {})
     if str(eso).lower() == "true":
-        notes.append(tr('시크릿 경로: externalSecrets(ESO) 사용 중 — 채택 후 apply 도 이 전제가 유지돼야 합니다 (env values 가 공급)', 'Secret path: using externalSecrets (ESO) — after adoption, apply must also maintain this premise (supplied by env values)'))
+        notes.append(tr('시크릿 경로: externalSecrets(ESO) 사용 중 — 채택 후 apply 도 이 전제가 유지돼야 합니다 (env values 가 공급)', 'Secret path: using externalSecrets (ESO) — after adoption, apply also relies on this (supplied by env values)'))
     elif inline_secrets:
         notes.append(tr('시크릿 경로: chart .Values.secrets 인라인 — env values 파일이 공급 중인지 확인하세요 (values 파일은 git 에 올리지 말 것)', 'Secret path: chart .Values.secrets inline — make sure the env values file supplies them (do not commit the values file to git)'))
     else:
@@ -1649,7 +1649,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
                 capacity_tier = name
                 break
         if capacity_tier:
-            notes.append(tr('라이브 용량이 capacity_tier={0!r} 밴드와 일치합니다 — 밴드 키로 기록했습니다', 'Live capacity matches capacity_tier={0!r} band — recorded with band key', capacity_tier))
+            notes.append(tr('라이브 용량이 capacity_tier={0!r} 밴드와 일치합니다 — 밴드 키로 기록했습니다', 'Live capacity matches the capacity_tier={0!r} band — recorded as the band key', capacity_tier))
         else:
             notes.append(tr('라이브 HPA/redis pool 을 deploy.sizing 으로 기록했습니다 — 밴드와 일치하면 capacity_tier 로 바꿔도 됩니다', 'Recorded the live HPA/redis pool in deploy.sizing — if it matches a band, you can switch to capacity_tier'))
     else:
@@ -1669,7 +1669,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
             notes.append(
                 tr('allowedAwsAccounts 에 계정 {0}개가 있습니다: {1} — 스키마는 account_id 1개만 표현해 첫 항목만 기록합니다. 다계정 허용이 의도면 env values 로 관리하세요', 'allowedAwsAccounts contains {0} accounts: {1} — The schema represents only one account_id, recording only the first entry. If your intention is to allow multiple accounts, manage it with env values.', len(_allowed), _allowed))
     elif _allowed:
-        notes.append(tr('allowedAwsAccounts 가 list 가 아닙니다({0!r}) — account_id 기록을 건너뜁니다', 'allowedAwsAccounts is not a list ({0!r}) — Skip recording account_id', _allowed))
+        notes.append(tr('allowedAwsAccounts 가 list 가 아닙니다({0!r}) — account_id 기록을 건너뜁니다', 'allowedAwsAccounts is not a list ({0!r}) — skipping account_id', _allowed))
 
     doc = {
         "version": 1,

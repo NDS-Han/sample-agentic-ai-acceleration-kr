@@ -40,7 +40,7 @@ def _run(argv: list[str], *, cwd: Path | None = None, capture: bool = False) -> 
         if capture:
             print(r.stdout)
             print(r.stderr, file=sys.stderr)
-        raise SystemExit(tr('명령 실패 ({0}): {1}', 'Command failure ({0}): {1}', r.returncode, ' '.join(str(a) for a in argv)))
+        raise SystemExit(tr('명령 실패 ({0}): {1}', 'Command failed ({0}): {1}', r.returncode, ' '.join(str(a) for a in argv)))
     return r
 
 
@@ -94,10 +94,10 @@ def _run_quiet(argv: list[str], *, cwd: Path | None = None,
                               timeout=timeout)
     except FileNotFoundError:
         return subprocess.CompletedProcess(argv, 127, "",
-                                           tr('{0} 명령을 못 찾았습니다', '{0} Command not found', argv[0]))
+                                           tr('{0} 명령을 못 찾았습니다', '{0}: command not found', argv[0]))
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(argv, 124, "",
-                                           tr('{0} 응답 없음({1}s)', '{0} No response ({1}s)', argv[0], timeout))
+                                           tr('{0} 응답 없음({1}s)', '{0}: no response ({1}s)', argv[0], timeout))
 
 
 _MANIFEST_CACHE: dict[tuple[str, str, str], list[dict]] = {}
@@ -179,7 +179,7 @@ def _mark_pending(gen_dir: Path, key: str, failed: bool) -> None:
         elif p.exists():
             p.unlink()
     except OSError as exc:
-        print(tr('⚠ teardown 재시도 마커 {0} 기록 실패({1}) — 실패한 프로비저너 리소스가 추적되지 않습니다', '⚠ teardown retry marker {0} record failed ({1}) — failed provisioner resources are not tracked', p, exc), file=sys.stderr)
+        print(tr('⚠ teardown 재시도 마커 {0} 기록 실패({1}) — 실패한 프로비저너 리소스가 추적되지 않습니다', '⚠ Failed to write teardown retry marker {0} ({1}) — failed provisioner resources are not tracked', p, exc), file=sys.stderr)
 
 
 def _release_kind_names(meta: dict, kind: str, context: str = "") -> set[str]:
@@ -446,7 +446,7 @@ def ensure_cluster_secret_store(meta: dict, region: str, context: str,
     base = ["kubectl"] + (["--context", context] if context else [])
     if _run_quiet(base + ["get", "ns", "external-secrets"],
                   timeout=15).returncode != 0:
-        print(tr('ⓘ external-secrets 네임스페이스 없음 — SecretStore 보장 생략 (env terraform 이 ESO 를 설치하지 않은 구성)', 'ⓘ No external-secrets namespace — Skip SecretStore guarantee (configuration where env terraform does not have ESO installed)'),
+        print(tr('ⓘ external-secrets 네임스페이스 없음 — SecretStore 보장 생략 (env terraform 이 ESO 를 설치하지 않은 구성)', 'ⓘ No external-secrets namespace — skipping SecretStore setup (env terraform did not install ESO)'),
               file=sys.stderr)
         return
     # ESO pod 준비 대기 — Fargate 콜드스타트로 수 분 걸릴 수 있다. 실패해도
@@ -473,7 +473,7 @@ def ensure_cluster_secret_store(meta: dict, region: str, context: str,
         # IRSA 가 없으므로 자동 프로비저닝 대상이 아니다 — 선언자가 만들어야
         # 함을 알리고 생략한다 (ExternalSecret 이 SecretSyncedError 로 상태를
         # 보여주고 doctor 가 잡는다).
-        print(tr("⚠ secretStoreRef.kind={0} ('{1}') — namespaced store 는 같은 ns({2})의 IRSA ServiceAccount 가 필요해 NDS 가 자동 생성하지 않습니다. store 를 직접 만들거나 kind 를 ClusterSecretStore 로 바꾸세요 (기본 aws-secrets-manager 는 자동 보장)", "⚠ secretStoreRef.kind={0} ('{1}') — namespaced store requires an IRSA ServiceAccount with the same ns ({2}), so NDS does not automatically create it. Create your own store or change kind to ClusterSecretStore (default aws-secrets-manager is automatically guaranteed)", kind, name, meta['namespace']),
+        print(tr("⚠ secretStoreRef.kind={0} ('{1}') — namespaced store 는 같은 ns({2})의 IRSA ServiceAccount 가 필요해 NDS 가 자동 생성하지 않습니다. store 를 직접 만들거나 kind 를 ClusterSecretStore 로 바꾸세요 (기본 aws-secrets-manager 는 자동 보장)", "⚠ secretStoreRef.kind={0} ('{1}') — a namespaced store needs an IRSA ServiceAccount in the same ns ({2}), so NDS does not create it automatically. Create the store yourself or change kind to ClusterSecretStore (the default aws-secrets-manager is ensured automatically)", kind, name, meta['namespace']),
               file=sys.stderr)
         return
     manifest = f"""apiVersion: external-secrets.io/v1beta1
@@ -495,7 +495,7 @@ spec:
         r = subprocess.run(base + ["apply", "-f", "-"], input=manifest,
                            capture_output=True, text=True, timeout=60)
     except FileNotFoundError:
-        raise SystemExit(tr('kubectl 명령을 못 찾았습니다 — PATH 확인 필요', 'kubectl command not found — Need to check PATH'))
+        raise SystemExit(tr('kubectl 명령을 못 찾았습니다 — PATH 확인 필요', 'kubectl command not found — check PATH'))
     if r.returncode != 0:
         raise SystemExit(
             tr("{0} '{1}' 생성 실패 — ExternalSecret 이 동기화 되지 않습니다:\n{2}\n  수동: kubectl apply -f -  ← 위 manifest (ESO webhook 이 막으면 install-eks.sh 의 failurePolicy 우회 절차 참조)", "Failed to create {0} '{1}' — ExternalSecret is out of sync:\n{2}\n  Manually: kubectl apply -f - ← manifest above (if ESO webhook blocks, refer to the failurePolicy bypass procedure in install-eks.sh)", kind, name, (r.stderr or r.stdout or '').strip()))
@@ -614,7 +614,7 @@ def ensure_domain_cert(domain: str, zone_id: str, region: str) -> str:
     if arn and status != "PENDING_VALIDATION":
         # FAILED/EXPIRED/INACTIVE/VALIDATION_TIMED_OUT — 절대 ISSUED 가 안
         # 되는 죽은 인증서라 재사용하면 매 apply 가 3분 대기만 반복한다.
-        print(tr('ⓘ 기존 인증서 상태가 {0} — 새 인증서를 요청합니다', 'ⓘ Existing certificate status is {0} — Request a new certificate', status),
+        print(tr('ⓘ 기존 인증서 상태가 {0} — 새 인증서를 요청합니다', 'ⓘ Existing certificate status is {0} — requesting a new certificate', status),
               file=sys.stderr)
         arn = ""
     if not arn:
@@ -662,7 +662,7 @@ def ensure_domain_cert(domain: str, zone_id: str, region: str) -> str:
                        timeout=30)
         if (s.stdout or "").strip() == "ISSUED":
             return arn
-    print(tr('ⓘ 인증서 검증이 진행 중입니다 — 다음 apply 에 자동 부착됩니다', 'ⓘ Certificate verification is in progress — it will be automatically attached to the next apply'),
+    print(tr('ⓘ 인증서 검증이 진행 중입니다 — 다음 apply 에 자동 부착됩니다', 'ⓘ Certificate validation is in progress — it is attached automatically on the next apply'),
           file=sys.stderr)
     return ""
 
@@ -716,7 +716,7 @@ def ensure_domain_records(cfg: GatewayConfig, meta: dict, context: str = "") -> 
             ex_tgt = ((ex_rec.get("AliasTarget") or {}).get("DNSName") or
                       str(ex_rec.get("ResourceRecords") or ""))
             if ex_tgt and alb not in str(ex_tgt):
-                print(tr('⚠ route53: {0} 에 기존 레코드({1})가 있습니다 — {2} 로 덮어씁니다. 오타가 아닌지 확인하세요', '⚠ route53: There is an existing record ({1}) at {0} — overwritten by {2}. Make sure there are no typos', host, ex_tgt, alb),
+                print(tr('⚠ route53: {0} 에 기존 레코드({1})가 있습니다 — {2} 로 덮어씁니다. 오타가 아닌지 확인하세요', '⚠ route53: an existing record ({1}) exists at {0} — overwriting it with {2}. Make sure this is not a typo', host, ex_tgt, alb),
                       file=sys.stderr)
         changes.append({"Action": "UPSERT", "ResourceRecordSet": {
             "Name": host, "Type": "A",
@@ -793,9 +793,9 @@ def ensure_domain_records(cfg: GatewayConfig, meta: dict, context: str = "") -> 
                     "--change-batch", json.dumps({"Changes": changes})],
                    timeout=60)
     if r.returncode == 0:
-        print(tr('  route53: {0}개 도메인 레코드 반영 (zone {1})', '  route53: Reflect {0} domain records (zone {1})', len(changes), cfg.domain.zone_id), file=sys.stderr)
+        print(tr('  route53: {0}개 도메인 레코드 반영 (zone {1})', '  route53: applied {0} domain records (zone {1})', len(changes), cfg.domain.zone_id), file=sys.stderr)
     else:
-        print(tr('⚠ route53 레코드 반영 실패: {0}', '⚠ Route53 record reflection failed: {0}', r.stderr[:200]), file=sys.stderr)
+        print(tr('⚠ route53 레코드 반영 실패: {0}', '⚠ Failed to apply route53 records: {0}', r.stderr[:200]), file=sys.stderr)
 
 
 _HELM_VER: tuple[int, int] | None = None
@@ -1005,7 +1005,7 @@ def strip_es_owned_secrets(meta: dict, context: str = "",
                         "-p", '[{"op":"remove","path":"/metadata/ownerReferences"}]'],
                        timeout=30)
         if p.returncode == 0:
-            print(tr('  stale ownerRef 제거: secret/{0}', '  Remove stale ownerRef: secret/{0}', sec), file=sys.stderr)
+            print(tr('  stale ownerRef 제거: secret/{0}', '  Removed stale ownerRef: secret/{0}', sec), file=sys.stderr)
 
 
 def _infra_targets(cfg: GatewayConfig) -> list[str]:
@@ -1177,7 +1177,7 @@ def _discover_alb_dims(cfg: GatewayConfig,
             # ALB 는 있는데 TG 0 — controller sync 전 불완전 상태. fresh 로
             # 취급하면 기존 unhealthy 알람이 지워진다 → 전체 실패로 돌려
             # stale 재사용/중단 경로로 보낸다.
-            return done([], [], tr('LB 에 TargetGroup 없음 (controller 미동기)', 'No TargetGroup in LB (controller unsynchronized)'))
+            return done([], [], tr('LB 에 TargetGroup 없음 (controller 미동기)', 'No TargetGroup on the LB (controller not synced yet)'))
         for tg in tgs:
             if not isinstance(tg, dict):
                 continue
@@ -1196,7 +1196,7 @@ def _discover_alb_dims(cfg: GatewayConfig,
     if hostnames - matched:
         # 일부 ingress 의 ALB 가 describe 에 아직 없음 — 부분 dims 로 쓰면
         # 그 LB 의 알람이 delete 된다 (eventual-consistency flap).
-        return done([], [], tr('일부 ingress hostname 의 ALB 미조회 (동기화 대기)', 'ALB of some ingress hostnames not searched (waiting for synchronization)'))
+        return done([], [], tr('일부 ingress hostname 의 ALB 미조회 (동기화 대기)', 'ALB not found yet for some ingress hostnames (waiting for sync)'))
     if not tg_pairs:
         return done([], [], tr('유효한 TargetGroup dimension 없음', 'No valid TargetGroup dimension'))
     return done(lb_dims, tg_pairs)
@@ -1225,7 +1225,7 @@ def _alerting_var_args(cfg: GatewayConfig, gen_dir: Path,
         if p.exists():
             _warn_once(
                 f"alb-stale-{p}",
-                tr('⚠ alerting: ALB 발견 실패({0}) — 이전 발견 파일 {1} 을 재사용합니다. stale 일 수 있으니 발견이 복구되면 자동으로 최신화됩니다', '⚠ alerting: ALB discovery failed ({0}) — Reuse previous discovery file {1}. It may be stale, so it will be automatically updated when discovery is restored.', note, p.name))
+                tr('⚠ alerting: ALB 발견 실패({0}) — 이전 발견 파일 {1} 을 재사용합니다. stale 일 수 있으니 발견이 복구되면 자동으로 최신화됩니다', '⚠ alerting: ALB discovery failed ({0}) — reusing the previous discovery file {1}. It may be stale; it is refreshed automatically once discovery recovers.', note, p.name))
             return [f"-var-file={p.resolve()}"], False
         _warn_once(
             f"alb-miss-{note}",
@@ -1347,7 +1347,7 @@ def _warn_stale_backend(cfg: GatewayConfig, env_dir: Path) -> None:
                 ("region", str(cached.get("region", "")), cfg.aws.region))
                if c and d and c != d]
         if bad:
-            detail = ", ".join(tr('{0}: 선언 {1!r} ≠ 캐시 {2!r}', '{0}: declare {1!r} ≠ cache {2!r}', n, d, c)
+            detail = ", ".join(tr('{0}: 선언 {1!r} ≠ 캐시 {2!r}', '{0}: declared {1!r} ≠ cached {2!r}', n, d, c)
                                for n, c, d in bad)
             print(tr('⚠ 선언된 tfstate 와 .terraform 캐시 backend 가 다릅니다 ({0}) —\n  이어지는 terraform output 은 **캐시 backend** 의 state 입니다. 다른 env 의 값이 --set 으로 들어갈 수 있으니 deploy.tfstate_bucket/tfstate_table 을 실제 state 로 맞추고 terraform init 이 성공한 뒤 다시 실행하세요', '⚠ The declared tfstate and the .terraform cached backend differ ({0}) —\n  the terraform output that follows comes from the **cached backend** state. Values from another env may be passed via --set, so align deploy.tfstate_bucket/tfstate_table with the real state and re-run after terraform init succeeds.', detail),
                   file=sys.stderr)
@@ -1431,7 +1431,7 @@ def _inspect_managed_plan(env_dir: Path, plan_path: Path,
         # apply 는 state 이동/import 를 실제 수행한다 — 사람이 둔 moved 블록이
         # yaml 수렴 안에서 조용히 리소스를 재배치하지 못하게 표면화한다.
         if rc_.get("previous_address") or change.get("importing"):
-            bad.append(tr('{0} — moved/import 변경은 managed apply 에서 검증할 수 없습니다 (terraform 단독 실행 필요)', '{0} — moved/import changes cannot be verified in managed apply (requires terraform to run alone)', addr))
+            bad.append(tr('{0} — moved/import 변경은 managed apply 에서 검증할 수 없습니다 (terraform 단독 실행 필요)', '{0} — moved/import changes cannot be verified in managed apply (run terraform separately)', addr))
             continue
         # 의존성 리소스는 변경 없이 no-op/read 로 plan 에 나타난다 — 범위 검사
         # 전에 걸러야 한다(걸리면 모든 수렴이 "범위 밖" 오진으로 중단된다).
@@ -1482,7 +1482,7 @@ def _apply_managed(cfg: GatewayConfig, env_dir: Path, targets: list[str],
             print((init.stdout or "") + (init.stderr or ""), file=sys.stderr)
             raise SystemExit(
                 tr('terraform init 실패(rc={0}) — {1}', 'terraform init failed (rc={0}) — {1}', init.returncode, reason))
-        print(tr('⚠ terraform init 실패(rc={0}) — managed 수렴을 건너뜁니다 (helm 은 계속 진행)', '⚠ terraform init fails (rc={0}) — managed convergence is skipped (helm continues)', init.returncode), file=sys.stderr)
+        print(tr('⚠ terraform init 실패(rc={0}) — managed 수렴을 건너뜁니다 (helm 은 계속 진행)', '⚠ terraform init failed (rc={0}) — managed convergence is skipped (helm continues)', init.returncode), file=sys.stderr)
         return False
     with tempfile.TemporaryDirectory(prefix="nds-plan-") as td:
         plan_path = Path(td) / "managed.tfplan"
@@ -1494,13 +1494,13 @@ def _apply_managed(cfg: GatewayConfig, env_dir: Path, targets: list[str],
                 print((r.stdout or "") + (r.stderr or ""), file=sys.stderr)
                 raise SystemExit(
                     tr('managed 인프라 plan 실패(rc={0}) — {1} 인프라 없이는 배포할 수 없습니다', 'managed infrastructure plan failed (rc={0}) — cannot deploy without {1} infrastructure', r.returncode, reason))
-            print(tr('⚠ managed 인프라 plan 실패(rc={0}) — terraform 수렴을 건너뜁니다 (helm 은 계속 진행)', '⚠ managed infrastructure plan failed (rc={0}) — skip terraform convergence (helm continues)', r.returncode), file=sys.stderr)
+            print(tr('⚠ managed 인프라 plan 실패(rc={0}) — terraform 수렴을 건너뜁니다 (helm 은 계속 진행)', '⚠ managed infrastructure plan failed (rc={0}) — skipping terraform convergence (helm continues)', r.returncode), file=sys.stderr)
             return False
         bad, changes, blocked = _inspect_managed_plan(
             env_dir, plan_path, _target_modules(targets), allow_alb_destroy)
         if bad:
             raise SystemExit(
-                tr('managed plan 이 NDS 소유 범위를 벗어나거나 파괴적 변경을 포함합니다 — 자동 apply 를 중단합니다:\n  - ', 'managed plan is outside the scope of NDS ownership or contains disruptive changes — abort automatic apply:\n  - ')
+                tr('managed plan 이 NDS 소유 범위를 벗어나거나 파괴적 변경을 포함합니다 — 자동 apply 를 중단합니다:\n  - ', 'managed plan is outside NDS ownership or contains destructive changes — aborting automatic apply:\n  - ')
                 + "\n  - ".join(bad)
                 + tr('\n원인 후보: target 모듈 의존 리소스의 사람 소유 변경, 선언을 거둔 기능의 잔여 인프라(끄려면 env terraform 으로 수동).\nenv terraform 을 사람이 검토/적용하십시오.', '\nPossible causes: human-owned changes to resources the target module depends on, or leftover infrastructure from features whose declaration was removed (turn it off manually with env terraform).\nHave a person review/apply env terraform.'))
         if blocked:
@@ -1537,7 +1537,7 @@ def ensure_infra(cfg: GatewayConfig, gen_dir: Path, env_dir: Path,
     if not targets:
         return outs
     if not env_dir.is_dir():
-        print(tr('⚠ 기능 인프라가 선언됐지만 terraform env 디렉토리가 없습니다 ({0}) — 인프라 없이 helm 만 진행합니다', '⚠ Functional infrastructure declared, but terraform env directory is missing ({0}) — only helm proceeds without infrastructure', env_dir), file=sys.stderr)
+        print(tr('⚠ 기능 인프라가 선언됐지만 terraform env 디렉토리가 없습니다 ({0}) — 인프라 없이 helm 만 진행합니다', '⚠ Feature infrastructure is declared, but the terraform env directory is missing ({0}) — continuing with helm only, without the infrastructure', env_dir), file=sys.stderr)
         return outs
     managed_tfvars = gen_dir / "terraform.tfvars"
     var_args = ([f"-var-file={managed_tfvars}"] if managed_tfvars.exists() else [])
@@ -1545,7 +1545,7 @@ def ensure_infra(cfg: GatewayConfig, gen_dir: Path, env_dir: Path,
     var_args += alb_args
     missing = _infra_missing(cfg, outs)
     if missing:
-        print(tr('ⓘ {0} 가 terraform output 에 없습니다 — targeted apply 로 프로비저닝합니다', 'ⓘ {0} is not in terraform output — Provision with targeted apply', ', '.join(missing)), file=sys.stderr)
+        print(tr('ⓘ {0} 가 terraform output 에 없습니다 — targeted apply 로 프로비저닝합니다', 'ⓘ {0} is not in terraform output — provisioning with a targeted apply', ', '.join(missing)), file=sys.stderr)
         _apply_managed(cfg, env_dir, targets, var_args,
                        ", ".join(missing), required=True,
                        allow_alb_destroy=alb_fresh)
@@ -1566,13 +1566,13 @@ def ensure_infra(cfg: GatewayConfig, gen_dir: Path, env_dir: Path,
     if p is None or p.returncode == 0:
         return outs
     if p.returncode != 2:
-        print(tr('⚠ managed 인프라 plan 실패(rc={0}) — terraform 수렴을 건너뜁니다 (helm 은 계속 진행)', '⚠ managed infrastructure plan failed (rc={0}) — skip terraform convergence (helm continues)', p.returncode), file=sys.stderr)
+        print(tr('⚠ managed 인프라 plan 실패(rc={0}) — terraform 수렴을 건너뜁니다 (helm 은 계속 진행)', '⚠ managed infrastructure plan failed (rc={0}) — skipping terraform convergence (helm continues)', p.returncode), file=sys.stderr)
         return outs
-    print(tr('managed overlay 와 live 인프라가 어긋납니다 — 수렴할 diff:', 'managed overlay and live infrastructure are misaligned — diff to converge:'),
+    print(tr('managed overlay 와 live 인프라가 어긋납니다 — 수렴할 diff:', 'managed overlay and live infrastructure are out of sync — diff to converge:'),
           file=sys.stderr)
     print(p.stdout)
     applied = _apply_managed(cfg, env_dir, targets, var_args,
-                             tr('managed overlay 선언 수렴', 'managed overlay declaration convergence'), required=False,
+                             tr('managed overlay 선언 수렴', 'managed overlay converged with declaration'), required=False,
                              allow_alb_destroy=alb_fresh)
     return tf_outputs(env_dir) if applied else outs
 
@@ -1796,7 +1796,7 @@ def _plan_diff(argv_dry: list[str], meta: dict, repo_root: Path, context: str) -
     if not live_docs:
         print(tr('\n신규 설치 — {0} 개 리소스가 생성됩니다:', '\nNew install — {0} resources will be created:', len(added)))
     else:
-        print(tr('\n변경 요약: {0} 변경 / {1} 추가 / {2} 삭제', '\nSummary of changes: {0} change / {1} added / {2} deleted', len(changed), len(added), len(removed)))
+        print(tr('\n변경 요약: {0} 변경 / {1} 추가 / {2} 삭제', '\nSummary of changes: {0} changed / {1} added / {2} deleted', len(changed), len(added), len(removed)))
     for k in added:
         print(f"  + {k}")
     for k in removed:
@@ -2027,7 +2027,7 @@ def _warn_missing_ecr_tags(cfg: GatewayConfig, region: str,
             unverifiable = True  # 권한·네트워크 등 조회 자체 실패 — 판단 유보
     if missing:
         print(
-            tr('⚠ ECR 에 없는 이미지 태그가 선언됐습니다: {0}\n  deploy apply 는 이미지를 build/push 하지 않습니다 — 먼저 build+push 하거나 태그를 되돌리세요. 그대로 진행하면 해당 서비스는 ImagePullBackOff 합니다', '⚠ An image tag not in the ECR was declared: {0}\n  deploy apply does not build/push the image — build+push first or revert the tag. If you proceed as is, the service will ImagePullBackOff.', ', '.join(missing)), file=sys.stderr)
+            tr('⚠ ECR 에 없는 이미지 태그가 선언됐습니다: {0}\n  deploy apply 는 이미지를 build/push 하지 않습니다 — 먼저 build+push 하거나 태그를 되돌리세요. 그대로 진행하면 해당 서비스는 ImagePullBackOff 합니다', '⚠ Declared image tags not found in ECR: {0}\n  deploy apply does not build/push images — build+push first or revert the tag. If you proceed as is, those services will hit ImagePullBackOff.', ', '.join(missing)), file=sys.stderr)
     elif unverifiable:
         print(tr('ⓘ ECR 이미지 태그 존재 확인에 실패했습니다(권한/네트워크) — 선언 태그가 이미 push 돼 있는지 별도 확인이 필요합니다', 'ⓘ Failed to check the existence of the ECR image tag (permissions/network) — You need to separately check whether the declaration tag has already been pushed.'),
               file=sys.stderr)
@@ -2068,7 +2068,7 @@ def plan(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "") 
         from .bootstrap import update_kubeconfig
         update_kubeconfig(outs, cfg.aws.region, context)
     if env_dir and not outs:
-        print(tr('ⓘ {0} 의 terraform output 이 없습니다 — 동적 --set 값(DB/Redis/IRSA/cognito) 없이 dry-run 합니다', 'ⓘ There is no terraform output of {0} — dry-run without dynamic --set values (DB/Redis/IRSA/cognito)', meta['env_dir']), file=sys.stderr)
+        print(tr('ⓘ {0} 의 terraform output 이 없습니다 — 동적 --set 값(DB/Redis/IRSA/cognito) 없이 dry-run 합니다', 'ⓘ No terraform output for {0} — dry-running without dynamic --set values (DB/Redis/IRSA/cognito)', meta['env_dir']), file=sys.stderr)
     missing = _infra_missing(cfg, outs)
     if missing:
         print(tr('ⓘ {0} 가 terraform output 에 없습니다 — apply 시 targeted terraform apply({1})가 먼저 실행됩니다', 'ⓘ {0} is not in terraform output — When applying, targeted terraform apply({1}) is executed first.', ', '.join(missing), ' '.join(_infra_targets(cfg))), file=sys.stderr)
@@ -2090,7 +2090,7 @@ def plan(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "") 
             print(tr('ⓘ web_search: AgentCore Gateway {0} 를 --set 합니다', 'ⓘ web_search: --set AgentCore Gateway {0}', url),
                   file=sys.stderr)
         else:
-            print(tr('ⓘ web_search: AgentCore Gateway 가 없습니다 — apply 시 프로비저닝(provision_agentcore_websearch.py deploy)합니다', 'ⓘ web_search: There is no AgentCore Gateway — provision when applying (provision_agentcore_websearch.py deploy)'),
+            print(tr('ⓘ web_search: AgentCore Gateway 가 없습니다 — apply 시 프로비저닝(provision_agentcore_websearch.py deploy)합니다', 'ⓘ web_search: no AgentCore Gateway — apply provisions it (provision_agentcore_websearch.py deploy)'),
                   file=sys.stderr)
     if cfg.features.bi_insight:
         arn = chatagent.status_arn(repo_root, outs, env_name=cfg.env,
@@ -2099,7 +2099,7 @@ def plan(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "") 
             print(tr('ⓘ bi_insight: AgentCore Runtime {0} 을 --set 합니다', 'ⓘ bi_insight: --set AgentCore Runtime {0}', arn),
                   file=sys.stderr)
         else:
-            print(tr('ⓘ bi_insight: AgentCore Runtime 이 없습니다 — apply 시 프로비저닝(provision_agentcore_chatagent.py deploy)합니다', 'ⓘ bi_insight: There is no AgentCore Runtime — provision when applying (provision_agentcore_chatagent.py deploy)'),
+            print(tr('ⓘ bi_insight: AgentCore Runtime 이 없습니다 — apply 시 프로비저닝(provision_agentcore_chatagent.py deploy)합니다', 'ⓘ bi_insight: no AgentCore Runtime — apply provisions it (provision_agentcore_chatagent.py deploy)'),
                   file=sys.stderr)
     if cfg.features.pricing_lambda:
         st = pricinglambda.status(
@@ -2212,7 +2212,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "")
                           meta["namespace"], *ctx_args], cwd=repo_root)
         if _hs.returncode == 0:
             raise SystemExit(
-                tr("helm release '{0}' 는 배포돼 있는데 {1} 의 terraform outputs 가 비어 있습니다 — tfstate_bucket 이 이 env 의 state 를 가리키는지(deploy.tfstate_bucket/tf_env_dir) 확인하세요. 다른 state 에 중복 생성하는 것을 차단했습니다", "helm release '{0}' is deployed, but the terraform outputs of {1} are empty — check that tfstate_bucket points to the state of this env (deploy.tfstate_bucket/tf_env_dir). Blocked duplicate creation in other states", meta['release'], env_dir))
+                tr("helm release '{0}' 는 배포돼 있는데 {1} 의 terraform outputs 가 비어 있습니다 — tfstate_bucket 이 이 env 의 state 를 가리키는지(deploy.tfstate_bucket/tf_env_dir) 확인하세요. 다른 state 에 중복 생성하는 것을 차단했습니다", "helm release '{0}' is deployed, but the terraform outputs of {1} are empty — check that tfstate_bucket points to this env's state (deploy.tfstate_bucket/tf_env_dir). Refusing to create duplicates in another state", meta['release'], env_dir))
     if env_dir and not outs:
         print(tr('⚠ {0} 의 terraform output 이 없습니다 — DB/Redis/IRSA/Cognito 동적 --set 이 전부 빠집니다. env values 가 실측 엔드포인트를 자체 보유한 경우(외부 인프라)만 유효하고, 그렇지 않으면 placeholder 로 배포돼 파드가 뜨지 않습니다. terraform env apply 여부를 확인하세요 — helm 은 계속 진행합니다', '⚠ No terraform output for {0} — all dynamic DB/Redis/IRSA/Cognito --set values are missing. This only works if env values carry their own real endpoints (external infrastructure); otherwise placeholders are deployed and pods will not start. Check whether terraform env apply has run — helm continues', meta['env_dir']),
               file=sys.stderr)
@@ -2253,10 +2253,10 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "")
             # 없이 재주입하면 'url,adminUi.env.X=y' 형태가 두 번째 키를 주조한다.
             if prev and re.fullmatch(r"https://[^\s,\\'\"]+", prev):
                 url = prev
-                print(tr('⚠ web_search: 프로비저너 실패 — 라이브 URL 을 보존해 재주입합니다 (Gateway 상태는 doctor 로 확인)', '⚠ web_search: Provisioner failure — preserve and re-inject live URL (check gateway status with doctor)'),
+                print(tr('⚠ web_search: 프로비저너 실패 — 라이브 URL 을 보존해 재주입합니다 (Gateway 상태는 doctor 로 확인)', '⚠ web_search: provisioner failed — preserving and re-injecting the live URL (check gateway status with doctor)'),
                       file=sys.stderr)
             elif prev:
-                print(tr('⚠ web_search: 라이브 URL 형식이 비정상입니다 — 보존 주입을 건너뜁니다 (값을 수동 확인하세요)', '⚠ web_search: Live URL format is invalid — skip retention injection (check values manually)'), file=sys.stderr)
+                print(tr('⚠ web_search: 라이브 URL 형식이 비정상입니다 — 보존 주입을 건너뜁니다 (값을 수동 확인하세요)', '⚠ web_search: live URL format is invalid — skipping preserved-value injection (check the value manually)'), file=sys.stderr)
         if url:
             set_args += [
                 "--set", f"gatewayProxy.env.AGENTCORE_GATEWAY_URL={url}",
@@ -2289,10 +2289,10 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "")
                                     "AGENTCORE_RUNTIME_ARN", context)
             if prev and re.fullmatch(r"arn:aws[a-z-]*:[^\s,\\'\"]+", prev):
                 arn = prev
-                print(tr('⚠ bi_insight: 프로비저너 실패 — 라이브 ARN 을 보존해 재주입합니다 (Runtime 삭제 여부는 doctor 로 확인)', '⚠ bi_insight: Provisioner failure — preserve and re-inject the live ARN (check with doctor to see if the runtime has been deleted)'),
+                print(tr('⚠ bi_insight: 프로비저너 실패 — 라이브 ARN 을 보존해 재주입합니다 (Runtime 삭제 여부는 doctor 로 확인)', '⚠ bi_insight: provisioner failed — preserving and re-injecting the live ARN (use doctor to check whether the Runtime was deleted)'),
                       file=sys.stderr)
             elif prev:
-                print(tr('⚠ bi_insight: 라이브 ARN 형식이 비정상입니다 — 보존 주입을 건너뜁니다 (값을 수동 확인하세요)', '⚠ bi_insight: Live ARN format is abnormal — skip preservation injection (check value manually)'), file=sys.stderr)
+                print(tr('⚠ bi_insight: 라이브 ARN 형식이 비정상입니다 — 보존 주입을 건너뜁니다 (값을 수동 확인하세요)', '⚠ bi_insight: live ARN format is abnormal — skipping preserved-value injection (check the value manually)'), file=sys.stderr)
         if arn:
             set_args += [
                 "--set", f"adminApi.env.AGENTCORE_RUNTIME_ARN={arn}",
@@ -2307,7 +2307,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "")
                 if outs.get(out_key):
                     set_args += ["--set", f"adminApi.env.{key}={outs[out_key]}"]
         else:
-            print(tr('⚠ bi_insight: Runtime ARN 을 얻지 못했습니다 — /chat 은 503 (미구성) 상태로 진행합니다', '⚠ bi_insight: Failed to get Runtime ARN — /chat goes with status 503 (Unconfigured)'), file=sys.stderr)
+            print(tr('⚠ bi_insight: Runtime ARN 을 얻지 못했습니다 — /chat 은 503 (미구성) 상태로 진행합니다', '⚠ bi_insight: Failed to get Runtime ARN — continuing with /chat returning 503 (not configured)'), file=sys.stderr)
     elif outs.get("chat_agent_name") or pre_chat_name \
             or "chatagent" in _pending_teardown(gen_dir):
         # 선언 off 인데 모듈이 아직 살아 있다 = 켰던 적이 있는 첫 off apply.
@@ -2317,7 +2317,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "")
         if env_dir:
             human_owned = _human_declared_chat_agent(env_dir)
         if human_owned:
-            print(tr('ⓘ enable_chat_agent=true 가 env tfvars 에 선언돼 있습니다 — bi_insight off 지만 Runtime 은 사람 소유라 유지합니다', 'ⓘ enable_chat_agent=true is declared in env tfvars — bi_insight is off, but Runtime is maintained because it is owned by people.'),
+            print(tr('ⓘ enable_chat_agent=true 가 env tfvars 에 선언돼 있습니다 — bi_insight off 지만 Runtime 은 사람 소유라 유지합니다', 'ⓘ enable_chat_agent=true is declared in env tfvars — bi_insight is off, but the Runtime is human-owned, so it is kept.'),
                   file=sys.stderr)
         else:
             # 프로비저너 소유 Runtime 도 정리 — terraform 밖 리소스라 destroy 에 안
@@ -2372,7 +2372,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "")
                              "alb\\.ingress\\.kubernetes\\.io/"
                              "certificate-arn=" + arn]
         else:
-            print(tr('ⓘ ACM 인증서가 아직 ISSUED 가 아닙니다 — 이번 apply 는 cert 없이 진행하고 다음 apply 에 자동 부착합니다', 'ⓘ The ACM certificate is not ISSUED yet — this apply will proceed without the cert and will be automatically attached to the next apply.'),
+            print(tr('ⓘ ACM 인증서가 아직 ISSUED 가 아닙니다 — 이번 apply 는 cert 없이 진행하고 다음 apply 에 자동 부착합니다', 'ⓘ The ACM certificate is not ISSUED yet — this apply proceeds without the cert; it is attached automatically on the next apply.'),
                   file=sys.stderr)
 
     # domain.selfsigned-temp — admin-ui 만 임시 HTTPS. 인증서는 CN 으로
@@ -2403,7 +2403,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "")
                      "adminApi.env.LITELLM_PRICING_LAMBDA="
                      f"{pricinglambda.fn_name(cfg.env)}"]
         if not fn:
-            print(tr('⚠ pricing_lambda: ensure 실패 — 함수명만 주입합니다 (sync 버튼은 invoke 에러)', '⚠ pricing_lambda: fail to ensure — only the function name is injected (sync button causes invoke error)'), file=sys.stderr)
+            print(tr('⚠ pricing_lambda: ensure 실패 — 함수명만 주입합니다 (sync 버튼은 invoke 에러)', '⚠ pricing_lambda: ensure failed — injecting only the function name (the sync button will get an invoke error)'), file=sys.stderr)
 
     # terraform 은 ESO operator 만 설치한다 — ClusterSecretStore 는 별도
     # 단계(install-eks.sh 계약). 없으면 ExternalSecret 이 SecretSyncedError 로

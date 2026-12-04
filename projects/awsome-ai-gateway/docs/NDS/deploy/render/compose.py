@@ -312,7 +312,7 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
             tr('CLI 로그인(STS 경로): aws.account_id / aws.allowed_roles 가 비어 있어 ALLOWED_AWS_ACCOUNTS/ALLOWED_IAM_ROLES 를 주입하지 않았습니다 — gateway-cli 로그인이 fail-closed(403)로 전부 거부됩니다. 쓰려면 gateway.yaml 의 aws.account_id 와 aws.allowed_roles 를 채우거나 gen/<env>/.env 에 두 env 를 직접 추가하세요.', 'CLI login (STS path): aws.account_id / aws.allowed_roles are empty so ALLOWED_AWS_ACCOUNTS/ALLOWED_IAM_ROLES is not injected — gateway-cli login is completely rejected with fail-closed (403). To use it, fill in aws.account_id and aws.allowed_roles in gateway.yaml or add both envs directly to gen/<env>/.env.'))
     if cfg.features.web_search:
         notes.append(
-            tr('web_search: .env 에 WEB_SEARCH_ENABLED=true 를 썼습니다 — apply 가 AgentCore Gateway(us-east-1)를 멱등 프로비저닝하고 AGENTCORE_GATEWAY_URL 을 .env 에 주입합니다(boto3 필요). routing_profiles.web_search_enabled DB 행도 필요합니다 — 없으면 조용히 off 입니다.', 'web_search: wrote WEB_SEARCH_ENABLED=true in .env — apply idempotently provisions AgentCore Gateway (us-east-1) and injects AGENTCORE_GATEWAY_URL into .env (requires boto3). A routing_profiles.web_search_enabled DB line is also required — if not present, it is quietly turned off.'))
+            tr('web_search: .env 에 WEB_SEARCH_ENABLED=true 를 썼습니다 — apply 가 AgentCore Gateway(us-east-1)를 멱등 프로비저닝하고 AGENTCORE_GATEWAY_URL 을 .env 에 주입합니다(boto3 필요). routing_profiles.web_search_enabled DB 행도 필요합니다 — 없으면 조용히 off 입니다.', 'web_search: wrote WEB_SEARCH_ENABLED=true in .env — apply idempotently provisions AgentCore Gateway (us-east-1) and injects AGENTCORE_GATEWAY_URL into .env (requires boto3). A routing_profiles.web_search_enabled DB row is also required — without it, web search stays silently off.'))
     if cfg.features.body_logging:
         notes.append(
             tr('body_logging: compose 경로는 S3/Firehose 인프라를 만들지 않아 미지원입니다 — 플래그는 기록됐지만 로깅은 동작하지 않습니다.', 'body_logging: not supported on the compose path because it does not create S3/Firehose infrastructure — the flag is recorded but logging does not work.'))
@@ -343,9 +343,9 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
     except FileNotFoundError:
         raise SystemExit(tr('{0} 없음 — compose 렌더링은 repo 의 기본 docker-compose.yml 이 필요합니다', '{0} is missing — compose rendering requires the default docker-compose.yml in the repo', base_path))
     except (yaml.YAMLError, UnicodeDecodeError) as exc:
-        raise SystemExit(tr('{0} 파싱 실패: {1}', '{0} Parse failure: {1}', base_path, exc))
+        raise SystemExit(tr('{0} 파싱 실패: {1}', '{0}: parse failed: {1}', base_path, exc))
     if not isinstance(base, dict) or not base.get("services"):
-        raise SystemExit(tr('{0} 에 services 가 없습니다 — 기본 compose 파일 확인 필요', '{0} does not have services — need to check the default compose file', base_path))
+        raise SystemExit(tr('{0} 에 services 가 없습니다 — 기본 compose 파일 확인 필요', '{0} has no services — check the default compose file', base_path))
     services = transform_services(base, cfg)
 
     # 선언은 하되 아무 서비스도 안 쓰는 volume(grafana-data 등)은 싣지 않는다

@@ -26,8 +26,8 @@ class TierPreset:
 TIERS: dict[str, TierPreset] = {
     "t0": TierPreset(
         name="t0",
-        label=tr('평가 — 단일 EC2, 컨테이너 DB/캐시', 'Evaluation — Single EC2, Container DB/Cache'),
-        users=tr('~50명 / 평가용', '~50 people / for evaluation'),
+        label=tr('평가 — 단일 EC2, 컨테이너 DB/캐시', 'Evaluation — single EC2, container DB/cache'),
+        users=tr('~50명 / 평가용', '~50 users / for evaluation'),
         backend="compose",
         db_mode="container",
         cache_mode="container",
@@ -38,7 +38,7 @@ TIERS: dict[str, TierPreset] = {
     "t1": TierPreset(
         name="t1",
         label=tr('소규모 — ECS Fargate, Serverless DB', 'Small — ECS Fargate, Serverless DB'),
-        users=tr('100~300명', '100~300 people'),
+        users=tr('100~300명', '100~300 users'),
         backend="ecs",
         db_mode="rds-serverless",
         db_spec={"engine": "aurora-postgresql", "min_acu": 1.0, "max_acu": 4.0, "multi_az": False},
@@ -56,7 +56,7 @@ TIERS: dict[str, TierPreset] = {
         # cost-recorder/notification 워커도 desired_count=1 고정이다 (스트림
         # consumer 중복 방지) — 이 둘은 t2 에서도 단일 장애점이다.
         label=tr('표준 — NAT/캐시/task Multi-AZ (DB는 serverless 단일 writer)', 'Standard — NAT/cache/task Multi-AZ (DB is serverless single writer)'),
-        users=tr('300~1000명', '300~1000 people'),
+        users=tr('300~1000명', '300~1000 users'),
         backend="ecs",
         db_mode="rds-serverless",
         db_spec={"engine": "aurora-postgresql", "min_acu": 1.0, "max_acu": 16.0},
@@ -72,8 +72,8 @@ TIERS: dict[str, TierPreset] = {
         # 문서용 수치이며 어떤 렌더러도 읽지 않는다. eks 의 실제 크기는
         # 차트 values/HPA/requests 가 결정한다.
         name="t3",
-        label=tr('대규모 — EKS + cluster mode (현재 prod)', 'Large-scale — EKS + cluster mode (currently prod)'),
-        users=tr('1000명+', '1000+'),
+        label=tr('대규모 — EKS + cluster mode (현재 prod)', 'Large scale — EKS + cluster mode (current prod)'),
+        users=tr('1000명+', '1000+ users'),
         backend="eks",
         db_mode="rds-provisioned",
         db_spec={"instance_class": "db.r6g.large", "multi_az": True},

@@ -201,8 +201,8 @@ def _collect_doc(existing: dict | None = None) -> dict:
         tr('AWS 리전', 'AWS Region'), default=str(_g(ex, "aws", "region")) or "ap-northeast-2").ask())
 
     target_choices = [
-        Choice(tr('compose — 단일 호스트 Docker (평가·테스트용, 최저 티어로만 배포)', 'compose — Single host Docker (for evaluation/testing, deploy only to lowest tier)'), "compose"),
-        Choice(tr('ecs — ECS Fargate (소규모~표준 권장)', 'ecs — ECS Fargate (small to standard recommended)'), "ecs"),
+        Choice(tr('compose — 단일 호스트 Docker (평가·테스트용, 최저 티어로만 배포)', 'compose — single-host Docker (for evaluation/testing, lowest tier only)'), "compose"),
+        Choice(tr('ecs — ECS Fargate (소규모~표준 권장)', 'ecs — ECS Fargate (recommended for small to standard)'), "ecs"),
         Choice(tr('eks — EKS Fargate (대규모·기존 프로덕션)', 'eks — EKS Fargate (large scale / existing production)'), "eks"),
     ]
     target = _unwrap(questionary.select(
@@ -231,14 +231,14 @@ def _collect_doc(existing: dict | None = None) -> dict:
         # target 전환이면 이전 tier 는 신 target 에 무효 — 기본값으로 쓰면
         # 스키마가 거부해 wizard 전체가 저장 불가가 된다.
         tier_choices.insert(0, Choice(
-            tr('{0}: (기존 선언 — 목록에 없는 값, 유지)', '{0}: (existing declaration — value not in list, keep)', prev_tier), prev_tier))
+            tr('{0}: (기존 선언 — 목록에 없는 값, 유지)', '{0}: (existing value not in the list — kept)', prev_tier), prev_tier))
         tier_vals.add(prev_tier)
     size_tier = _unwrap(questionary.select(
-        tr('규모 티어', 'scale tier'), choices=tier_choices,
+        tr('규모 티어', 'Scale tier'), choices=tier_choices,
         default=prev_tier if prev_tier in tier_vals else tier_choices[0].value).ask())
 
     domain_choices = [
-        Choice(tr('none — 도메인 없이 시작 (HTTP, Cowork 불가)', 'none — Start without domain (HTTP, Cowork not possible)'), "none"),
+        Choice(tr('none — 도메인 없이 시작 (HTTP, Cowork 불가)', 'none — start without a domain (HTTP, no Cowork)'), "none"),
         Choice(tr('route53-acm — 도메인 확정 (자동 TLS)', 'route53-acm — domain ready (automatic TLS)'), "route53-acm"),
     ]
     if target == "eks":  # selfsigned-temp 는 ALB certificate-arn 기반 — eks 전용
@@ -255,7 +255,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
     domain_name, zone_id = "", ""
     if domain_mode == "route53-acm":
         domain_name = _unwrap(questionary.text(
-            tr('베이스 도메인 (예: example.com → gateway./admin./admin-api. 자동)', 'Base domain (e.g. example.com → gateway./admin./admin-api. automatically)'),
+            tr('베이스 도메인 (예: example.com → gateway./admin./admin-api. 자동)', 'Base domain (e.g. example.com → gateway./admin./admin-api. derived automatically)'),
             # route53-acm 은 domain.name 필수 — 빈값이면 저장 시 SchemaError 로
             # 답변 전체가 날아간다(env 이름과 같은 즉시검증).
             validate=lambda t: bool(t.strip()) or tr('route53-acm 은 도메인이 필수입니다', 'route53-acm requires a domain.'),
@@ -273,12 +273,12 @@ def _collect_doc(existing: dict | None = None) -> dict:
         zone_id = str(_g(ex, "domain", "zone_id") or "")
 
     prev_notif = _gd(ex, "features", "notifications")
-    notif_choices = [Choice(tr('mock — 발송 안 함(기본)', 'mock — do not send (default)'), "mock"),
+    notif_choices = [Choice(tr('mock — 발송 안 함(기본)', 'mock — no emails sent (default)'), "mock"),
                      Choice("ses — Amazon SES", "ses"),
                      Choice(tr('smtp — 외부 SMTP', 'smtp — External SMTP'), "smtp"),
                      Choice(tr('internal_api — 사내 메일 API', 'internal_api — Internal mail API'), "internal_api")]
     notif = _unwrap(questionary.select(
-        tr('알림 provider', 'notification provider'), choices=notif_choices,
+        tr('알림 provider', 'Notification provider'), choices=notif_choices,
         default=_default_in(prev_notif.get("provider"), notif_choices,
                             "mock")).ask())
     notif_extra = {}
@@ -298,7 +298,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
             tr('사내 메일 API URL', 'In-house mail API URL'),
             default=str(prev_notif.get("internal_api_url", ""))).ask())
         notif_extra["internal_api_from"] = _unwrap(questionary.text(
-            tr('발신 주소 (비우면 차트 기본)', 'From address (if left blank, chart defaults)'),
+            tr('발신 주소 (비우면 차트 기본)', 'From address (empty = chart default)'),
             default=str(prev_notif.get("internal_api_from", ""))).ask())
     # 질문하지 않는 알림 필드(smtp_port, sender_name 등)는 기존 값을 보존 —
     # configure 한 번에 수동 편집값이 조용히 사라지는 걸 막는다 (oidc 와 같은 규칙)
@@ -312,7 +312,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
                checked=bool(prev_feat.get("web_search"))),
         Choice(tr('body_logging — 요청 본문 S3 로깅', 'body_logging — S3 logging of request body'), "body_logging",
                checked=bool(prev_feat.get("body_logging"))),
-        Choice(tr('pricing_lambda — LiteLLM 단가 조회 Lambda (ecs/eks)', 'pricing_lambda — LiteLLM unit price query Lambda (ecs/eks)'), "pricing_lambda",
+        Choice(tr('pricing_lambda — LiteLLM 단가 조회 Lambda (ecs/eks)', 'pricing_lambda — LiteLLM pricing lookup Lambda (ecs/eks)'), "pricing_lambda",
                checked=bool(prev_feat.get("pricing_lambda"))),
         Choice("observability — OTel/Prometheus/Grafana (compose)", "observability",
                checked=bool(prev_feat.get("observability"))),
@@ -356,7 +356,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
                      else ("auto" if domain_name else "none"))).ask())
         if sel == "auto":
             if not domain_name:
-                console.print(tr('[yellow]⚠ Cognito hosted UI 콜백은 https 전용이라 domain.name 없이는 OIDC 가 배선되지 않습니다 — dev_login 경로로 진행됩니다[/yellow]', '[yellow]⚠ Cognito hosted UI callbacks are https-only, so OIDC is not wired without domain.name — it goes to the dev_login path[/yellow]'))
+                console.print(tr('[yellow]⚠ Cognito hosted UI 콜백은 https 전용이라 domain.name 없이는 OIDC 가 배선되지 않습니다 — dev_login 경로로 진행됩니다[/yellow]', '[yellow]⚠ Cognito hosted UI callbacks are https-only, so OIDC is not wired without domain.name — continuing with the dev_login path[/yellow]'))
             dropped = sorted(k for k in _OIDC_IDP_KEYS if prev_oidc.get(k))
             if dropped:
                 console.print(tr('[yellow]ⓘ 외부 IdP 필드 {0} 제거 — 배포가 Cognito 를 자동 배선합니다[/yellow]', '[yellow]ⓘ Removing external IdP field {0} — the deployment wires Cognito automatically[/yellow]', ', '.join(dropped)))
@@ -399,20 +399,20 @@ def _collect_doc(existing: dict | None = None) -> dict:
             try:
                 oidc["vk_ttl_hours"] = int(vk_ttl)
             except ValueError:
-                console.print(tr('[yellow]vk_ttl_hours 가 숫자가 아닙니다 — 기존 값 유지', '[yellow]vk_ttl_hours is not a number — keep existing value'))
+                console.print(tr('[yellow]vk_ttl_hours 가 숫자가 아닙니다 — 기존 값 유지', '[yellow]vk_ttl_hours is not a number — keeping the existing value'))
         grp_prefix = _unwrap(questionary.text(
             tr('그룹 prefix — <prefix><dept>_<team> 으로 부서/팀 파싱 (비우면 차트 기본 Claude_)', 'Group prefix — parse department/team as <prefix><dept>_<team> (if left blank, chart defaults to Claude_)'),
             default=str(prev_oidc.get("group_prefix", ""))).ask())
         if grp_prefix:
             oidc["group_prefix"] = grp_prefix
         admin_groups = _unwrap(questionary.text(
-            tr('ADMIN 역할 부여 그룹 (쉼표 구분, 예: ClaudeAdmin — 비우면 없음)', 'ADMIN role grant group (comma separated, e.g. ClaudeAdmin — none if empty)'),
+            tr('ADMIN 역할 부여 그룹 (쉼표 구분, 예: ClaudeAdmin — 비우면 없음)', 'Groups granted the ADMIN role (comma-separated, e.g. ClaudeAdmin — empty for none)'),
             default=",".join(str(x) for x in _gl(prev_oidc, "admin_groups"))).ask())
         if admin_groups:
             oidc["admin_groups"] = [g.strip()
                                     for g in admin_groups.split(",") if g.strip()]
         admin_emails = _unwrap(questionary.text(
-            tr('ADMIN 이메일 (쉼표 구분 — 비우면 없음)', 'ADMIN email (comma separated — none if empty)'),
+            tr('ADMIN 이메일 (쉼표 구분 — 비우면 없음)', 'ADMIN emails (comma-separated — empty for none)'),
             default=",".join(str(x) for x in _gl(prev_oidc, "admin_emails"))).ask())
         if admin_emails:
             oidc["admin_emails"] = [e.strip()
@@ -446,7 +446,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
         # target 이 바뀌면 이전 backend 의 이미지/tfstate 는 프리필하지 않는다
         prev_img = _gd(ex, "images") if same_target else {}
         images["registry"] = _unwrap(questionary.text(
-            tr('외부 이미지 registry (비우면 ECR 자동 추론)', 'External image registry (automatically infers ECR when empty)'),
+            tr('외부 이미지 registry (비우면 ECR 자동 추론)', 'External image registry (empty = infer ECR automatically)'),
             default=str(prev_img.get("registry", ""))).ask())
         images["tag"] = _unwrap(questionary.text(
             tr('이미지 태그 (명시적 핀 필수)', 'Image tag (explicit pin required)'),
@@ -471,7 +471,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
             tr('Terraform state S3 bucket (비우면 llm-gateway-tfstate-<account>)', 'Terraform state S3 bucket (llm-gateway-tfstate-<account> if empty)'),
             default=str(prev_dep.get("tfstate_bucket", ""))).ask())
         deploy_extra["tfstate_table"] = _unwrap(questionary.text(
-            tr('Terraform lock DynamoDB table (없으면 비움)', 'Terraform lock DynamoDB table (empty if not present)'),
+            tr('Terraform lock DynamoDB table (없으면 비움)', 'Terraform lock DynamoDB table (leave empty if none)'),
             default=str(prev_dep.get("tfstate_table", ""))).ask())
         if target == "eks":
             # release/namespace/tf_env_dir 는 eks 전용 — ecs 전환 시 죽은
@@ -516,7 +516,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
         prev_cache = infra_doc.get("cache") or {}
         t = tiers.preset(size_tier)
         adv = _unwrap(confirm_yes_no(questionary,
-            tr('DB/캐시 크기를 직접 정하시겠습니까? (기본: 티어 {0} 프리셋 — Aurora {1} {2}, cache {3})', 'Would you like to set your own DB/cache size? (Default: Tier {0} Preset — Aurora {1} {2}, cache {3})', size_tier, t.db_mode, t.db_spec, t.cache_mode),
+            tr('DB/캐시 크기를 직접 정하시겠습니까? (기본: 티어 {0} 프리셋 — Aurora {1} {2}, cache {3})', 'Set the DB/cache size yourself? (default: tier {0} preset — Aurora {1} {2}, cache {3})', size_tier, t.db_mode, t.db_spec, t.cache_mode),
             default=bool(prev_db or prev_cache)).ask())
         if adv:
             db_choices = [Choice(tr('serverless — Aurora Serverless v2 (ACU 자동 스케일)', 'serverless — Aurora Serverless v2 (ACU autoscale)'),
@@ -540,7 +540,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
                     db_doc["min_acu"] = float(lo)
                     db_doc["max_acu"] = float(hi)
                 except ValueError:
-                    console.print(tr('[yellow]ACU 가 숫자가 아닙니다 — 기존 값 유지', '[yellow]ACU is not a number — keep existing value'))
+                    console.print(tr('[yellow]ACU 가 숫자가 아닙니다 — 기존 값 유지', '[yellow]ACU is not a number — keeping the existing value'))
                     db_doc.update({k: v for k, v in prev_db.items()
                                    if k in ("min_acu", "max_acu")})
             else:
@@ -554,10 +554,10 @@ def _collect_doc(existing: dict | None = None) -> dict:
             infra_doc["db"] = db_doc
 
             cache_choices = [Choice(tr('single — 단일 노드 (최소 비용)', 'single — Single node (minimum cost)'), "single"),
-                             Choice(tr('replicated — replica 1대 failover', 'replicated — 1 replica failover'), "replicated"),
+                             Choice(tr('replicated — replica 1대 failover', 'replicated — one replica for failover'), "replicated"),
                              Choice("cluster — cluster mode", "cluster")]
             cache_mode = _unwrap(questionary.select(
-                tr('ElastiCache 토폴로지', 'ElastiCache Topology'), choices=cache_choices,
+                tr('ElastiCache 토폴로지', 'ElastiCache topology'), choices=cache_choices,
                 default=_default_in(
                     prev_cache.get("mode"), cache_choices,
                     "single" if t.cache_mode == "elasticache-single"
@@ -584,7 +584,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
                     cache_doc["num_node_groups"] = int(ng)
                     cache_doc["replicas_per_node_group"] = int(rp)
                 except ValueError:
-                    console.print(tr('[yellow]정수가 아닙니다 — 기존 값 유지', '[yellow]Not an integer — keep existing value'))
+                    console.print(tr('[yellow]정수가 아닙니다 — 기존 값 유지', '[yellow]Not an integer — keeping the existing value'))
                     for k in ("num_node_groups", "replicas_per_node_group"):
                         if prev_cache.get(k) is not None:
                             cache_doc[k] = prev_cache[k]
@@ -596,7 +596,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
                 try:
                     cache_doc["num_clusters"] = int(nc)
                 except ValueError:
-                    console.print(tr('[yellow]정수가 아닙니다 — 기존 값 유지', '[yellow]Not an integer — keep existing value'))
+                    console.print(tr('[yellow]정수가 아닙니다 — 기존 값 유지', '[yellow]Not an integer — keeping the existing value'))
                     if prev_cache.get("num_clusters") is not None:
                         cache_doc["num_clusters"] = prev_cache["num_clusters"]
             infra_doc["cache"] = cache_doc
@@ -690,7 +690,7 @@ def cmd_init(args) -> int:
     if out_path.exists() and not args.force:
         console.print(tr('[yellow]{0} 가 이미 있습니다 — 덮어쓰려면 --force 를 붙이세요.', '[yellow]{0} already exists — add --force to overwrite it.', out_path))
         return 1
-    console.print(Panel(tr('LLM Gateway 배포 설정 마법사 — 답하면 gateway.yaml 을 만듭니다', 'LLM Gateway Deployment Setup Wizard — Answers will create gateway.yaml')))
+    console.print(Panel(tr('LLM Gateway 배포 설정 마법사 — 답하면 gateway.yaml 을 만듭니다', 'LLM Gateway deployment setup wizard — answer the questions to create gateway.yaml')))
     doc = _collect_doc()
     if _write_config(out_path, doc):
         return 1
@@ -704,7 +704,7 @@ def cmd_configure(args) -> int:
     src_path = Path(args.config)  # 기본값 소스 — 사용자가 지명한 파일
     cfg_path = src_path           # 출력 경로 — 캡처본이면 DEFAULT_CONFIG 로 돌린다
     if cfg_path.name.startswith("gateway.captured-"):
-        console.print(tr('[yellow]{0} 은 캡처 산출물입니다 — 검토본을 보존하기 위해 {1} 에 씁니다', '[yellow]{0} is the capture output — we write it at {1} to preserve the review copy', cfg_path.name, DEFAULT_CONFIG))
+        console.print(tr('[yellow]{0} 은 캡처 산출물입니다 — 검토본을 보존하기 위해 {1} 에 씁니다', '[yellow]{0} is a capture output — writing to {1} to preserve the review copy', cfg_path.name, DEFAULT_CONFIG))
         cfg_path = DEFAULT_CONFIG
 
     def _read_doc(p: Path) -> dict:
@@ -742,12 +742,12 @@ def cmd_configure(args) -> int:
             if len(captured) > 1:
                 # 여러 env 의 캡처본이 있으면 알파벳 첫 번째가 아닐 수 있다 —
                 # 어느 env 를 골랐는지 명시하고 --config 로 바로 지정하도록 안내
-                console.print(tr('[yellow]캡처본이 {0}개 있습니다: ', '[yellow]There are {0} captures: ', len(captured))
+                console.print(tr('[yellow]캡처본이 {0}개 있습니다: ', '[yellow]Found {0} captures: ', len(captured))
                               + ", ".join(c.name for c in captured))
-            console.print(tr('[yellow]{0} 없음 — 캡처본 {1} 을 기본값으로 씁니다 (다른 env 면 --config <파일> 로 지정)', '[yellow]{0} is missing — Capture {1} is used as default (for other envs, specify with --config <file>)', cfg_path, captured[0].name))
+            console.print(tr('[yellow]{0} 없음 — 캡처본 {1} 을 기본값으로 씁니다 (다른 env 면 --config <파일> 로 지정)', '[yellow]{0} is missing — using capture {1} as defaults (for another env, pass --config <file>)', cfg_path, captured[0].name))
             existing = _read_doc(captured[0])
         else:
-            console.print(tr('[yellow]{0} 없음 — 새로 만듭니다 (init 과 동일)', '[yellow]{0} is missing — Create new (same as init)', cfg_path))
+            console.print(tr('[yellow]{0} 없음 — 새로 만듭니다 (init 과 동일)', '[yellow]{0} is missing — creating a new one (same as init)', cfg_path))
 
     doc = _collect_doc(existing)
     if _write_config(cfg_path, doc):
@@ -781,7 +781,7 @@ def cmd_validate(args) -> int:
         console.print(f"[yellow]⚠ {w}")
     t = tiers.preset(cfg.deploy.size_tier)
     table = Table(title=f"{cfg.env} — {t.label}")
-    table.add_column(tr('항목', 'item')); table.add_column(tr('값', 'value'))
+    table.add_column(tr('항목', 'Item')); table.add_column(tr('값', 'Value'))
     table.add_row("target / tier", f"{cfg.deploy.target} / {cfg.deploy.size_tier}")
     table.add_row("users", t.users)
     if cfg.deploy.target == "ecs":
@@ -834,7 +834,7 @@ def cmd_render(args) -> int:
         if res.get("updated"):
             console.print(tr('  [cyan]선언에 맞게 갱신됨: {0}', '  [cyan]Updated to match declaration: {0}', ', '.join(res['updated'])))
         if res["preserved"]:
-            console.print(tr('  [yellow]시크릿이 기존 값과 달라 보존됨(수동 확인): {0}', '  [yellow]Secret preserved because it differs from existing value (manual confirmation): {0}', ', '.join(res['preserved'])))
+            console.print(tr('  [yellow]시크릿이 기존 값과 달라 보존됨(수동 확인): {0}', '  [yellow]Secret kept because it differs from the existing value (check manually): {0}', ', '.join(res['preserved'])))
         for n in res.get("notes", []):
             console.print(f"  [yellow]ⓘ {n}")
         _conflicts = _compose_port_conflicts(cfg)
@@ -1073,8 +1073,8 @@ def cmd_apply(args) -> int:
             from . import websearch
             url = websearch.status_url(cfg.env, REPO_ROOT)
             console.print("[cyan]web_search: AgentCore Gateway "
-                          f"{url or tr('없음 — apply 시 프로비저닝', 'not present — provisioned during apply')}")
-        console.print(tr('[cyan]plan 전용 — 기동하지 않았습니다. 적용: ./deploy apply', '[cyan]plan only — did not launch. Apply: ./deploy apply'))
+                          f"{url or tr('없음 — apply 시 프로비저닝', 'none — provisioned on apply')}")
+        console.print(tr('[cyan]plan 전용 — 기동하지 않았습니다. 적용: ./deploy apply', '[cyan]plan only — nothing started. Apply: ./deploy apply'))
         return 0
     conflicts = _compose_port_conflicts(cfg)
     if conflicts:
@@ -1141,14 +1141,14 @@ def _confirm_destroy(env: str, args) -> bool:
         return False
     try:
         typed = _unwrap(_questionary().text(
-            tr("삭제를 확인하려면 환경 이름 '{0}' 를 그대로 입력하세요", "To confirm deletion, enter the environment name '{0}' as is.", env)).ask())
+            tr("삭제를 확인하려면 환경 이름 '{0}' 를 그대로 입력하세요", "To confirm deletion, type the environment name '{0}' exactly", env)).ask())
     except Cancelled:
         raise
     except Exception as exc:
         console.print(tr('[red]확인 실패 — 삭제하지 않습니다: {0}', '[red]Confirmation failed — not deleting: {0}', exc))
         return False
     if typed != env:
-        console.print(tr('[yellow]입력이 환경 이름과 다릅니다 — 취소됨', '[yellow]Input is different from environment name — canceled'))
+        console.print(tr('[yellow]입력이 환경 이름과 다릅니다 — 취소됨', '[yellow]Input does not match the environment name — cancelled'))
         return False
     return True
 
@@ -1176,7 +1176,7 @@ def _teardown_compose(cfg: schema.GatewayConfig, args) -> int:
         + (tr('[red]+ 볼륨 전부(--volumes) — postgres DB 데이터가 영구 삭제됩니다[/red]', '[red]+ All volumes (--volumes) — postgres DB data will be permanently deleted[/red]')
            if purge else
            tr('볼륨(pgdata 등)은 보존됩니다 — 함께 지우려면 --purge', 'Volumes (pgdata, etc.) are kept — add --purge to delete them too'))
-        + tr('\n남는 것: {0}/ 산출물(.env 시크릿 포함), 빌드된 이미지', '\nWhat remains: {0}/ output (including .env secrets), built image', out)
+        + tr('\n남는 것: {0}/ 산출물(.env 시크릿 포함), 빌드된 이미지', '\nWhat remains: {0}/ artifacts (including .env secrets), built images', out)
         + (tr('\n+ LiteLLM pricing Lambda — compose 경로는 apply 가 만들지 않아 teardown 도 건드리지 않습니다. ops/NDS-01 로 수동 생성했다면 aws lambda delete-function 으로 직접 정리하세요', '\n+ LiteLLM pricing Lambda — on the compose path apply does not create it, so teardown does not touch it either. If you created it manually with ops/NDS-01, delete it yourself with aws lambda delete-function')
            if cfg.features.pricing_lambda else ""),
         title=f"teardown — {cfg.env} (compose)", expand=False))
@@ -1289,7 +1289,7 @@ def _teardown_ecs(cfg: schema.GatewayConfig, args) -> int:
                               chat_agent_name=chat_name, env_dir=env_dir):
             extra.pop("agentcore_runtime_arn", None)
     ecs_apply._save_extra_vars(out, extra)
-    console.print(tr('[green]teardown 완료 — AWS 리소스가 삭제됐습니다', '[green]teardown complete — AWS resource has been deleted'))
+    console.print(tr('[green]teardown 완료 — AWS 리소스가 삭제됐습니다', '[green]teardown complete — AWS resources deleted'))
     return 0
 
 
@@ -1300,16 +1300,16 @@ def _teardown_eks(cfg: schema.GatewayConfig, args) -> int:
     infra = getattr(args, "infra", False)
     env_dir = REPO_ROOT / meta["env_dir"] if meta.get("env_dir") else None
     if infra and (not env_dir or not env_dir.is_dir()):
-        console.print(tr('[red]terraform env 디렉토리가 없습니다: {0} — 인프라 삭제는 해당 env 디렉토리에서 terraform destroy 하십시오', '[red]terraform env directory does not exist: {0} — To delete infrastructure, run terraform destroy in the env directory', meta.get('env_dir') or '(deploy.yaml 에 미기록)'))
+        console.print(tr('[red]terraform env 디렉토리가 없습니다: {0} — 인프라 삭제는 해당 env 디렉토리에서 terraform destroy 하십시오', '[red]terraform env directory does not exist: {0} — To delete infrastructure, run terraform destroy in the env directory', meta.get('env_dir') or tr('(deploy.yaml 에 미기록)', '(not recorded in deploy.yaml)')))
         return 1
 
     lines = [tr("삭제: helm release '{0}' (ns={1}) — 게이트웨이 앱", "Delete: helm release '{0}' (ns={1}) — gateway app", meta['release'], meta['namespace'])]
     if cfg.features.web_search:
         lines.append(tr('+ AgentCore WebSearch Gateway(us-east-1) — helm/terraform 관리 밖의 프로비저닝 리소스', '+ AgentCore WebSearch Gateway (us-east-1) — provisioned resource outside helm/terraform management'))
     if cfg.features.pricing_lambda:
-        lines.append(tr('+ LiteLLM pricing Lambda llm-gateway-{0}-litellm-pricing (+role, admin-api invoke 정책) — boto3 프로비저닝 리소스', '+ LiteLLM pricing Lambda llm-gateway-{0}-litellm-pricing (+role, admin-api invoke policy) — boto3 provisioning resource', cfg.env))
+        lines.append(tr('+ LiteLLM pricing Lambda llm-gateway-{0}-litellm-pricing (+role, admin-api invoke 정책) — boto3 프로비저닝 리소스', '+ LiteLLM pricing Lambda llm-gateway-{0}-litellm-pricing (+role, admin-api invoke policy) — boto3-provisioned resource', cfg.env))
     if cfg.features.bi_insight:
-        lines.append(tr('+ AgentCore chat-agent Runtime (llm_gateway_{0}_admin_chat_agent) — 프로비저너 리소스', '+ AgentCore chat-agent Runtime (llm_gateway_{0}_admin_chat_agent) — Provisioner resource', cfg.env))
+        lines.append(tr('+ AgentCore chat-agent Runtime (llm_gateway_{0}_admin_chat_agent) — 프로비저너 리소스', '+ AgentCore chat-agent Runtime (llm_gateway_{0}_admin_chat_agent) — provisioner-managed resource', cfg.env))
     if infra:
         lines.append(
             tr('[red]+ 인프라 — terraform destroy {0}:\n    EKS 클러스터·Aurora·ElastiCache·Cognito·Secrets Manager·VPC·IRSA·ALB controller 전부[/red]\n    ⚠️ Aurora deletion protection(prod/provisioned)이 켜져 있으면 destroy 가 실패합니다 — env 디렉토리 설정으로 먼저 해제하세요. 최종 스냅샷 여부도 그쪽이 결정합니다.\n    ⚠️ 비어 있지 않은 리소스도 destroy 를 중간에 멈춥니다 — chat staging/body-log 버킷(force_destroy=false), 이미지가 있는 agentcore/앱 ECR repo.\n남는 것: terraform state backend, llm-gateway/* ECR repo·이미지, NDS 생성 ACM 인증서·Route53 레코드(도메인 사용 시), Secrets 복구 유예기간(~7일), 수동 생성 리소스\n자동 정리: ESO SecretStore, seed 된 secrets ({{env}}/app·/redis)', '[red]+ infrastructure — terraform destroy {0}:\n    all of EKS cluster·Aurora·ElastiCache·Cognito·Secrets Manager·VPC·IRSA·ALB controller[/red]\n    ⚠️ destroy fails if Aurora deletion protection (prod/provisioned) is on — turn it off first in the env directory settings. Those settings also decide whether a final snapshot is taken.\n    ⚠️ Non-empty resources also stop destroy midway — chat staging/body-log buckets (force_destroy=false), agentcore/app ECR repos that still contain images.\nWhat remains: terraform state backend, llm-gateway/* ECR repos·images, NDS-created ACM certificates·Route53 records (if a domain is used), Secrets recovery window (~7 days), manually created resources\nCleaned up automatically: ESO SecretStore, seeded secrets ({{env}}/app·/redis)', meta['env_dir']))
@@ -1349,7 +1349,7 @@ def _teardown_eks(cfg: schema.GatewayConfig, args) -> int:
             console.print(tr("[red]{0} 의 environment 는 '{1}' 입니다 — yaml env '{2}' 와 다르므로 인프라 삭제를 거부합니다.\nhelm 만 내리려면 --infra 를 빼고, 삭제 대상이 맞다면 yaml 의 deploy.tf_env_dir 를 확인하세요", "[red]The environment in {0} is '{1}', which differs from yaml env '{2}' — refusing to delete the infrastructure.\nTo remove only the helm release, drop --infra; if this is the right target, check deploy.tf_env_dir in yaml.", env_dir, declared_env, cfg.env))
             return 1
         if not declared_env and env_dir.name != cfg.env:
-            console.print(tr('[yellow]{0} 에서 environment 선언을 판독할 수 없습니다 — 삭제 스코프는 이 디렉토리의 terraform state 전체입니다', '[yellow]Unable to read environment declaration in {0} — delete scope is the entire terraform state of this directory', env_dir))
+            console.print(tr('[yellow]{0} 에서 environment 선언을 판독할 수 없습니다 — 삭제 스코프는 이 디렉토리의 terraform state 전체입니다', "[yellow]Could not read the environment declaration in {0} — the deletion scope is this directory's entire terraform state", env_dir))
             confirm_name = env_dir.name
 
     if not _confirm_destroy(confirm_name, args):
@@ -1363,13 +1363,13 @@ def _teardown_eks(cfg: schema.GatewayConfig, args) -> int:
     if env_dir:
         declared = eks_apply._declared_environment(env_dir)
         if declared and declared != cfg.env:
-            console.print(tr('[yellow]⚠ {0} 의 environment 선언({1})이 env({2})와 다릅니다 — output 유래 이름은 도출값으로 대체', '[yellow]⚠ The environment declaration ({1}) of {0} is different from env({2}) — output derived names are replaced by derived values', env_dir, declared, cfg.env))
+            console.print(tr('[yellow]⚠ {0} 의 environment 선언({1})이 env({2})와 다릅니다 — output 유래 이름은 도출값으로 대체', '[yellow]⚠ The environment declaration ({1}) in {0} differs from env({2}) — names from terraform output are replaced with derived values', env_dir, declared, cfg.env))
         else:
             ini = eks_apply._tf_init(cfg, env_dir)
             if ini.returncode == 0:
                 outs = eks_apply.tf_outputs(env_dir)
             else:
-                console.print(tr('[yellow]⚠ terraform init 실패 — output 유래 이름은 도출값으로 대체합니다', '[yellow]⚠ terraform init failed — output derived names are replaced with derived values'))
+                console.print(tr('[yellow]⚠ terraform init 실패 — output 유래 이름은 도출값으로 대체합니다', '[yellow]⚠ terraform init failed — names from terraform output are replaced with derived values'))
     # teardown 는 update_kubeconfig 가 context 를 재지정하지 않는다 — helm 이
     # '그대로' 쓰는 context 가 backend 클러스터인지 먼저 확인한다. 같은 이름의
     # release 를 가진 남의 클러스터를 uninstall 하지 않게 (current-context 도
@@ -1380,13 +1380,13 @@ def _teardown_eks(cfg: schema.GatewayConfig, args) -> int:
         console.print(tr("[red]kube context '{0}' 는 클러스터 '{1}' 를 가리키는데 terraform backend 의 클러스터는 '{2}' 입니다 — 다른 클러스터의 release 를 내리는 것을 막기 위해 중단합니다", "[red]kube context '{0}' points to cluster '{1}', but the terraform backend's cluster is '{2}' — aborting so a release on a different cluster is not removed", context or '(current-context)', ctx_cluster, tf_cluster))
         return 1
     if not tf_cluster:
-        console.print(tr("[yellow]⚠ terraform output 에 cluster_name 이 없어 context↔클러스터 검증을 생략합니다 — helm 은 '{0}' 가 가리키는 클러스터에 그대로 실행됩니다. 대상이 이 env 의 클러스터인지 확인하고 진행하세요", "[yellow]⚠ There is no cluster_name in the terraform output, so context↔cluster verification is skipped — helm will run on the cluster pointed to by '{0}'. Make sure the target is a cluster of this env before proceeding.", context or '(current-context)'))
+        console.print(tr("[yellow]⚠ terraform output 에 cluster_name 이 없어 context↔클러스터 검증을 생략합니다 — helm 은 '{0}' 가 가리키는 클러스터에 그대로 실행됩니다. 대상이 이 env 의 클러스터인지 확인하고 진행하세요", "[yellow]⚠ terraform output has no cluster_name, so the context↔cluster check is skipped — helm will run against the cluster '{0}' points to. Make sure it is this env's cluster before proceeding.", context or '(current-context)'))
     elif tf_cluster and not ctx_cluster:
         # kubectl 이 context 를 못 읽으면(미설치/kubeconfig 손상) 검증이
         # 조용히 무력화된다 — helm 은 kubeconfig 를 독자 해석해 여전히 동작
         # 하므로, 다른 클러스터의 동명 release 를 지우는 사고를 막으려면
         # 검증 불가를 명시해야 한다.
-        console.print(tr("[yellow]⚠ context '{0}' 의 클러스터를 확인할 수 없습니다(kubectl 오류?) — terraform 의 '{1}' 와 대조하지 못한 채 helm 을 실행합니다. 대상 클러스터를 확인하고 진행하세요", "[yellow]⚠ Unable to resolve cluster in context '{0}' (kubectl error?) — Running helm without matching against '{1}' in terraform . Check your target cluster and proceed", context or '(current-context)', tf_cluster))
+        console.print(tr("[yellow]⚠ context '{0}' 의 클러스터를 확인할 수 없습니다(kubectl 오류?) — terraform 의 '{1}' 와 대조하지 못한 채 helm 을 실행합니다. 대상 클러스터를 확인하고 진행하세요", "[yellow]⚠ Could not resolve the cluster for context '{0}' (kubectl error?) — running helm without checking it against '{1}' from terraform. Verify the target cluster before proceeding", context or '(current-context)', tf_cluster))
 
     ctx_args = ["--kube-context", context] if context else []
     r = eks_apply._run_quiet(
@@ -1421,7 +1421,7 @@ def _teardown_eks(cfg: schema.GatewayConfig, args) -> int:
         # 클러스터 접속 실패·잘못된 context 도 rc=1 — release 부재로 착각해
         # 건너뛰면 --infra 가 살아있는 앱 아래에서 인프라를 지운다
         tail = (r.stderr or r.stdout or "").strip().splitlines()
-        console.print(tr('[red]helm status 실패 (rc={0}){1}\n클러스터 접속·kubeconfig context(--context)를 확인하세요. 앱이 살아있는 상태로 인프라 삭제는 진행하지 않습니다.', '[red]helm status failed (rc={0}){1}\nCheck the cluster connection/kubeconfig context(--context). The infrastructure will not be deleted while the app is still alive.', r.returncode, ' — ' + tail[-1] if tail else ''))
+        console.print(tr('[red]helm status 실패 (rc={0}){1}\n클러스터 접속·kubeconfig context(--context)를 확인하세요. 앱이 살아있는 상태로 인프라 삭제는 진행하지 않습니다.', '[red]helm status failed (rc={0}){1}\nCheck the cluster connection/kubeconfig context (--context). Infrastructure is not deleted while the app is still running.', r.returncode, ' — ' + tail[-1] if tail else ''))
         return 1
     if cfg.features.web_search or outs.get("cluster_name"):
         # helm/terraform 관리 밖의 프로비저닝 리소스 — 멱등 teardown.
@@ -1460,7 +1460,7 @@ def _teardown_eks(cfg: schema.GatewayConfig, args) -> int:
         eks_apply._run(["terraform", "destroy", "-auto-approve", "-input=false"],
                        cwd=env_dir)
     except SystemExit:
-        raise SystemExit(tr('terraform destroy 가 중간에 실패했습니다 — 일부 리소스가 남았을 수 있습니다. 잔여는 `terraform -chdir={0} plan -destroy` 로 확인하십시오', 'terraform destroy failed prematurely — some resources may be left behind. Check the remainder with `terraform -chdir={0} plan -destroy`', env_dir))
+        raise SystemExit(tr('terraform destroy 가 중간에 실패했습니다 — 일부 리소스가 남았을 수 있습니다. 잔여는 `terraform -chdir={0} plan -destroy` 로 확인하십시오', 'terraform destroy failed partway — some resources may be left behind. Check the remainder with `terraform -chdir={0} plan -destroy`', env_dir))
     _teardown_eks_oob(cfg, meta, context)
     console.print(tr('[green]teardown 완료 — helm release 와 terraform env 인프라가 삭제됐습니다', '[green]teardown complete — helm release and terraform env infrastructure have been removed'))
     return 0
@@ -1516,7 +1516,7 @@ def cmd_bootstrap(args) -> int:
         if not sys.stdin.isatty() or getattr(args, "yes", False):
             console.print(tr('[red]{0} 가 없습니다 — ./deploy init 또는 --config 를 지정하십시오', '[red]{0} is missing — run ./deploy init or pass --config', cfg_path))
             return 1
-        console.print(Panel(tr('초기 배포 상태입니다 — 배포 방식을 선택해 주세요', 'This is initial deployment — please select a deployment method')))
+        console.print(Panel(tr('초기 배포 상태입니다 — 배포 방식을 선택해 주세요', 'No deployment yet — choose a deployment method')))
         if _write_config(cfg_path, _collect_doc()):
             return 1
     try:
@@ -1584,7 +1584,7 @@ def cmd_bootstrap(args) -> int:
             # eks 와 같은 계약 — persist 스킵 시 저장된 선언/기본으로 수렴
             bucket, table = bootstrap.default_tfstate_names(cfg, eks=False)
             if (bucket, table) != tuple(ans["tfstate"]):
-                console.print(tr('[yellow]ⓘ tfstate 이름은 저장된 선언({0})을 사용합니다 — 커스텀 이름이 필요하면 gateway.yaml 의 deploy.tfstate_* 를 고치고 다시 실행하세요', '[yellow]ⓘ The tfstate name uses the saved declaration ({0}) — if you need a custom name, edit deploy.tfstate_* in gateway.yaml and run again', bucket))
+                console.print(tr('[yellow]ⓘ tfstate 이름은 저장된 선언({0})을 사용합니다 — 커스텀 이름이 필요하면 gateway.yaml 의 deploy.tfstate_* 를 고치고 다시 실행하세요', '[yellow]ⓘ Using the saved tfstate names ({0}) — to use custom names, edit deploy.tfstate_* in gateway.yaml and run again', bucket))
         console.print(Panel(
             tr('신규 설치 (ecs — {0}):\n① tfstate bucket/lock table 보장 (bootstrap-tfstate.sh)\n② apply — terraform 이 VPC/Aurora/ElastiCache/Cognito/Secrets/ECR 생성 + 이미지 build/push + services', 'New installation (ecs — {0}):\n① Ensure tfstate bucket/lock table (bootstrap-tfstate.sh)\n② apply — terraform creates VPC/Aurora/ElastiCache/Cognito/Secrets/ECR + image build/push + services', cfg.env),
             title=f"bootstrap — {cfg.env}", expand=False))
@@ -1600,7 +1600,7 @@ def cmd_bootstrap(args) -> int:
     out = GEN_ROOT / cfg.env / "eks"
 
     if args.plan:
-        console.print(tr('[cyan]eks bootstrap 계획: ① tfstate 보장 → ② env terraform apply ({0}) → ③ SM 시크릿 시드 → ④ ECR 이미지 build/push → ⑤ helm apply → ⑥ Cognito admin 생성', '[cyan]eks bootstrap plan: ① tfstate guarantee → ② env terraform apply ({0}) → ③ SM secret seed → ④ ECR image build/push → ⑤ helm apply → ⑥ Cognito admin creation', bootstrap.env_dir(cfg)))
+        console.print(tr('[cyan]eks bootstrap 계획: ① tfstate 보장 → ② env terraform apply ({0}) → ③ SM 시크릿 시드 → ④ ECR 이미지 build/push → ⑤ helm apply → ⑥ Cognito admin 생성', '[cyan]eks bootstrap plan: ① ensure tfstate → ② env terraform apply ({0}) → ③ seed SM secrets → ④ ECR image build/push → ⑤ helm apply → ⑥ create Cognito admin', bootstrap.env_dir(cfg)))
         return 0
 
     # 로컬 파일만 생성 — 신규 env 는 tfvars 검토를 위해 여기서 멈춘다 (AWS 변경 전)
@@ -1622,13 +1622,13 @@ def cmd_bootstrap(args) -> int:
         # 선언/기본값으로 수렴해 bootstrap↔update backend 를 일치시킨다.
         bucket, table = bootstrap.default_tfstate_names(cfg, eks=True)
         if (bucket, table) != tuple(ans["tfstate"]):
-            console.print(tr('[yellow]ⓘ tfstate 이름은 저장된 선언({0})을 사용합니다 — 커스텀 이름이 필요하면 gateway.yaml 의 deploy.tfstate_* 를 고치고 다시 실행하세요', '[yellow]ⓘ The tfstate name uses the saved declaration ({0}) — if you need a custom name, edit deploy.tfstate_* in gateway.yaml and run again', bucket))
+            console.print(tr('[yellow]ⓘ tfstate 이름은 저장된 선언({0})을 사용합니다 — 커스텀 이름이 필요하면 gateway.yaml 의 deploy.tfstate_* 를 고치고 다시 실행하세요', '[yellow]ⓘ Using the saved tfstate names ({0}) — to use custom names, edit deploy.tfstate_* in gateway.yaml and run again', bucket))
 
     res = eks_render.render(cfg, out)
     for n in res.get("notes", []):
         console.print(f"  [yellow]ⓘ {n}")
     console.print(Panel(
-        tr('신규 설치 (eks — {0}):\n① tfstate bucket/lock table 보장\n② terraform env apply — {1}\n   (EKS·Aurora·ElastiCache·Cognito·Secrets·IRSA — 수십 분)\n③ Secrets Manager 시드 (/app 랜덤 + /redis 복사 + /db 검증)\n④ ECR repo 생성 + 이미지 build/push\n⑤ helm apply (cmd_apply 와 동일)\n⑥ Cognito 첫 admin 사용자 생성 (adminBootstrap.emails[0])', 'New install (eks — {0}):\n① tfstate bucket/lock table guaranteed\n② terraform env apply — {1}\n   (EKS·Aurora·ElastiCache·Cognito·Secrets·IRSA — tens of minutes)\n③ Secrets Manager seed (/app random + /redis copy + /db verification)\n④ Create ECR repo + build/push image\n⑤ helm apply (same as cmd_apply)\n⑥ Create Cognito’s first admin user (adminBootstrap.emails[0])', cfg.env, env_target),
+        tr('신규 설치 (eks — {0}):\n① tfstate bucket/lock table 보장\n② terraform env apply — {1}\n   (EKS·Aurora·ElastiCache·Cognito·Secrets·IRSA — 수십 분)\n③ Secrets Manager 시드 (/app 랜덤 + /redis 복사 + /db 검증)\n④ ECR repo 생성 + 이미지 build/push\n⑤ helm apply (cmd_apply 와 동일)\n⑥ Cognito 첫 admin 사용자 생성 (adminBootstrap.emails[0])', 'New install (eks — {0}):\n① Ensure tfstate bucket/lock table\n② terraform env apply — {1}\n   (EKS·Aurora·ElastiCache·Cognito·Secrets·IRSA — tens of minutes)\n③ Seed Secrets Manager (/app random + /redis copy + /db verification)\n④ Create ECR repos + build/push images\n⑤ helm apply (same as cmd_apply)\n⑥ Create the first Cognito admin user (adminBootstrap.emails[0])', cfg.env, env_target),
         title=f"bootstrap — {cfg.env} (eks)", expand=False))
     if not _confirm_apply(args):
         return 130
@@ -1903,9 +1903,9 @@ def cmd_capture(args) -> int:
                "  2. Adopt — promote it to gateway.yaml or use it directly with --config\n"
                "       cp {0} {1}\n", rel, rel_cfg))
         console.print(Panel(
-            tr('[bold]다음 단계[/bold]\n  1. 검토 — 위 notes 의 빈칸/주의사항을 채우세요\n       vi {0}\n', '[bold]Next steps[/bold]\n  1. Review — Fill in the blanks/notes in the notes above\n       vi {0}\n', rel)
+            tr('[bold]다음 단계[/bold]\n  1. 검토 — 위 notes 의 빈칸/주의사항을 채우세요\n       vi {0}\n', '[bold]Next steps[/bold]\n  1. Review — fill in the blanks and check the warnings in the notes above\n       vi {0}\n', rel)
             + adopt_step +
-            tr('  3. 검증 + 산출물 생성\n       ./deploy render --config {0}\n  4. 변경 미리보기 (아무것도 안 바뀜)\n       ./deploy apply --plan --config {1}\n  5. 적용 + 상태 확인\n       ./deploy apply --config {2}\n       ./deploy doctor --config {3}', '  3. Verification + Creation of output\n       ./deploy render --config {0}\n  4. Preview changes (nothing changes)\n       ./deploy apply --plan --config {1}\n  5. Apply + Check Status\n       ./deploy apply --config {2}\n       ./deploy doctor --config {3}', rel, rel, rel, rel),
+            tr('  3. 검증 + 산출물 생성\n       ./deploy render --config {0}\n  4. 변경 미리보기 (아무것도 안 바뀜)\n       ./deploy apply --plan --config {1}\n  5. 적용 + 상태 확인\n       ./deploy apply --config {2}\n       ./deploy doctor --config {3}', '  3. Validate + generate artifacts\n       ./deploy render --config {0}\n  4. Preview changes (nothing is changed)\n       ./deploy apply --plan --config {1}\n  5. Apply + check status\n       ./deploy apply --config {2}\n       ./deploy doctor --config {3}', rel, rel, rel, rel),
             title=tr('capture 완료', 'capture completed'), expand=False))
 
         # 기존 config 와 diff → interactive 흡수 (diffs 는 위에서 계산됨)
@@ -1913,8 +1913,8 @@ def cmd_capture(args) -> int:
             if not diffs:
                 console.print(tr('\n[green]기존 gateway.yaml 과 일치 — 드리프트 없음', '\n[green]Matches existing gateway.yaml — no drift'))
                 return 0
-            table = Table(title=tr('기존 gateway.yaml ←→ 배포 상태 차이', 'Existing gateway.yaml ←→ Deployment status difference'))
-            table.add_column(tr('키', 'key')); table.add_column("yaml"); table.add_column(tr('캡처(실제)', 'Capture (actual)'))
+            table = Table(title=tr('기존 gateway.yaml ←→ 배포 상태 차이', 'Existing gateway.yaml ←→ deployed state differences'))
+            table.add_column(tr('키', 'Key')); table.add_column("yaml"); table.add_column(tr('캡처(실제)', 'Capture (actual)'))
             for k, dv, cv in diffs:
                 table.add_row(k, str(dv), str(cv))
             console.print(table)
@@ -1931,7 +1931,7 @@ def cmd_capture(args) -> int:
                     if k in unreadable:
                         # 캡처 불가 키 — absorb 는 no-op 이므로 제시하지 않는다
                         c = _unwrap(questionary.select(
-                            tr('{0}: yaml={1} / 캡처 불가 — yaml 유지 권장', '{0}: yaml={1} / No capture — recommended to keep yaml', k, dv), choices=[
+                            tr('{0}: yaml={1} / 캡처 불가 — yaml 유지 권장', '{0}: yaml={1} / cannot be captured — keeping yaml is recommended', k, dv), choices=[
                                 Choice(tr('keep — yaml 유지 (권장)', 'keep — keep yaml (recommended)'), "keep"),
                                 Choice(tr('skip — 지금은 건너뜀', 'skip — skip for now'), "skip"),
                             ]).ask())
@@ -1984,7 +1984,7 @@ def cmd_doctor(args) -> int:
             getattr(args, "region", ""), getattr(args, "gen_dir", ""),
             getattr(args, "namespace", ""), getattr(args, "release", ""),
             getattr(args, "context", "")]):
-        console.print(tr('[dim]--target/--interactive/--out/--env-dir/--region/--gen-dir/--namespace/--release/--context 는 --capture 와 함께 쓰입니다[/dim]', '[dim]--target/--interactive/--out/--env-dir/--region/--gen-dir/--namespace/--release/--context is used with --capture[/dim]'))
+        console.print(tr('[dim]--target/--interactive/--out/--env-dir/--region/--gen-dir/--namespace/--release/--context 는 --capture 와 함께 쓰입니다[/dim]', '[dim]--target/--interactive/--out/--env-dir/--region/--gen-dir/--namespace/--release/--context are used with --capture[/dim]'))
     from . import doctor as doc
     try:
         cfg = _load_config(args)
@@ -2004,7 +2004,7 @@ def cmd_doctor(args) -> int:
                             context=getattr(args, "context", ""))
         console.print(doc.format_report(cfg, rep))
         return 0 if rep.worst != "HIGH" else 1
-    console.print(tr('[yellow]이 backend 의 doctor 는 아직 구현 전입니다.', '[yellow]The doctor of this backend has not yet been implemented.'))
+    console.print(tr('[yellow]이 backend 의 doctor 는 아직 구현 전입니다.', '[yellow]doctor is not implemented for this backend yet.'))
     return 0
 
 
@@ -2017,7 +2017,7 @@ def cmd_upgrade(args) -> int:
         console.print(tr('[red]gateway.yaml 오류:\n{0}', '[red]gateway.yaml error:\n{0}', exc))
         return 1
     if cfg.deploy.target != "eks":
-        console.print(tr('[red]deploy.target={0} — upgrade eks 는 eks 배포 전용입니다', '[red]deploy.target={0} — upgrade eks is only for eks deployment', cfg.deploy.target))
+        console.print(tr('[red]deploy.target={0} — upgrade eks 는 eks 배포 전용입니다', '[red]deploy.target={0} — upgrade eks applies to eks deployments only', cfg.deploy.target))
         return 1
     env_dir = _tf_env_dir(cfg)
     if not env_dir.is_dir():
@@ -2156,7 +2156,7 @@ def cmd_client_values(args) -> int:
         gw = f"{scheme}://{gw_h}" if gw_h else ""
         adm = f"{scheme}://{adm_h}" if adm_h else ""
         if not gw_h:
-            notes.append(tr('eks ingress host 를 못 찾았습니다 — values-eks-*.local.yaml 의 ingress.gateway.host 또는 `kubectl -n {ns} get ingress`로 확인', 'eks ingress host not found — check with ingress.gateway.host in values-eks-*.local.yaml or `kubectl -n {ns} get ingress`'))
+            notes.append(tr('eks ingress host 를 못 찾았습니다 — values-eks-*.local.yaml 의 ingress.gateway.host 또는 `kubectl -n {ns} get ingress`로 확인', 'eks ingress host not found — check ingress.gateway.host in values-eks-*.local.yaml or run `kubectl -n {ns} get ingress`'))
     elif (cfg.domain.name
           and ((target == "compose" and cfg.domain.mode != "none")
                or (target == "ecs" and cfg.domain.mode == "route53-acm"))):
@@ -2193,9 +2193,9 @@ def cmd_client_values(args) -> int:
         notes.append(tr('OIDC 값이 비어 있습니다 — gateway.yaml oidc: 가 비활성(dev-login)이거나 terraform 미적용 상태입니다. 채운 뒤 다시 실행하세요', 'OIDC values are empty — gateway.yaml oidc: is disabled (dev-login) or terraform has not been applied yet. Fill them in and run again'))
 
     if cfg.domain.mode == "none":
-        notes.append(tr('domain.mode=none → http 주소: Cowork(Claude Desktop)는 https 만 받으므로 이 설정으로는 연결 불가 (Claude Code·Codex는 됨)', 'domain.mode=none → http address: Cowork (Claude Desktop) only accepts https, so connection is not possible with this setting (Claude Code·Codex works)'))
+        notes.append(tr('domain.mode=none → http 주소: Cowork(Claude Desktop)는 https 만 받으므로 이 설정으로는 연결 불가 (Claude Code·Codex는 됨)', 'domain.mode=none → http address: Cowork (Claude Desktop) accepts only https, so it cannot connect with this setting (Claude Code·Codex can)'))
     if not cfg.network.allowed_cidrs:
-        notes.append(tr('network.allowed_cidrs 가 비어 있습니다 — 게이트웨이가 인터넷 전체에 열려 있을 수 있으니 직원 IP 대역을 넣는 것을 권장', 'network.allowed_cidrs is empty — the gateway may be open to the entire Internet, so it is recommended to include your employee IP range'))
+        notes.append(tr('network.allowed_cidrs 가 비어 있습니다 — 게이트웨이가 인터넷 전체에 열려 있을 수 있으니 직원 IP 대역을 넣는 것을 권장', 'network.allowed_cidrs is empty — the gateway may be open to the whole internet; adding your employee IP ranges is recommended'))
 
     def _v(x):  # 채워진 값 또는 placeholder
         return x if x else "<TODO>"
@@ -2248,7 +2248,7 @@ def main(argv=None) -> int:
     sp = sub.add_parser("apply", help=tr('[변경 적용] gateway.yaml을 그대로 배포 — yaml을 직접 편집했거나 CI에서 쓰는 경로', '[Apply changes] Deploy gateway.yaml as written — for hand-edited yaml or CI'))
     sp.add_argument("--config", default=str(DEFAULT_CONFIG))
     sp.add_argument("--build", action="store_true",
-                    help=tr('이미지 빌드 포함 — compose 는 compose --build, eks 는 변경분 서비스를 ECR 에 빌드+push 하고 핀 갱신', 'Includes image build — compose is compose --build, eks builds + pushes the changed service to ECR and updates pins'))
+                    help=tr('이미지 빌드 포함 — compose 는 compose --build, eks 는 변경분 서비스를 ECR 에 빌드+push 하고 핀 갱신', 'Include image builds — compose: compose --build; eks: build and push changed services to ECR and update image pins'))
     sp.add_argument("--all", dest="build_all", action="store_true",
                     help=tr('eks --build 와 함께 — 변경 감지 없이 전체 서비스 리빌드', 'With eks --build — rebuild all services without change detection'))
     sp.add_argument("--plan", action="store_true",
@@ -2256,14 +2256,14 @@ def main(argv=None) -> int:
     sp.add_argument("-y", "--yes", action="store_true",
                     help=tr('적용 전 확인 프롬프트 생략 (CI/자동화)', 'Skip the apply confirmation prompt (CI/automation)'))
     sp.add_argument("--context", default="",
-                    help=tr('eks: kubeconfig context (미지정 시 현재 context — 여러 클러스터가 있으면 명시 권장)', 'eks: kubeconfig context (if not specified, current context — if there are multiple clusters, specifying is recommended)'))
+                    help=tr('eks: kubeconfig context (미지정 시 현재 context — 여러 클러스터가 있으면 명시 권장)', 'eks: kubeconfig context (defaults to the current context — set it explicitly if you have multiple clusters)'))
     sp.set_defaults(fn=cmd_apply)
 
     sp = sub.add_parser("bootstrap",
                         help=tr('[처음 한 번] 신규 설치 — 인프라·시크릿·이미지 빌드·Cognito까지 전체 순서 (이후 변경은 apply)', '[First time] New installation — infrastructure, secrets, image builds, and Cognito (use apply for later changes)'))
     sp.add_argument("--config", default=str(DEFAULT_CONFIG))
     sp.add_argument("--plan", action="store_true",
-                    help=tr('단계 계획만 보여주고 실행하지 않음', "Show step plan and don't execute it"))
+                    help=tr('단계 계획만 보여주고 실행하지 않음', "Show the step plan without running it"))
     sp.add_argument("-y", "--yes", action="store_true",
                     help=tr('확인 프롬프트 생략 (CI/자동화)', 'Skip confirmation prompt (CI/Automation)'))
     sp.add_argument("--context", default="",
@@ -2285,7 +2285,7 @@ def main(argv=None) -> int:
     sp.add_argument("--region", default="", help=tr('capture 용 AWS 리전 (ecs)', 'AWS Region (ecs) for capture'))
     sp.add_argument("--out", default="", help=tr('capture 결과 쓸 경로', 'Path to write capture results'))
     sp.add_argument("--interactive", action="store_true",
-                    help=tr('기존 config 와 다른 항목을 absorb/keep/skip 선택', 'Select absorb/keep/skip items that are different from the existing config'))
+                    help=tr('기존 config 와 다른 항목을 absorb/keep/skip 선택', 'Choose absorb/keep/skip for each item that differs from the existing config'))
     sp.set_defaults(fn=cmd_doctor)
 
     sp = sub.add_parser("client-values",
@@ -2311,9 +2311,9 @@ def main(argv=None) -> int:
     sp.add_argument("component", choices=["eks"],
                     help=tr('업그레이드 대상 (현재 eks 만 지원)', 'Upgrade target (only eks is supported for now)'))
     sp.add_argument("--to", default="",
-                    help=tr('목표 버전 1.<minor> — 미지정 시 gateway.yaml infra.eks_version', 'Target version 1.<minor> — gateway.yaml infra.eks_version if not specified'))
+                    help=tr('목표 버전 1.<minor> — 미지정 시 gateway.yaml infra.eks_version', 'Target version 1.<minor> — defaults to gateway.yaml infra.eks_version'))
     sp.add_argument("--plan", action="store_true",
-                    help=tr('홉 계획과 애드온 기본 버전만 출력 (변경 없음)', 'Output only hop plans and add-on base versions (no changes)'))
+                    help=tr('홉 계획과 애드온 기본 버전만 출력 (변경 없음)', 'Print only the hop plan and default addon versions (no changes)'))
     sp.add_argument("-y", "--yes", action="store_true",
                     help=tr('홉 실행 확인 생략 (CI 용 — 파드 재생성이 홉마다 발생)', 'Skip the per-hop confirmation (for CI — pods are recreated on every hop)'))
     sp.add_argument("--context", default="",
@@ -2335,7 +2335,7 @@ def main(argv=None) -> int:
             return 1
         if isinstance(exc, (ValueError, KeyError)):
             # render/스키마 경로의 데이터 오류 — traceback 보다 메시지가 낫다
-            console.print(tr('[red]처리 실패: {0}', '[red]Processing failure: {0}', exc))
+            console.print(tr('[red]처리 실패: {0}', '[red]Failed: {0}', exc))
             return 1
         raise
 

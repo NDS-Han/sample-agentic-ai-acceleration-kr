@@ -61,7 +61,7 @@ def _run(argv: list[str], *, cwd: Path | None = None, env: dict | None = None,
         if capture:
             print(r.stdout)
             print(r.stderr, file=sys.stderr)
-        raise SystemExit(tr('명령 실패 ({0}): {1}', 'Command failure ({0}): {1}', r.returncode, ' '.join(str(a) for a in argv)))
+        raise SystemExit(tr('명령 실패 ({0}): {1}', 'Command failed ({0}): {1}', r.returncode, ' '.join(str(a) for a in argv)))
     return r
 
 
@@ -75,7 +75,7 @@ def _quiet(argv: list[str], *, input: str | None = None,
     except FileNotFoundError:
         raise SystemExit(tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0}: command not found — check installation/PATH', argv[0]))
     except subprocess.TimeoutExpired:
-        raise SystemExit(tr('{0} 응답 없음({1}s) — 네트워크/자격증명 확인 필요', '{0} No response ({1}s) — Network/credential verification required', argv[0], timeout))
+        raise SystemExit(tr('{0} 응답 없음({1}s) — 네트워크/자격증명 확인 필요', '{0}: no response ({1}s) — check network/credentials', argv[0], timeout))
 
 
 def _aws_json_file(service_args: list[str], region: str,
@@ -493,7 +493,7 @@ def env_apply(env_dir_path: Path, gen_dir: Path,
         st = eks_apply._run_quiet(["terraform", "state", "list"],
                                 cwd=env_dir_path, timeout=120)
         if st.returncode != 0:
-            print(tr('ⓘ terraform state list 실패 — 파일/state dimension 대조를 건너뜁니다', 'ⓘ terraform state list failed — skip file/state dimension collation'), file=sys.stderr)
+            print(tr('ⓘ terraform state list 실패 — 파일/state dimension 대조를 건너뜁니다', 'ⓘ terraform state list failed — skipping the file/state dimension check'), file=sys.stderr)
             var_args.append(f"-var-file={alb_dims.resolve()}")
         elif not st.stdout.strip():
             # state 가 완전히 비어 있다 = destroy/수동 삭제 후 재 bootstrap.
@@ -531,7 +531,7 @@ def env_apply(env_dir_path: Path, gen_dir: Path,
         st = eks_apply._run_quiet(["terraform", "state", "list"],
                                 cwd=env_dir_path, timeout=120)
         if st.returncode != 0:
-            print(tr('ⓘ terraform state list 실패 — ALB 알람 존재 여부를 검증하지 못했습니다 (backend 일시 오류면 apply 도 실패합니다)', 'ⓘ terraform state list failure — Failed to verify existence of ALB alarm (if backend temporary error occurs, apply also fails)'),
+            print(tr('ⓘ terraform state list 실패 — ALB 알람 존재 여부를 검증하지 못했습니다 (backend 일시 오류면 apply 도 실패합니다)', 'ⓘ terraform state list failed — could not verify that the ALB alarms exist (if it is a transient backend error, apply will fail too)'),
                   file=sys.stderr)
         else:
             # 패밀리별 요구 — alb_target_5xx 는 lb_dimensions 가,
@@ -556,13 +556,13 @@ def env_apply(env_dir_path: Path, gen_dir: Path,
              "-out", str(plan_file), *var_args],
             cwd=env_dir_path)
     except FileNotFoundError:
-        raise SystemExit(tr('terraform 명령을 못 찾았습니다 — 설치와 PATH 확인 필요', 'terraform command not found — needs installation and PATH check'))
+        raise SystemExit(tr('terraform 명령을 못 찾았습니다 — 설치와 PATH 확인 필요', 'terraform command not found — check installation and PATH'))
     if pr.returncode == 1:
         raise SystemExit(tr('terraform plan 실패 — 위 오류를 확인하세요', 'terraform plan failed — see error above'))
     if pr.returncode not in (0, 2):
         # -detailed-exitcode 계약 밖의 rc(시그널 kill 등) — 저장된 plan 도
         # 없으므로 적용을 시도하지 않는다
-        raise SystemExit(tr('terraform plan 비정상 종료(rc={0}) — 재시도하세요', 'terraform plan abnormal termination (rc={0}) — Please retry', pr.returncode))
+        raise SystemExit(tr('terraform plan 비정상 종료(rc={0}) — 재시도하세요', 'terraform plan exited abnormally (rc={0}) — retry', pr.returncode))
     try:
         if pr.returncode == 0:
             print(tr('ⓘ terraform plan: 변경 없음 — env 인프라가 이미 선언 상태입니다 (재실행 안전 경로)', 'ⓘ terraform plan: no changes — the env infrastructure already matches the declaration (safe to re-run)'), file=sys.stderr)
@@ -643,7 +643,7 @@ def seed_secrets(cfg: GatewayConfig, repo_root: Path, outs: dict) -> list[str]:
         arn = outs.get("elasticache_auth_token_secret_arn")
         if not arn:
             raise SystemExit(
-                tr('terraform output elasticache_auth_token_secret_arn 이 없습니다 — {0} 를 만들 수 없습니다 (env apply 선행 확인)', 'terraform output elasticache_auth_token_secret_arn does not exist — cannot create {0} (check env apply upfront)', redis))
+                tr('terraform output elasticache_auth_token_secret_arn 이 없습니다 — {0} 를 만들 수 없습니다 (env apply 선행 확인)', 'terraform output elasticache_auth_token_secret_arn does not exist — cannot create {0} (make sure env apply ran first)', redis))
         pw = _aws(["secretsmanager", "get-secret-value", "--secret-id", arn,
                    "--query", "SecretString"], region)
         token = json.loads(pw.stdout or "null")
@@ -676,7 +676,7 @@ def seed_secrets(cfg: GatewayConfig, repo_root: Path, outs: dict) -> list[str]:
         keys = set(json.loads(r.stdout or "null").keys())
     except (json.JSONDecodeError, AttributeError):
         raise SystemExit(
-            tr('secrets {0} 의 SecretString 이 JSON 오브젝트가 아닙니다 — terraform 관리본이어야 합니다 (손대지 말고 env apply 로 복구)', "SecretString in secrets {0} is not a JSON object — it must be a terraform copy (don't touch it, recover with env apply )", db))
+            tr('secrets {0} 의 SecretString 이 JSON 오브젝트가 아닙니다 — terraform 관리본이어야 합니다 (손대지 말고 env apply 로 복구)', "SecretString in secrets {0} is not a JSON object — it must be the terraform-managed secret (do not touch it; recover with env apply)", db))
     if "password" not in keys:
         raise SystemExit(
             tr('secrets {0} 에 password 키가 없습니다({1}) — terraform apply 로 복구하십시오 (put-secret-value 로 손대지 말 것)', 'password key missing in secrets {0} ({1}) — recover with terraform apply (do not touch with put-secret-value)', db, sorted(keys)))
@@ -732,7 +732,7 @@ def push_images_eks(cfg: GatewayConfig, outs: dict, repo_root: Path,
         ensure_ecr_repos(reg_region)
         r = _quiet(["aws", "ecr", "get-login-password", "--region", reg_region])
         if r.returncode != 0:
-            raise SystemExit(tr('ECR 로그인 비밀번호 조회 실패 — 자격증명 확인', 'ECR Login Password Lookup Failed — Verify Credentials'))
+            raise SystemExit(tr('ECR 로그인 비밀번호 조회 실패 — 자격증명 확인', 'ECR login password lookup failed — check credentials'))
         lr = _quiet(["docker", "login", "--username", "AWS",
                      "--password-stdin", registry], input=r.stdout)
         if lr.returncode != 0:
@@ -758,7 +758,7 @@ def push_images_eks(cfg: GatewayConfig, outs: dict, repo_root: Path,
         if p.returncode != 0:
             # 동시 apply 레이스 — 상대가 먼저 같은 태그를 push 한 경우는 성공으로.
             if "AlreadyExists" in (p.stderr or ""):
-                print(tr('ⓘ {0} — push 레이스로 이미 존재 — 건너뜀', 'ⓘ {0} — already exists as a push race — skipped', image),
+                print(tr('ⓘ {0} — push 레이스로 이미 존재 — 건너뜀', 'ⓘ {0} — already exists (push race) — skipped', image),
                       file=sys.stderr)
                 return
             raise SystemExit(tr('docker push 실패 ({0}): {1}', 'docker push failed ({0}): {1}', image, (p.stderr or p.stdout or '').strip()[:200]))
@@ -795,7 +795,7 @@ def update_kubeconfig(outs: dict, region: str, context: str = "") -> None:
     if r.returncode != 0:
         raise SystemExit(
             tr('aws eks update-kubeconfig 실패: {0}\n  수동 복구: aws eks update-kubeconfig --region {1} --name {2}', 'aws eks update-kubeconfig failed: {0}\n  Manual recovery: aws eks update-kubeconfig --region {1} --name {2}', (r.stderr or '').strip(), region, cluster) + (f" --alias {context}" if context else ""))
-    print(tr('ⓘ kubeconfig 갱신 — cluster={0}', 'ⓘ Update kubeconfig — cluster={0}', cluster)
+    print(tr('ⓘ kubeconfig 갱신 — cluster={0}', 'ⓘ Updating kubeconfig — cluster={0}', cluster)
           + (f" context={context}" if context else ""), file=sys.stderr)
 
 
@@ -810,7 +810,7 @@ def onboard_admin(cfg: GatewayConfig, repo_root: Path, outs: dict,
     notes: list[str] = []
     pool = outs.get("cognito_user_pool_id")
     if not pool:
-        notes.append(tr('cognito_user_pool_id output 없음 — 사용자 온보딩 생략 (terraform env 가 Cognito 를 안 만들었거나 output 이름 확인 필요)', 'No cognito_user_pool_id output — skip user onboarding (terraform env did not create Cognito or output name needs to be checked)'))
+        notes.append(tr('cognito_user_pool_id output 없음 — 사용자 온보딩 생략 (terraform env 가 Cognito 를 안 만들었거나 output 이름 확인 필요)', 'No cognito_user_pool_id output — skipping user onboarding (terraform env did not create Cognito, or check the output name)'))
         return notes
     from .render import eks as eks_render
     emails: list[str] = []
@@ -834,7 +834,7 @@ def onboard_admin(cfg: GatewayConfig, repo_root: Path, outs: dict,
         return notes
     email = emails[0]
     if email.rsplit("@", 1)[-1].lower() == "example.com":
-        notes.append(tr('⚠ adminBootstrap.emails[0]={0} — 플레이스홀더 그대로입니다. 실제 운영자 이메일로 바꾸지 않으면 로그인 불가 사용자가 생성됩니다 (ops 문서 §admin-bootstrap 참조)', '⚠ adminBootstrap.emails[0]={0} — Placeholder as is. If you do not change it to a real admin email, a user will be created that will not be able to log in (see ops documentation §admin-bootstrap)', email))
+        notes.append(tr('⚠ adminBootstrap.emails[0]={0} — 플레이스홀더 그대로입니다. 실제 운영자 이메일로 바꾸지 않으면 로그인 불가 사용자가 생성됩니다 (ops 문서 §admin-bootstrap 참조)', '⚠ adminBootstrap.emails[0]={0} — still the placeholder. If you do not change it to a real admin email, the created user cannot log in (see ops documentation §admin-bootstrap)', email))
     r = _quiet(
         ["aws", "cognito-idp", "admin-get-user", "--user-pool-id", pool,
          "--username", email, "--region", region])
@@ -854,7 +854,7 @@ def onboard_admin(cfg: GatewayConfig, repo_root: Path, outs: dict,
             "MessageAction": "SUPPRESS"})
         notes.append(tr('cognito 사용자 생성: {0} — 임시 비밀번호(1회 표시, 첫 로그인 시 변경 강제): {1}', 'Created cognito user: {0} — temporary password (shown once, must be changed at first login): {1}', email, temp_pw))
     else:
-        notes.append(tr('cognito 사용자 {0} — 이미 존재 (생성 생략)', 'cognito user {0} — already exists (skip creation)', email))
+        notes.append(tr('cognito 사용자 {0} — 이미 존재 (생성 생략)', 'cognito user {0} — already exists (creation skipped)', email))
     teams = _cognito_team_groups(pool, region)
     if not teams:
         notes.append(tr('⚠ 팀 그룹(Claude_*)이 풀에 없습니다 — 팀 그룹 소속이 없으면 이 관리자도 VK 발급 시 403 이 납니다. infra.cognito_groups/env tfvars 에 팀 그룹을 선언했는지 확인하세요', '⚠ Team group (Claude_*) is not in the pool — If there is no team group membership, this admin will also receive a 403 when issuing a VK. Make sure you declare team groups in infra.cognito_groups/env tfvars'))
@@ -866,7 +866,7 @@ def onboard_admin(cfg: GatewayConfig, repo_root: Path, outs: dict,
         if gr.returncode == 0:
             notes.append(tr('cognito 그룹 배정: {0} → {1}', 'cognito group assignment: {0} → {1}', email, group))
         else:
-            notes.append(tr('⚠ {0} 그룹 배정 실패 — 그룹이 풀에 있는지 확인 ({1})', '⚠ {0} Group assignment failed — check if group is in pool ({1})', group, (gr.stderr or '').strip()[:120]))
+            notes.append(tr('⚠ {0} 그룹 배정 실패 — 그룹이 풀에 있는지 확인 ({1})', '⚠ {0}: group assignment failed — check that the group exists in the pool ({1})', group, (gr.stderr or '').strip()[:120]))
     return notes
 
 
@@ -925,21 +925,21 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
     out["tfstate"] = (bucket.strip() or def_bucket, table.strip() or def_table)
 
     # ── ② 가용영역 (DB/ElastiCache subnet group 요건 — 2개 이상)
-    print(tr('\n■ 2/4 — 가용영역 (subnet cidr 은 개수에 맞춰 자동 생성)', '\n■ 2/4 — Availability zone (subnet cidr is automatically created according to the number)'))
+    print(tr('\n■ 2/4 — 가용영역 (subnet cidr 은 개수에 맞춰 자동 생성)', '\n■ 2/4 — Availability zones (subnet CIDRs are derived from the AZ count)'))
     try:
         azs = list_azs(cfg.aws.region)
     except SystemExit:
         azs = []
-        print(tr('  ⚠ AZ 목록 조회 실패 — 리전/권한 확인 후 수동 입력으로 진행', '  ⚠ Failed to check AZ list — Check region/permissions and proceed with manual entry'))
+        print(tr('  ⚠ AZ 목록 조회 실패 — 리전/권한 확인 후 수동 입력으로 진행', '  ⚠ Failed to list AZs — check region/permissions; continuing with manual entry'))
     checked = [z for z in cfg.infra.azs if z in azs]
     if azs:
         pick = questionary.checkbox(
-            tr('  배포할 AZ (최소 2, 현재 {0})', '  AZ to deploy to (minimum 2, currently {0})', cfg.aws.region),
+            tr('  배포할 AZ (최소 2, 현재 {0})', '  AZs to deploy to (minimum 2, currently {0})', cfg.aws.region),
             choices=[Choice(z, checked=z in checked) for z in azs]).ask()
         if pick is None:
             return None
         while len(pick) < 2:
-            print(tr('  ⚠ DB/ElastiCache subnet group 요건상 AZ 는 2개 이상입니다', '  ⚠ DB/ElastiCache subnet group requirements require 2 or more AZs.'))
+            print(tr('  ⚠ DB/ElastiCache subnet group 요건상 AZ 는 2개 이상입니다', '  ⚠ DB/ElastiCache subnet groups require 2 or more AZs.'))
             pick = questionary.checkbox(
                 tr('  배포할 AZ (최소 2)', '  AZs to deploy to (minimum 2)'),
                 choices=[Choice(z, checked=z in pick) for z in azs]).ask()
@@ -969,7 +969,7 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
     if suffix is None:
         return None
     out["infra"]["cognito_domain_suffix"] = suffix.strip()
-    print(tr("  사용자 그룹 — 규칙: 'Claude_<team>' 또는 'Claude_<dept>_<team>'.\n  'Claude_' 접두는 자동 보장, ClaudeAdmin 은 항상 자동 포함.\n  빈 입력으로 종료.", "  User group — Rule: 'Claude_<team>' or 'Claude_<dept>_<team>'.\n  The 'Claude_' prefix is automatically guaranteed, and ClaudeAdmin is always automatically included.\n  Exit with empty input."))
+    print(tr("  사용자 그룹 — 규칙: 'Claude_<team>' 또는 'Claude_<dept>_<team>'.\n  'Claude_' 접두는 자동 보장, ClaudeAdmin 은 항상 자동 포함.\n  빈 입력으로 종료.", "  User groups — rule: 'Claude_<team>' or 'Claude_<dept>_<team>'.\n  The 'Claude_' prefix is added automatically, and ClaudeAdmin is always included.\n  Enter an empty line to finish."))
     groups: list[str] = list(cfg.infra.cognito_groups)
     while True:
         g = questionary.text(tr('  그룹 추가 (예: AI-Platform_DevOps)', '  Add group (e.g. AI-Platform_DevOps)'),

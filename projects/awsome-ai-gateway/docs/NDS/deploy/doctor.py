@@ -66,7 +66,7 @@ def _run(argv: list[str], cwd: Path | None = None, timeout: int = 60) -> subproc
     except FileNotFoundError:
         return subprocess.CompletedProcess(argv, 127, "", tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0}: command not found — check installation/PATH', argv[0]))
     except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(argv, 124, "", tr('{0} 응답 없음({1}s)', '{0} No response ({1}s)', argv[0], timeout))
+        return subprocess.CompletedProcess(argv, 124, "", tr('{0} 응답 없음({1}s)', '{0}: no response ({1}s)', argv[0], timeout))
 
 
 def check_compose(cfg: GatewayConfig, out_dir: Path) -> DoctorReport:
@@ -87,7 +87,7 @@ def check_compose(cfg: GatewayConfig, out_dir: Path) -> DoctorReport:
     else:
         rep.add("OK", "secrets", tr('필수 시크릿 존재', 'Required secrets present'))
     if env.get("VIRTUAL_KEY_ENCRYPTION_KEY", "").startswith("0" * 20):
-        rep.add("HIGH", "secrets", tr('VIRTUAL_KEY_ENCRYPTION_KEY 가 placeholder(전부 0)', 'VIRTUAL_KEY_ENCRYPTION_KEY is placeholder (all 0)'))
+        rep.add("HIGH", "secrets", tr('VIRTUAL_KEY_ENCRYPTION_KEY 가 placeholder(전부 0)', 'VIRTUAL_KEY_ENCRYPTION_KEY is a placeholder (all zeros)'))
 
     # 3. compose ps -a — 완료 후 종료된 run-once(migration) 도 본다
     compose_file = out_dir / "docker-compose.yml"
@@ -131,7 +131,7 @@ def check_compose(cfg: GatewayConfig, out_dir: Path) -> DoctorReport:
     for svc in EXPECTED_SERVICES:
         state = states.get(svc)
         if state is None:
-            rep.add("HIGH", "services", tr('{0} 컨테이너 없음', '{0} No container', svc))
+            rep.add("HIGH", "services", tr('{0} 컨테이너 없음', '{0}: no container', svc))
         elif svc == "migration" and "exited" in state:
             # "exited" 만 보면 ExitCode 1 인 실패 마이그레이션이 완료로 보인다
             if exits.get(svc) == 0:
@@ -142,7 +142,7 @@ def check_compose(cfg: GatewayConfig, out_dir: Path) -> DoctorReport:
         elif state in ("healthy", "running"):
             rep.add("OK", "services", f"{svc} {state}")
         elif "exited" in state:
-            rep.add("HIGH", "services", tr('{0} 종료됨 ({1})', '{0} Ended ({1})', svc, state))
+            rep.add("HIGH", "services", tr('{0} 종료됨 ({1})', '{0} exited ({1})', svc, state))
         else:
             rep.add("WARN", "services", tr('{0} 상태: {1}', '{0} Status: {1}', svc, state))
 
@@ -244,7 +244,7 @@ def check_ecs(cfg: GatewayConfig, gen_dir: Path, repo_root: Path) -> DoctorRepor
     # 2. AWS 자격
     r = _aws(["sts", "get-caller-identity"], cfg.aws.region)
     if r.returncode != 0:
-        rep.add("HIGH", "aws", tr('AWS 자격증명 없음/만료: {0}', 'AWS Credentials Missing/Expired: {0}', r.stderr.strip()[:150]))
+        rep.add("HIGH", "aws", tr('AWS 자격증명 없음/만료: {0}', 'AWS credentials missing/expired: {0}', r.stderr.strip()[:150]))
         return rep
     rep.add("OK", "aws", tr('AWS 자격증명 유효', 'AWS credentials are valid'))
 
@@ -282,7 +282,7 @@ def check_ecs(cfg: GatewayConfig, gen_dir: Path, repo_root: Path) -> DoctorRepor
     outputs = _tf_outputs(env_dir)
     cluster = outputs.get("ecs_cluster_name")
     if not cluster:
-        rep.add("HIGH", "services", tr('terraform output 에 클러스터 없음 — apply 됐는지 확인', 'No clusters in terraform output — Check if applied'))
+        rep.add("HIGH", "services", tr('terraform output 에 클러스터 없음 — apply 됐는지 확인', 'No cluster in terraform output — check that it has been applied'))
         return rep
     name_map = outputs.get("service_names") or {}
     names = list(name_map.values()) or list(ECS_SERVICES)
@@ -360,7 +360,7 @@ def check_ecs(cfg: GatewayConfig, gen_dir: Path, repo_root: Path) -> DoctorRepor
                 tasks = []
             if not tasks:
                 rep.add("WARN", "migration",
-                        tr('describe-tasks 결과가 비어 있습니다 — 이력 확인 불가', 'describe-tasks results are empty — no history verification possible'))
+                        tr('describe-tasks 결과가 비어 있습니다 — 이력 확인 불가', 'describe-tasks results are empty — cannot check history'))
             else:
                 try:
                     task = max(tasks, key=lambda t: t.get("stoppedAt", ""))
@@ -371,7 +371,7 @@ def check_ecs(cfg: GatewayConfig, gen_dir: Path, repo_root: Path) -> DoctorRepor
                     rep.add("OK", "migration", tr('마지막 migration task exitCode=0', 'Last migration task exitCode=0'))
                 else:
                     rep.add("HIGH", "migration",
-                            tr('마지막 migration task 비정상 (exitCode={0})', 'Last migration task abnormal (exitCode={0})', code))
+                            tr('마지막 migration task 비정상 (exitCode={0})', 'Last migration task failed (exitCode={0})', code))
 
     # 6. 엔드포인트 — ALB DNS 로 gateway health 확인 (도메인 없으면 http)
     import urllib.request
@@ -432,7 +432,7 @@ def _eks_meta(gen_dir: Path, rep: DoctorReport) -> dict:
         rep.add("HIGH", "artifacts", tr('deploy.yaml 파싱 실패: {0}', 'Failed to parse deploy.yaml: {0}', exc))
         return {}
     if not isinstance(meta, dict):
-        rep.add("HIGH", "artifacts", tr('deploy.yaml 최상위가 mapping 이 아닙니다', 'deploy.yaml top level is not mapping'))
+        rep.add("HIGH", "artifacts", tr('deploy.yaml 최상위가 mapping 이 아닙니다', 'deploy.yaml top level is not a mapping'))
         return {}
     return meta
 
@@ -522,7 +522,7 @@ def _check_saml_convergence(rep: DoctorReport, cfg: GatewayConfig,
               "--user-pool-id", pool_id, "--max-results", "60"], cfg.aws.region)
     if r.returncode != 0:
         rep.add("WARN", "saml-idp",
-                tr('IdP 목록 조회 실패 — 수렴 미검증: {0}', 'IdP list query failure — convergence not verified: {0}', r.stderr.strip()[:120]))
+                tr('IdP 목록 조회 실패 — 수렴 미검증: {0}', 'IdP list lookup failed — convergence not verified: {0}', r.stderr.strip()[:120]))
         return
     try:
         present = {p.get("ProviderName")
@@ -538,7 +538,7 @@ def _check_saml_convergence(rep: DoctorReport, cfg: GatewayConfig,
               "--query", "UserPoolClient.SupportedIdentityProviders"],
              cfg.aws.region)
     if r.returncode != 0:
-        rep.add("WARN", "saml-idp", tr('클라이언트 IdP 활성화 조회 실패 — 미검증', 'Client IdP Activation Lookup Failed — Not Verified'))
+        rep.add("WARN", "saml-idp", tr('클라이언트 IdP 활성화 조회 실패 — 미검증', 'Client IdP enablement lookup failed — not verified'))
         return
     try:
         enabled = set(json.loads(r.stdout) or [])
@@ -547,10 +547,10 @@ def _check_saml_convergence(rep: DoctorReport, cfg: GatewayConfig,
     disabled = [n for n in declared if n in present and n not in enabled]
     if disabled:
         rep.add("HIGH", "saml-idp",
-                tr('클라이언트에 비활성화된 IdP: {0} — hosted UI 에 SAML 버튼이 없습니다 (drift-revert 의심 — apply 필요)', 'Disabled IdP on client: {0} — No SAML button in hosted UI (suspect drift-revert — apply required)', ', '.join(disabled)))
+                tr('클라이언트에 비활성화된 IdP: {0} — hosted UI 에 SAML 버튼이 없습니다 (drift-revert 의심 — apply 필요)', 'IdP disabled on the client: {0} — the hosted UI has no SAML button (likely a drift revert — apply required)', ', '.join(disabled)))
     elif not missing:
         rep.add("OK", "saml-idp",
-                tr('SAML IdP {0}개 등록·클라이언트 활성화 수렴', 'SAML IdP {0} registration and client activation convergence', len(declared)))
+                tr('SAML IdP {0}개 등록·클라이언트 활성화 수렴', '{0} SAML IdPs registered and enabled on the client (converged)', len(declared)))
 
     # Inbound Federation 이메일 검증 — 선언 시 Lambda 연결 + email_verified
     # 매핑 수렴을 읽기 전용으로 점검한다. 미선언인데 연결돼 있으면 capture/수동
@@ -569,7 +569,7 @@ def _check_saml_convergence(rep: DoctorReport, cfg: GatewayConfig,
     if trusted:
         if not attached:
             rep.add("HIGH", "saml-email-verify",
-                    tr('{0} 이메일 검증이 선언됐지만 Inbound Federation 트리거가 연결돼 있지 않습니다 — apply 필요', '{0} Email validation declared, but no Inbound Federation trigger attached — apply required', trusted))
+                    tr('{0} 이메일 검증이 선언됐지만 Inbound Federation 트리거가 연결돼 있지 않습니다 — apply 필요', '{0}: email verification is declared, but no Inbound Federation trigger is attached — apply required', trusted))
         else:
             ri = _aws(["cognito-idp", "describe-identity-provider",
                        "--user-pool-id", pool_id, "--provider-name", trusted,
@@ -583,7 +583,7 @@ def _check_saml_convergence(rep: DoctorReport, cfg: GatewayConfig,
                 mapped = ""
             if mapped != VERIFICATION_CLAIM:
                 rep.add("HIGH", "saml-email-verify",
-                        tr('{0} 의 email_verified 매핑이 검증 클레임과 다릅니다 (현재: {1}) — apply 필요. 이 상태면 로그인마다 email_verified 가 false 로 리셋됩니다', 'The email_verified mapping of {0} differs from the verification claim (current: {1}) — apply required. In this state email_verified is reset to false on every login.', trusted, mapped or '없음'))
+                        tr('{0} 의 email_verified 매핑이 검증 클레임과 다릅니다 (현재: {1}) — apply 필요. 이 상태면 로그인마다 email_verified 가 false 로 리셋됩니다', 'The email_verified mapping of {0} differs from the verification claim (current: {1}) — apply required. In this state email_verified is reset to false on every login.', trusted, mapped or tr('없음', 'none')))
             else:
                 rep.add("OK", "saml-email-verify",
                         tr('{0} 이메일 검증 트리거·매핑 수렴', '{0} Email verification trigger/mapping convergence', trusted))
@@ -606,7 +606,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
     r = _run(["kubectl", "get", "ns", ns, *ctx], timeout=30)
     if r.returncode != 0:
         rep.add("HIGH", "cluster",
-                tr('kubectl 접근 실패 (ns={0}): {1} — context 확인', 'kubectl access failure (ns={0}): {1} — check context', ns, r.stderr.strip()[:150]))
+                tr('kubectl 접근 실패 (ns={0}): {1} — context 확인', 'kubectl access failed (ns={0}): {1} — check the context', ns, r.stderr.strip()[:150]))
         return rep
     rep.add("OK", "cluster", tr('namespace {0} 접근 가능', 'namespace {0} accessible', ns))
 
@@ -741,7 +741,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
                         tr('Runtime 주입됨 ({0}…, region={1})', 'Runtime injected ({0}…, region={1})', arn.rsplit('/', 1)[-1][:24], _env_of('admin-api').get('AGENTCORE_REGION', '?')))
             else:
                 rep.add("WARN", "bi_insight",
-                        tr('bi_insight 선언됐으나 admin-api 에 AGENTCORE_RUNTIME_ARN 미주입 — /chat 은 503 입니다. apply 의 provisioner 로그를 확인하세요', 'bi_insight is declared, but AGENTCORE_RUNTIME_ARN is not injected in admin-api — /chat is 503. Check the provisioner log of apply'))
+                        tr('bi_insight 선언됐으나 admin-api 에 AGENTCORE_RUNTIME_ARN 미주입 — /chat 은 503 입니다. apply 의 provisioner 로그를 확인하세요', 'bi_insight is declared, but AGENTCORE_RUNTIME_ARN is not injected into admin-api — /chat returns 503. Check the provisioner log from apply'))
             if _env_of("admin-ui").get("CHAT_ENABLED") != "true":
                 rep.add("WARN", "bi_insight",
                         tr("admin-ui CHAT_ENABLED 미설정 — /chat 페이지가 'not deployed' 로 표시됩니다", "admin-ui CHAT_ENABLED not set — /chat page shows 'not deployed'"))
@@ -796,7 +796,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
                         tr('Job 정리됨(hook-succeeded) — 마지막 upgrade deployed', 'Job cleaned up (hook-succeeded) — last upgrade deployed'))
             elif last:
                 rep.add("HIGH", "migration",
-                        tr('Job 없음 + 마지막 release status={0} — migration 실패가 롤백됐을 수 있습니다. `helm history {1} -n {2}` 확인', 'No Job + Last release status={0} — Migration failure may have been rolled back. Check `helm history {1} -n {2}`', last, rel, ns))
+                        tr('Job 없음 + 마지막 release status={0} — migration 실패가 롤백됐을 수 있습니다. `helm history {1} -n {2}` 확인', 'No Job + last release status={0} — a failed migration may have been rolled back. Check `helm history {1} -n {2}`', last, rel, ns))
             else:
                 rep.add("WARN", "migration", tr('migration Job 을 못 찾았습니다', "Couldn't find migration job"))
         else:
@@ -841,7 +841,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
             mig_head = f"{int(m.group(1)):04d}"
             if int(mig_head) < int(repo_head):
                 rep.add("HIGH", "migration",
-                        tr('migration 이미지 head{0} < repo head{1} — 배포해도 DB 가 {2} 까지 안 올라갑니다. images.tags.migration 또는 env overlay 를 새 마이그레이션 이미지로 갱신하세요', 'Migration image head{0} < repo head{1} — Even if deployed, the DB will not go up to {2}. Update images.tags.migration or env overlay with the new migration image', mig_head, repo_head, repo_head))
+                        tr('migration 이미지 head{0} < repo head{1} — 배포해도 DB 가 {2} 까지 안 올라갑니다. images.tags.migration 또는 env overlay 를 새 마이그레이션 이미지로 갱신하세요', 'Migration image head{0} < repo head{1} — deploying will not migrate the DB to {2}. Update images.tags.migration or the env overlay to the new migration image', mig_head, repo_head, repo_head))
             elif int(mig_head) > int(repo_head):
                 rep.add("WARN", "migration",
                         tr('migration 이미지 head{0} > repo head{1} — checkout 이 배포된 환경보다 오래됐거나 잘못된 이미지 핀입니다', 'migration image head{0} > repo head{1} — checkout is older than the deployed environment or the image pin is incorrect', mig_head, repo_head))
@@ -875,7 +875,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
                       *ctx], timeout=30)
             if m.returncode != 0:
                 rep.add("WARN", "hpa-metrics",
-                        tr('executorInflightTarget 선언됐으나 custom.metrics API 조회 실패 — prometheus-adapter rules.custom + otel-collector k8sattributes 배포가 차트보다 먼저 필요합니다(전 파드 미보고 시 스케일다운 정지)', 'executorInflightTarget declared, but custom.metrics API lookup failed — prometheus-adapter rules.custom + otel-collector k8sattributes Deployment is required before charts (scaledown stops when pods are not reported)'))
+                        tr('executorInflightTarget 선언됐으나 custom.metrics API 조회 실패 — prometheus-adapter rules.custom + otel-collector k8sattributes 배포가 차트보다 먼저 필요합니다(전 파드 미보고 시 스케일다운 정지)', 'executorInflightTarget declared, but custom.metrics API lookup failed — prometheus-adapter rules.custom + otel-collector k8sattributes must be deployed before the chart (scale-down halts if no pod reports)'))
             else:
                 try:
                     items = json.loads(m.stdout).get("items", [])
@@ -886,7 +886,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
                             tr('custom.metrics 응답 파싱 실패', 'Failed to parse custom.metrics response'))
                 elif items:
                     rep.add("OK", "hpa-metrics",
-                            tr('pods 메트릭 {0} 시리즈 서빙 중', 'Serving pods metric {0} series', len(items)))
+                            tr('pods 메트릭 {0} 시리즈 서빙 중', 'pods metric: {0} series served', len(items)))
                 else:
                     rep.add("WARN", "hpa-metrics",
                             tr('메트릭 API는 있으나 시리즈 0 — collector k8sattributes/워커 시리즈 미도착', 'Metrics API exists but has 0 series — collector k8sattributes/worker series not arriving yet'))
@@ -918,9 +918,9 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
                        if ln.startswith(("  # ", "  + ", "  ~ ", "Plan:"))
                        or ln in ("Changes to Outputs:",)][-8:]
             rep.add("WARN", "tf-drift",
-                    tr('인프라 드리프트 — ', 'Infrastructure Drift — ') + " / ".join(changed)[:240]
+                    tr('인프라 드리프트 — ', 'Infrastructure drift — ') + " / ".join(changed)[:240]
                     if changed else
-                    tr('인프라 드리프트 — terraform plan 직접 확인 필요', 'Infrastructure drift — Terraform plan needs to be checked directly'))
+                    tr('인프라 드리프트 — terraform plan 직접 확인 필요', 'Infrastructure drift — check terraform plan yourself'))
         else:
             rep.add("WARN", "tf-drift", tr('terraform plan 불가(init/state 없음?) — 인프라는 별도 확인', 'Terraform plan not possible (no init/state?) — Check infrastructure separately'))
 
@@ -947,7 +947,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
                 if hits:
                     rep.add(
                         "WARN", "tf-drift-plain",
-                        tr('plain terraform apply(사람 경로)가 NDS 소유 모듈을 삭제합니다: {0} — managed overlay 없는 apply 는 실행하지 마세요', 'plain terraform apply (human path) deletes NDS-owned modules: {0} — Do not run apply without a managed overlay', ', '.join(hits)))
+                        tr('plain terraform apply(사람 경로)가 NDS 소유 모듈을 삭제합니다: {0} — managed overlay 없는 apply 는 실행하지 마세요', 'plain terraform apply (human path) deletes NDS-owned modules: {0} — do not run apply without the managed overlay', ', '.join(hits)))
         return rep
 
     return rep
@@ -960,6 +960,6 @@ def format_report(cfg: GatewayConfig, rep: DoctorReport) -> str:
         lines.append(f"  {icon[f.level]} [{f.level:4}] {f.check}: {f.message}")
     lines.append("")
     lines.append({"OK": tr('모든 점검 통과', 'All checks passed'),
-                  "WARN": tr('경고 항목 있음 — 확인 권장', 'Warnings present — check recommended'),
-                  "HIGH": tr('즉시 조치 필요 항목 있음', 'Items require immediate action')}[rep.worst])
+                  "WARN": tr('경고 항목 있음 — 확인 권장', 'Warnings found — review recommended'),
+                  "HIGH": tr('즉시 조치 필요 항목 있음', 'Some items require immediate action')}[rep.worst])
     return "\n".join(lines)

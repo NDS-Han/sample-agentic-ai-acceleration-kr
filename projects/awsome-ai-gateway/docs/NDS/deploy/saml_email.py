@@ -114,7 +114,7 @@ def reconcile(cfg, pool_id):
     if provider is None:
         return
     if not pool_id or not pool_id.startswith(f"{cfg.aws.region}_"):
-        raise SystemExit(tr('SAML 이메일 검증에 사용할 리전의 Terraform Cognito User Pool ID가 없습니다.', 'There is no Terraform Cognito User Pool ID in your region to use for SAML email validation.'))
+        raise SystemExit(tr('SAML 이메일 검증에 사용할 리전의 Terraform Cognito User Pool ID가 없습니다.', 'No Terraform Cognito User Pool ID for the region used for SAML email verification.'))
 
     from . import bootstrap
 
@@ -156,7 +156,7 @@ def reconcile(cfg, pool_id):
                    "--no-fail-on-empty-changeset"]
         result = bootstrap._quiet(command, timeout=600)
         if result.returncode:
-            raise SystemExit(tr('SAML 이메일 Lambda 스택 적용 실패: {0}', 'SAML Email Lambda Stack Apply Failed: {0}', result.stderr.strip()))
+            raise SystemExit(tr('SAML 이메일 Lambda 스택 적용 실패: {0}', 'SAML email Lambda stack apply failed: {0}', result.stderr.strip()))
 
     wanted = {"LambdaArn": function_arn, "LambdaVersion": "V1_0"}
     config, current = _configuration(aws, pool_args, function_arn)

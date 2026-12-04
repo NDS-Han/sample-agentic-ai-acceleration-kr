@@ -273,7 +273,7 @@ def _inspect_upgrade_plan(env_dir: Path, plan_path: Path,
             if ".time_sleep." in addr:
                 changes.append(addr)
                 continue
-            bad.append(tr('{0} — 파괴적 변경({1}) — terraform 단독 검토 필요', '{0} — Destructive change ({1}) — Requires terraform-only review', addr, '+'.join(acts)))
+            bad.append(tr('{0} — 파괴적 변경({1}) — terraform 단독 검토 필요', '{0} — destructive change ({1}) — review it with terraform separately', addr, '+'.join(acts)))
             continue
         before = change.get("before") or {}
         after = change.get("after") or {}
@@ -294,7 +294,7 @@ def _wait_version(cluster: str, want: str, region: str,
         try:
             c = _describe(cluster, region)
         except UpgradeError as e:
-            print(tr('  … describe-cluster 일시 실패 — {0}', '  … describe-cluster temporary failure — {0}', e), file=sys.stderr)
+            print(tr('  … describe-cluster 일시 실패 — {0}', '  … describe-cluster transient failure — {0}', e), file=sys.stderr)
             time.sleep(30)
             continue
         v, st = str(c.get("version") or ""), str(c.get("status") or "")
@@ -304,7 +304,7 @@ def _wait_version(cluster: str, want: str, region: str,
         if st in ("FAILED", "DEGRADED"):
             raise UpgradeError(tr('클러스터 상태 {0} — 콘솔에서 업그레이드 실패 원인을 확인하세요', 'Cluster status {0} — Check the console to see why the upgrade failed', st))
         time.sleep(30)
-    raise UpgradeError(tr('{0}분 대기 후에도 {1} ACTIVE 미달성', '{1} ACTIVE not achieved even after waiting {0} minutes', timeout_s // 60, want))
+    raise UpgradeError(tr('{0}분 대기 후에도 {1} ACTIVE 미달성', '{1} did not reach ACTIVE after waiting {0} minutes', timeout_s // 60, want))
 
 
 def _insight_blockers(cluster: str, region: str) -> list[str]:
@@ -334,7 +334,7 @@ def _verify_context(context: str, cluster: str) -> None:
         return
     if got != cluster:
         raise UpgradeError(
-            tr("kubectl context 는 '{0}' 를 가리키는데 업그레이드 대상은 '{1}' 입니다 — 다른 클러스터의 워크로드를 재시작하는 것을 차단했습니다. --context 로 올바른 context 를 지정하세요", "kubectl context points to '{0}', but the upgrade target is '{1}' — blocking restarting workloads on other clusters. Specify the correct context with --context", got, cluster))
+            tr("kubectl context 는 '{0}' 를 가리키는데 업그레이드 대상은 '{1}' 입니다 — 다른 클러스터의 워크로드를 재시작하는 것을 차단했습니다. --context 로 올바른 context 를 지정하세요", "kubectl context points to '{0}', but the upgrade target is '{1}' — refusing to restart workloads on a different cluster. Specify the correct context with --context", got, cluster))
 
 
 def _recreate_pods(context: str) -> None:
@@ -388,7 +388,7 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
     _check_env_dir_declared(cfg, env_dir, hard=True)
     target = to or cfg.infra.eks_version or ""
     if not target:
-        raise SystemExit(tr('목표 버전이 없습니다 — --to 1.<minor> 또는 gateway.yaml infra.eks_version 을 선언하세요', 'No target version — declare --to 1.<minor> or gateway.yaml infra.eks_version'))
+        raise SystemExit(tr('목표 버전이 없습니다 — --to 1.<minor> 또는 gateway.yaml infra.eks_version 을 선언하세요', 'No target version — pass --to 1.<minor> or set infra.eks_version in gateway.yaml'))
     tgt_minor = _minor(target)
     init = _tf_init(cfg, env_dir)
     if init.returncode != 0:
@@ -409,7 +409,7 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
     blockers = _insight_blockers(cluster, cfg.aws.region)
     if blockers:
         raise UpgradeError(
-            tr('EKS upgrade insight 에 ERROR 가 있습니다 — 해결 후 재시도:\n  ', 'EKS upgrade insight contains ERROR — Resolve and retry:\n  ')
+            tr('EKS upgrade insight 에 ERROR 가 있습니다 — 해결 후 재시도:\n  ', 'EKS upgrade insights report ERROR — resolve and retry:\n  ')
             + "\n  ".join(blockers[:5]))
 
     addon_current = _addon_current(cluster, cfg.aws.region)
@@ -420,11 +420,11 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
             _hops(live_minor, tgt_minor)  # 다운그레이드 거부 메시지 재사용
         want = _addon_defaults(target, cfg.aws.region, addon_current)
         if _addon_matches(cluster, cfg.aws.region, want):
-            print(tr('이미 {0} + 애드온 정합 — 업그레이드 불필요', 'Already {0} + add-on matching — no upgrade required', live_v))
+            print(tr('이미 {0} + 애드온 정합 — 업그레이드 불필요', 'Already {0} and addons match — no upgrade needed', live_v))
             return 0
         hops = [target]
         addon_plan = {target: want}
-        print(tr('클러스터는 이미 {0} 이지만 애드온이 기대값과 다릅니다 — 남은 수렴(애드온/파드 재생성)을 진행합니다', 'Cluster is already {0} but addon is different from expected value — proceed with remaining convergence (addon/pod regeneration)', live_v))
+        print(tr('클러스터는 이미 {0} 이지만 애드온이 기대값과 다릅니다 — 남은 수렴(애드온/파드 재생성)을 진행합니다', 'Cluster is already {0} but addons differ from the expected versions — continuing the remaining convergence (addon update/pod recreation)', live_v))
     else:
         hops = [f"1.{m}" for m in _hops(live_minor, tgt_minor)]
         addon_plan = {v: _addon_defaults(v, cfg.aws.region, addon_current)
@@ -435,7 +435,7 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
         print(f"  {v}: "
               + ", ".join(f"{k}={a}" for k, a in addon_plan[v].items()))
     if plan:
-        print(tr('plan 전용 — 변경 없음', 'plan only — no change'))
+        print(tr('plan 전용 — 변경 없음', 'plan only — no changes made'))
         return 0
     # 컨텍스트 검증은 확인 전에 — 승인한 뒤에 다른 클러스터를 재시작하는 걸
     # 미리 차단한다.
@@ -506,6 +506,6 @@ def _absorb_eks_version(cfg_path: Path, version: str) -> None:
         body = _yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
         _atomic_write(cfg_path, _annotate_capture_yaml(body, doc))
         cfg_path.chmod(0o600)
-        print(tr('gateway.yaml 의 infra.eks_version 을 {0} 으로 갱신했습니다 (수작업 주석은 소실됩니다)', 'Updated infra.eks_version in gateway.yaml to {0} (manual comments will be lost)', version))
+        print(tr('gateway.yaml 의 infra.eks_version 을 {0} 으로 갱신했습니다 (수작업 주석은 소실됩니다)', 'Updated infra.eks_version in gateway.yaml to {0} (hand-written comments are lost)', version))
     except Exception as e:
-        print(tr('ⓘ gateway.yaml 갱신 건너뜀({0}) — infra.eks_version 을 {1} 으로 직접 기록하세요', 'ⓘ Skip updating gateway.yaml ({0}) — Write infra.eks_version directly as {1}', e, version), file=sys.stderr)
+        print(tr('ⓘ gateway.yaml 갱신 건너뜀({0}) — infra.eks_version 을 {1} 으로 직접 기록하세요', 'ⓘ Skipped updating gateway.yaml ({0}) — set infra.eks_version to {1} manually', e, version), file=sys.stderr)

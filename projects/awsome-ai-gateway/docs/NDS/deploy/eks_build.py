@@ -39,9 +39,9 @@ def _q(argv: list[str], *, cwd: Path | None = None,
         return subprocess.run(argv, cwd=cwd, input=input,
                               capture_output=True, text=True, timeout=timeout)
     except FileNotFoundError:
-        raise SystemExit(tr('{0} 명령을 못 찾았습니다 — PATH 확인 필요', 'Command {0} not found — Need to check PATH', argv[0]))
+        raise SystemExit(tr('{0} 명령을 못 찾았습니다 — PATH 확인 필요', 'Command {0} not found — check PATH', argv[0]))
     except subprocess.TimeoutExpired:
-        raise SystemExit(tr('{0} 타임아웃({1}s): {2}', '{0} Timeout ({1}s): {2}', argv[0], timeout, ' '.join(argv[:4])))
+        raise SystemExit(tr('{0} 타임아웃({1}s): {2}', '{0} timed out ({1}s): {2}', argv[0], timeout, ' '.join(argv[:4])))
 
 
 def _head_tag(repo_root: Path) -> str:
@@ -104,7 +104,7 @@ def _migration_gate(cfg: GatewayConfig, repo_root: Path,
             "--", "db/versions/"], cwd=repo_root)
     if r.returncode != 0:
         raise SystemExit(
-            tr('db/versions/ 에 migration 핀({0}) 이후 신규 revision 이 있습니다 — 스키마부터 배포해야 합니다.\n  `./deploy apply --build --all` (migration 포함 전체) 또는 deployment/scripts/rebuild-image.sh migration dev 후 재시도', 'There is a new revision in db/versions/ after the migration pin ({0}) — the schema must be deployed first.\n  `./deploy apply --build --all` (all including migration) or deployment/scripts/rebuild-image.sh migration dev and then retry', mig_pin))
+            tr('db/versions/ 에 migration 핀({0}) 이후 신규 revision 이 있습니다 — 스키마부터 배포해야 합니다.\n  `./deploy apply --build --all` (migration 포함 전체) 또는 deployment/scripts/rebuild-image.sh migration dev 후 재시도', 'There is a new revision in db/versions/ after the migration pin ({0}) — deploy the schema first.\n  `./deploy apply --build --all` (everything, including migration) or run deployment/scripts/rebuild-image.sh migration dev, then retry', mig_pin))
 
 
 def _ecr_has_tag(repo: str, tag: str, region: str,
@@ -159,7 +159,7 @@ def _push_set(cfg: GatewayConfig, region: str, tag: str,
             raise SystemExit(
                 tr('docker login 실패: {0}', 'docker login failed: {0}', login.stderr.strip()[:200]))
     else:
-        print(tr('ⓘ images.registry({0}) 가 ECR 이 아닙니다 — ECR 로그인/태그 확인을 건너뜁니다. 대상 레지스트리에 docker login 돼 있어야 push 가 성공합니다', 'ⓘ images.registry({0}) is not ECR — skip ECR login/tag verification. The push will be successful only if you are logged in to docker in the target registry.', registry), file=sys.stderr)
+        print(tr('ⓘ images.registry({0}) 가 ECR 이 아닙니다 — ECR 로그인/태그 확인을 건너뜁니다. 대상 레지스트리에 docker login 돼 있어야 push 가 성공합니다', 'ⓘ images.registry({0}) is not ECR — skipping ECR login/tag checks. push only succeeds if docker is logged in to the target registry', registry), file=sys.stderr)
 
     for helm_key, repo, ctx in EKS_SERVICES:
         if helm_key not in want:
@@ -168,7 +168,7 @@ def _push_set(cfg: GatewayConfig, region: str, tag: str,
         have = (_ecr_has_tag(repo, tag, ecr_region, registry_id)
                 if ecr_region else False)  # 비-ECR 은 존재 확인 불가 → 빌드
         if have is True:
-            print(tr('  ⏭ {0} — ECR 에 이미 있음(태그 동일 = 코드 동일) — 빌드 생략, 핀만 갱신', '  ⏭ {0} — Already in ECR (same tag = same code) — Skip build, update only pins', image), file=sys.stderr)
+            print(tr('  ⏭ {0} — ECR 에 이미 있음(태그 동일 = 코드 동일) — 빌드 생략, 핀만 갱신', '  ⏭ {0} — already in ECR (same tag = same code) — build skipped, pin updated only', image), file=sys.stderr)
             continue
         if have is None:
             raise SystemExit(tr('ECR 조회 실패 — {0}:{1} 존재 여부를 알 수 없어 멈춥니다(덮어쓰기 방지)', 'ECR lookup failed — cannot tell whether {0}:{1} exists, stopping (to avoid overwriting)', repo, tag))
@@ -184,7 +184,7 @@ def _push_set(cfg: GatewayConfig, region: str, tag: str,
         if r.returncode != 0:
             # 동시 apply 레이스 — 상대가 먼저 같은 태그를 push 한 경우 성공.
             if "AlreadyExists" in (r.stderr or ""):
-                print(tr('  ⓘ {0} — push 레이스로 이미 존재 — 건너뜀', '  ⓘ {0} — already exists as a push race — skipped', image),
+                print(tr('  ⓘ {0} — push 레이스로 이미 존재 — 건너뜀', '  ⓘ {0} — already exists (push race) — skipped', image),
                       file=sys.stderr)
                 continue
             raise SystemExit(tr('docker push 실패 ({0}): {1}', 'docker push failed ({0}): {1}', image, (r.stderr or r.stdout or '')[-400:]))
@@ -293,13 +293,13 @@ def build_and_pin(cfg: GatewayConfig, repo_root: Path, config_path: Path,
     want = propagate_shared(want)  # ensure 가 adminApi 를 늦게 넣은 경우 추종
 
     if not want:
-        print(tr('ⓘ 빌드할 변경분이 없습니다 — 핀은 그대로 둡니다', 'ⓘ No changes to build — leave the pins as is'), file=sys.stderr)
+        print(tr('ⓘ 빌드할 변경분이 없습니다 — 핀은 그대로 둡니다', 'ⓘ No changes to build — pins left as is'), file=sys.stderr)
         return []
 
     dirty = _dirty_ctxs(repo_root, [ctx for k, _, ctx in EKS_SERVICES
                                   if k in want])
     if dirty:
-        print(tr('⚠ 미커밋 변경이 있는 빌드 컨텍스트: {0} — 빌드 내용과 태그({1})가 어긋납니다. 커밋 후 재실행 권장', '⚠ Build context with uncommitted changes: {0} — build content and tag ({1}) are misaligned. Recommended to rerun after commit', ', '.join(dirty), tag),
+        print(tr('⚠ 미커밋 변경이 있는 빌드 컨텍스트: {0} — 빌드 내용과 태그({1})가 어긋납니다. 커밋 후 재실행 권장', '⚠ Build context with uncommitted changes: {0} — build content does not match the tag ({1}). Commit and re-run (recommended)', ', '.join(dirty), tag),
               file=sys.stderr)
 
     _push_set(cfg, cfg.aws.region, tag, want, repo_root)
@@ -318,8 +318,8 @@ def build_and_pin(cfg: GatewayConfig, repo_root: Path, config_path: Path,
         yaml.safe_load(new_text)
     except yaml.YAMLError as exc:
         raise SystemExit(
-            tr('핀 갱신 결과가 YAML 로 파싱되지 않습니다 — {0} 는 건드리지 않았습니다: {1}', 'Pin update results are not parsed as YAML — {0} is not touched: {1}', config_path, exc))
+            tr('핀 갱신 결과가 YAML 로 파싱되지 않습니다 — {0} 는 건드리지 않았습니다: {1}', 'Pin update result does not parse as YAML — {0} was left untouched: {1}', config_path, exc))
     _atomic_write(config_path, new_text)
-    print(tr('  gateway.yaml 핀 갱신: ', '  Update gateway.yaml pin: ')
+    print(tr('  gateway.yaml 핀 갱신: ', '  gateway.yaml pin updates: ')
           + ", ".join(f"{k}={t}" for k, t in updates.items()), file=sys.stderr)
     return sorted(updates)

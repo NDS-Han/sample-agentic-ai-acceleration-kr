@@ -427,7 +427,7 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
             uncovered = sorted(set(TAGGED_SERVICES) - set(cfg.images.tags))
             if uncovered:
                 notes.append(
-                    tr('images.tags 에 없는 {0} 는 images.tag({1})를 따릅니다 — 기존 태그와 다르면 바뀝니다.', '{0} not in images.tags follows images.tag({1}) — it is replaced if it is different from an existing tag.', uncovered, cfg.images.tag))
+                    tr('images.tags 에 없는 {0} 는 images.tag({1})를 따릅니다 — 기존 태그와 다르면 바뀝니다.', '{0}, not listed in images.tags, follows images.tag({1}) — it changes if that differs from its existing tag.', uncovered, cfg.images.tag))
         else:
             notes.append(tr('images.tag 가 서비스 전체에 적용됩니다 — 기존 배포가 서비스별 태그를 달리 쓰고 있었다면 첫 apply 에서 전부 이 태그로 통일됩니다.', 'images.tag applies to all services — if the existing deployment used different tags per service, the first apply unifies them all to this tag.'))
     if cfg.domain.name:
@@ -542,7 +542,7 @@ def render_tfvars(cfg: GatewayConfig, env_dir: Path | None = None) -> str:
                               _et)
             _m_val = _all[-1] if _all else None
             if _m_val and _m_val != cfg.deploy.namespace:
-                print(tr('⚠ env tfvars 의 application_namespace={0} — managed overlay 가 deploy.namespace={1} 로 덮어씁니다. 단 module.eks 는 managed target 이 아니라 update 경로(deploy apply)는 Fargate profile/IRSA 를 수렴하지 않습니다 — 신 ns 의 파드가 스케줄되려면 env terraform apply 가 필요합니다', '⚠ application_namespace={0} in env tfvars — managed overlay overwrites deploy.namespace={1}. However, module.eks is not a managed target and the update path (deploy apply) does not converge on Fargate profile/IRSA — env terraform apply is required for pods of new ns to be scheduled', _m_val, cfg.deploy.namespace),
+                print(tr('⚠ env tfvars 의 application_namespace={0} — managed overlay 가 deploy.namespace={1} 로 덮어씁니다. 단 module.eks 는 managed target 이 아니라 update 경로(deploy apply)는 Fargate profile/IRSA 를 수렴하지 않습니다 — 신 ns 의 파드가 스케줄되려면 env terraform apply 가 필요합니다', '⚠ application_namespace={0} in env tfvars — managed overlay overrides it with deploy.namespace={1}. However, module.eks is not a managed target, so the update path (deploy apply) does not converge the Fargate profile/IRSA — pods in the new ns need env terraform apply before they can be scheduled', _m_val, cfg.deploy.namespace),
                       file=sys.stderr)
             elif not _m_val and cfg.deploy.namespace != "llm-gateway":
                 print(tr('ⓘ deploy.namespace={0} — module.eks 는 managed target 이 아니므로, 기존 env 에서는 env terraform apply 가 Fargate profile/IRSA 에 반영해야 합니다', 'ⓘ deploy.namespace={0} — module.eks is not a managed target, so for an existing env the Fargate profile/IRSA must be updated with env terraform apply', cfg.deploy.namespace),
@@ -565,7 +565,7 @@ def render_tfvars(cfg: GatewayConfig, env_dir: Path | None = None) -> str:
         # module.vpc/module.aurora 는 managed target 이 아니다 — update 경로
         # (deploy apply)의 targeted plan 은 이 키들을 평가하지 않으므로 선언이
         # 조용히 무시된다. 수렴은 bootstrap/env terraform 의 전체 apply 뿐.
-        print(tr('ⓘ infra.vpc_cidr/azs 선언 — managed overlay 에 싣지만 module.vpc/aurora 는 managed target 이 아니라 deploy apply 는 수렴하지 않습니다(기존 인프라 파괴 방지). 반영은 env terraform apply 또는 재-bootstrap 이 필요합니다', 'ⓘ infra.vpc_cidr/azs declaration — It is loaded in managed overlay, but module.vpc/aurora is not a managed target, so deploy apply does not converge (prevents destruction of existing infrastructure). Reflection requires env terraform apply or re-bootstrap'), file=sys.stderr)
+        print(tr('ⓘ infra.vpc_cidr/azs 선언 — managed overlay 에 싣지만 module.vpc/aurora 는 managed target 이 아니라 deploy apply 는 수렴하지 않습니다(기존 인프라 파괴 방지). 반영은 env terraform apply 또는 재-bootstrap 이 필요합니다', 'ⓘ infra.vpc_cidr/azs declared — they are included in the managed overlay, but module.vpc/aurora is not a managed target, so deploy apply does not converge them (to avoid destroying existing infrastructure). Applying them requires env terraform apply or re-bootstrap'), file=sys.stderr)
     if inf.cognito_domain_suffix:
         lines.append(f'cognito_domain_suffix = "{inf.cognito_domain_suffix}"')
     if inf.cognito_groups:
@@ -753,7 +753,7 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
                 tr('gatewayProxy.autoscaling: maxReplicas 는 1 이상이어야 합니다 (max={0})', 'gatewayProxy.autoscaling: maxReplicas must be greater than or equal to 1 (max={0})', mx))
         if mn is not None and mx is not None and int(mn) > int(mx):
             raise ValueError(
-                tr('gatewayProxy.autoscaling: minReplicas({0}) > maxReplicas({1}) — deploy.sizing/capacity_tier 와 {2} 기본값의 합성 결과입니다. min 과 max 를 함께 선언하세요', 'gatewayProxy.autoscaling: minReplicas({0}) > maxReplicas({1}) — The result of a composite of deploy.sizing/capacity_tier and the default value of {2}. Declare min and max together', mn, mx, env_vals.name if env_vals else 'chart 기본값'))
+                tr('gatewayProxy.autoscaling: minReplicas({0}) > maxReplicas({1}) — deploy.sizing/capacity_tier 와 {2} 기본값의 합성 결과입니다. min 과 max 를 함께 선언하세요', 'gatewayProxy.autoscaling: minReplicas({0}) > maxReplicas({1}) — result of merging deploy.sizing/capacity_tier with the {2} defaults. Declare min and max together', mn, mx, env_vals.name if env_vals else tr('chart 기본값', 'chart')))
 
     # executorInflightTarget 은 워커당 풀(BEDROCK_THREAD_POOL_SIZE)의
     # ~70% 가정값 — sizing 으로 풀을 바꾸는데 env values 의 타깃이 낡은
@@ -775,7 +775,7 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
     )
     if gen_pool and not target_declared:
         print(
-            tr('ⓘ sizing.bedrock_thread_pool_size={0} 인데 executorInflightTarget 선언이 없습니다 — executor-inflight HPA 는 옵트인이라 파생하지 않습니다. 켜려면 env overlay 에 executorInflightTarget 을 선언하세요(파생값이 정정합니다)', 'ⓘ sizing.bedrock_thread_pool_size={0} but there is no executorInflightTarget declaration — executor-inflight HPA is opt-in, so it is not derived. To turn it on, declare executorInflightTarget in env overlay (derived value will correct)', gen_pool),
+            tr('ⓘ sizing.bedrock_thread_pool_size={0} 인데 executorInflightTarget 선언이 없습니다 — executor-inflight HPA 는 옵트인이라 파생하지 않습니다. 켜려면 env overlay 에 executorInflightTarget 을 선언하세요(파생값이 정정합니다)', 'ⓘ sizing.bedrock_thread_pool_size={0} but executorInflightTarget is not declared — the executor-inflight HPA is opt-in, so it is not derived. To enable it, declare executorInflightTarget in the env overlay (the derived value then corrects it)', gen_pool),
             file=sys.stderr)
     if gen_pool and target_declared:
         try:
@@ -791,7 +791,7 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
             except (TypeError, ValueError):
                 env_target_num = None
                 print(
-                    tr('⚠ {0} 의 executorInflightTarget={1!r} 는 수치가 아닙니다 — gen 파생값이 이깁니다', '⚠ executorInflightTarget={1!r} in {0} is not numeric — the gen derivative wins', env_vals.name, env_target),
+                    tr('⚠ {0} 의 executorInflightTarget={1!r} 는 수치가 아닙니다 — gen 파생값이 이깁니다', '⚠ executorInflightTarget={1!r} in {0} is not numeric — the gen-derived value wins', env_vals.name, env_target),
                     file=sys.stderr)
             if env_target_num is not None and env_target_num != derived:
                 print(
@@ -808,7 +808,7 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
         _layered = _deep_merge(_deep_merge(chart_vals, env_doc), gen)
         _msg = eks_db_budget_warning(
             eks_db_budget(cfg, _layered),
-            tr('chart+{0}+gen 병합값', 'chart+{0}+gen merged value', env_vals.name if env_vals else '(env overlay 없음)'))
+            tr('chart+{0}+gen 병합값', 'chart+{0}+gen merged value', env_vals.name if env_vals else tr('(env overlay 없음)', '(no env overlay)')))
         if _msg:
             extra_notes.append(f"⚠ {_msg}")
 
@@ -825,7 +825,7 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
     (out_dir / "observability.env").write_text("\n".join(_obs_lines) + "\n")
     if _oa.enabled:
         extra_notes.append(
-            tr('observability.alerting 켜짐 — Alertmanager 는 helm 차트가 아니라 observability install(install-eks.sh ensure_observability 또는 deployment/observability/kube-prometheus-stack/install.sh)로 반영됩니다. Slack Secret: {0} (ns observability, key api_url) — docs/NDS/op-guide/monitoring/observability.md §10', 'observability.alerting is on — Alertmanager is reflected by observability install (install-eks.sh ensure_observability or deployment/observability/kube-prometheus-stack/install.sh) rather than the helm chart. Slack Secret: {0} (ns observability, key api_url) — docs/NDS/op-guide/monitoring/observability.md §10', _oa.slack_secret_name or 'alertmanager-slack-' + cfg.env))
+            tr('observability.alerting 켜짐 — Alertmanager 는 helm 차트가 아니라 observability install(install-eks.sh ensure_observability 또는 deployment/observability/kube-prometheus-stack/install.sh)로 반영됩니다. Slack Secret: {0} (ns observability, key api_url) — docs/NDS/op-guide/monitoring/observability.md §10', 'observability.alerting is on — Alertmanager is applied by the observability install (install-eks.sh ensure_observability or deployment/observability/kube-prometheus-stack/install.sh), not the helm chart. Slack Secret: {0} (ns observability, key api_url) — docs/NDS/op-guide/monitoring/observability.md §10', _oa.slack_secret_name or 'alertmanager-slack-' + cfg.env))
 
     values_path = out_dir / "values.yaml"
     values_path.write_text(

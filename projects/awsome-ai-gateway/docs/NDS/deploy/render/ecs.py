@@ -41,7 +41,7 @@ def _tf_value(v) -> str:
             f"{k if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]*', str(k)) else json.dumps(str(k), ensure_ascii=False)}"
             f" = {_tf_value(x)}" for k, x in v.items())
         return "{ " + inner + " }"
-    raise TypeError(tr('tfvars 변환 미지원 타입: {0}', 'tfvars conversion not supported Type: {0}', type(v)))
+    raise TypeError(tr('tfvars 변환 미지원 타입: {0}', 'Unsupported type for tfvars conversion: {0}', type(v)))
 
 
 def desired_tfvars(cfg: GatewayConfig, extra_vars: dict | None = None) -> dict:
@@ -297,7 +297,7 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
               if v.get("max_count", v["desired_count"]) > v["desired_count"]]
     if scaled:
         notes.append(
-            tr('service autoscaling: {0} 에 CPU 60%/Mem 70% target-tracking 정책이 붙습니다 (상한=max_count — deploy.sizing 으로 조정). 싱글톤 워커·admin-ui·scheduler 는 min=max=desired 로 핀됩니다.', 'service autoscaling: CPU 60%/Mem 70% target-tracking policy is attached to {0} (upper limit=max_count — adjusted with deploy.sizing). Singleton worker·admin-ui·scheduler is pinned with min=max=desired.', ', '.join(sorted(scaled))))
+            tr('service autoscaling: {0} 에 CPU 60%/Mem 70% target-tracking 정책이 붙습니다 (상한=max_count — deploy.sizing 으로 조정). 싱글톤 워커·admin-ui·scheduler 는 min=max=desired 로 핀됩니다.', 'service autoscaling: CPU 60%/Mem 70% target-tracking policies are attached to {0} (upper limit=max_count — adjust with deploy.sizing). Singleton worker·admin-ui·scheduler are pinned to min=max=desired.', ', '.join(sorted(scaled))))
     t = preset(cfg.deploy.size_tier)
     eff_db, eff_cache = effective_db_spec(cfg), effective_cache_spec(cfg)
     t_db_mode = "serverless" if t.db_mode == "rds-serverless" else "provisioned"
@@ -314,10 +314,10 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
                  if eff_cache["mode"] == "cluster"
                  else f"{eff_cache['num_clusters']}node")
         notes.append(
-            tr('infra.db/cache override 적용 — 실효: db={0} ({1}~{2} ACU 또는 {3}), cache={4} {5} {6}', 'Apply infra.db/cache override — Effective: db={0} ({1}~{2} ACU or {3}), cache={4} {5} {6}', eff_db['mode'], eff_db.get('min_acu'), eff_db.get('max_acu'), eff_db['instance_class'], eff_cache['mode'], eff_cache['node_type'], _topo))
+            tr('infra.db/cache override 적용 — 실효: db={0} ({1}~{2} ACU 또는 {3}), cache={4} {5} {6}', 'infra.db/cache override applied — effective: db={0} ({1}~{2} ACU or {3}), cache={4} {5} {6}', eff_db['mode'], eff_db.get('min_acu'), eff_db.get('max_acu'), eff_db['instance_class'], eff_cache['mode'], eff_cache['node_type'], _topo))
     if not cfg.aws.allowed_roles:
         notes.append(
-            tr('CLI 로그인(STS 경로): aws.allowed_roles 가 비어 있어 allowed_iam_roles=[] 으로 렌더했습니다 — gateway-cli 로그인이 fail-closed(403)로 전부 거부됩니다. 쓰려면 gateway.yaml 의 aws.allowed_roles 를 채우세요.', 'CLI login (STS path): aws.allowed_roles is empty, rendering allowed_iam_roles=[] — gateway-cli login is completely rejected with fail-closed (403). To use it, fill in aws.allowed_roles in gateway.yaml .'))
+            tr('CLI 로그인(STS 경로): aws.allowed_roles 가 비어 있어 allowed_iam_roles=[] 으로 렌더했습니다 — gateway-cli 로그인이 fail-closed(403)로 전부 거부됩니다. 쓰려면 gateway.yaml 의 aws.allowed_roles 를 채우세요.', 'CLI login (STS path): aws.allowed_roles is empty, so allowed_iam_roles=[] was rendered — every gateway-cli login is rejected fail-closed (403). To use it, fill in aws.allowed_roles in gateway.yaml.'))
     if cfg.features.web_search:
         notes.append(
             tr('web_search: apply 시 AgentCore Gateway(us-east-1)를 멱등 프로비저닝하고 URL 을 agentcore_gateway_url 로 tfvars 에 기록합니다 — boto3 필요. routing_profiles.web_search_enabled DB 행은 별도로 필요합니다(admin-ui /models).', 'web_search: apply idempotently provisions an AgentCore Gateway (us-east-1) and writes the URL to tfvars as agentcore_gateway_url — boto3 required. A routing_profiles.web_search_enabled DB row is also required (admin-ui /models).'))
@@ -326,7 +326,7 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
             tr('pricing_lambda: apply 가 role+함수를 boto3 로 멱등 보장하고 litellm_pricing_lambda tfvars 로 task env·invoke 권한을 엽니다 — 함수 삭제만 terraform 범위 밖입니다 (teardown 이 별도 정리).', 'pricing_lambda: apply idempotently ensures the role+function with boto3, and the litellm_pricing_lambda tfvar enables the task env and invoke permission — only function deletion is outside terraform (teardown handles it separately).'))
     if cfg.features.bi_insight:
         notes.append(
-            tr('bi_insight: apply 가 enable_chat_agent/db_tools tfvars 로 module.agentcore_runtime+chat-reader-pw task def 를 만들고 provision_agentcore_chatagent.py 로 Runtime·비밀번호를 멱등 동기화합니다 — ARN 은 agentcore_runtime_arn tfvars 로 기록됩니다 (boto3 agentcore/ecs/secretsmanager 권한 필요. Runtime 리전은 ECR 과 같아야 하므로 CHAT_AGENT_REGION 을 배포 리전과 정렬하십시오).', 'bi_insight: apply creates module.agentcore_runtime+chat-reader-pw task def with enable_chat_agent/db_tools tfvars and idempotent synchronize Runtime/password with provision_agentcore_chatagent.py — ARN is written as agentcore_runtime_arn tfvars (requires boto3 agentcore/ecs/secretsmanager permission. Runtime region must be the same as ECR, so align CHAT_AGENT_REGION with your deployment region).'))
+            tr('bi_insight: apply 가 enable_chat_agent/db_tools tfvars 로 module.agentcore_runtime+chat-reader-pw task def 를 만들고 provision_agentcore_chatagent.py 로 Runtime·비밀번호를 멱등 동기화합니다 — ARN 은 agentcore_runtime_arn tfvars 로 기록됩니다 (boto3 agentcore/ecs/secretsmanager 권한 필요. Runtime 리전은 ECR 과 같아야 하므로 CHAT_AGENT_REGION 을 배포 리전과 정렬하십시오).', 'bi_insight: apply creates module.agentcore_runtime+chat-reader-pw task def via the enable_chat_agent/db_tools tfvars and idempotently syncs the Runtime/password with provision_agentcore_chatagent.py — the ARN is recorded in the agentcore_runtime_arn tfvar (requires boto3 agentcore/ecs/secretsmanager permissions. The Runtime region must match ECR, so align CHAT_AGENT_REGION with your deployment region).'))
     if cfg.domain.mode == "cloudfront-temp":
         notes.append(
             tr('domain.mode=cloudfront-temp: ecs 경로에 CloudFront 모듈이 없어 domain=none 으로 렌더했습니다 — 임시 HTTPS 는 route53-acm 또는 ALB DNS+HTTP 를 쓰십시오.', 'domain.mode=cloudfront-temp: There is no CloudFront module in the ecs path, so it was rendered as domain=none — For temporary HTTPS, use route53-acm or ALB DNS+HTTP.'))

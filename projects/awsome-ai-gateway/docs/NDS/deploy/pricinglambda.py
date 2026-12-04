@@ -149,7 +149,7 @@ def ensure(cfg, repo_root: Path, admin_role_arn: str = "",
             if _OWNED_MARK not in (_role.get("Description") or ""):
                 # 마커 없는 같은 이름 role 은 다른 배포/작업 소유일 수 있다 —
                 # trust 를 덮어쓰면 그 워크로드의 AssumeRole 이 죽는다.
-                print(tr("⚠ pricing_lambda: role {0} 은 이 도구 소유로 표시돼 있지 않습니다 — trust/policy 변경을 건너뜁니다. 의도한 채택이면 role Description 에 'llm-gateway' 를 포함시키거나 role 을 삭제하세요", "⚠ pricing_lambda: role {0} is not marked as owned by this tool — skipping the trust/policy change. If this is your intended adoption, please include 'llm-gateway' in the role Description or delete the role.", name), file=sys.stderr)
+                print(tr("⚠ pricing_lambda: role {0} 은 이 도구 소유로 표시돼 있지 않습니다 — trust/policy 변경을 건너뜁니다. 의도한 채택이면 role Description 에 'llm-gateway' 를 포함시키거나 role 을 삭제하세요", "⚠ pricing_lambda: role {0} is not marked as owned by this tool — skipping the trust/policy change. If you intend to adopt it, add 'llm-gateway' to the role Description or delete the role.", name), file=sys.stderr)
                 return ""
             # trust 도 수렴한다 — 외부에서 만든 같은 이름 role 이나 손상된
             # trust 를 영구히 두지 않는다.
@@ -195,7 +195,7 @@ def ensure(cfg, repo_root: Path, admin_role_arn: str = "",
 
         # ③ admin-api role 에 invoke 인라인 정책 (eks — ecs 는 모듈 소유)
         if attach_invoke and not admin_role_arn:
-            print(tr('⚠ pricing_lambda: admin_api_role_arn output 없음 — invoke 정책 미부여로 함수만 배포됩니다 (admin-api invoke 는 AccessDenied)', '⚠ pricing_lambda: No admin_api_role_arn output — Only the function is deployed because the invoke policy is not granted (admin-api invoke is AccessDenied)'), file=sys.stderr)
+            print(tr('⚠ pricing_lambda: admin_api_role_arn output 없음 — invoke 정책 미부여로 함수만 배포됩니다 (admin-api invoke 는 AccessDenied)', '⚠ pricing_lambda: no admin_api_role_arn output — only the function is deployed, without the invoke policy (admin-api invoke gets AccessDenied)'), file=sys.stderr)
         if attach_invoke and admin_role_arn:
             admin_name = admin_role_arn.rsplit("/", 1)[-1]
             iam.put_role_policy(
@@ -211,7 +211,7 @@ def ensure(cfg, repo_root: Path, admin_role_arn: str = "",
         print(tr('pricing_lambda: {0} 준비됨', 'pricing_lambda: {0} ready', name), file=sys.stderr)
         return name
     except Exception as exc:  # graceful-off — 배포 중단 금지 (websearch 규약)
-        print(tr('⚠ pricing_lambda 프로비저닝 실패 — {0}. LITELLM_PRICING_LAMBDA 미주입으로 진행하면 litellm 소스는 비활성 상태가 됩니다', '⚠ pricing_lambda provisioning failed — {0}. If LITELLM_PRICING_LAMBDA is not injected, the litellm source will be inactive.', exc), file=sys.stderr)
+        print(tr('⚠ pricing_lambda 프로비저닝 실패 — {0}. LITELLM_PRICING_LAMBDA 미주입으로 진행하면 litellm 소스는 비활성 상태가 됩니다', '⚠ pricing_lambda provisioning failed — {0}. Continuing without LITELLM_PRICING_LAMBDA, so the litellm source stays inactive.', exc), file=sys.stderr)
         return ""
 
 
