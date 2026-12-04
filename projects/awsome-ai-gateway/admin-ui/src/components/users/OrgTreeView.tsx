@@ -441,7 +441,7 @@ export function OrgTreeView({ root }: OrgTreeViewProps) {
         aria-label={t('treeLabel')}
         className="glass flex w-full flex-col rounded-apple lg:sticky lg:top-4 lg:w-[330px] lg:flex-shrink-0"
       >
-        <div className="p-3 pb-2">
+        <div className="relative z-20 p-3 pb-2">
           <OrgSearchBox root={effectiveRoot} onSelectOrgNode={handleSelectOrgNode} onSelectUser={handleSelectUser} />
         </div>
         <div className="flex items-center justify-between gap-2 px-3 pb-2 text-xs text-muted-foreground">
