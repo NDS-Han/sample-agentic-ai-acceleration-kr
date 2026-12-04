@@ -512,7 +512,7 @@ async def get_usage_by_user_app(
                            billable_only=True, rollup_only=True)
     today = ur.reporting_today()
     # 키 = 기간·페이지·해석된 팀 집합(cache_part) — 리더와 ADMIN 은 키가 갈린다.
-    key = f"budgets:usage-by-user-app:v1:{period}:{limit}:{offset}:{scope.cache_part()}"
+    key = f"budgets:usage-by-user-app:v2:{period}:{limit}:{offset}:{scope.cache_part()}"
 
     async def compute():
         total, rows = await uba.fetch_page(session, scope, limit=limit, offset=offset)
