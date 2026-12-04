@@ -2,7 +2,7 @@
 """AICM admin mirror contract — docs/NDS/aicm/aicm-client-contract.json 을 파싱해 검사한다.
 
 그 JSON은 wave 입력 `.agent-work/aicm-design/AICM_CLIENT_CONTRACT.md` 의 표에서 생성했다.
-계약 #20/#22 는 method+path 가 같고 query scope 만 다르므로 실제 FastAPI route 는 25개다.
+계약 #20/#22 는 method+path 가 같고 query scope 만 다르므로 실제 FastAPI route 는 26개다(#27 usage-by-user-app 포함).
 """
 from __future__ import annotations
 
@@ -50,11 +50,11 @@ def _app(monkeypatch, enabled=True):
     return create_app()
 
 
-def test_contract_has_26_rows_and_expected_unique_pairs():
+def test_contract_has_27_rows_and_expected_unique_pairs():
     rows = _rows()
-    assert len(rows) == 26
+    assert len(rows) == 27
     pairs = {(r["method"], r["path"]) for r in rows}
-    assert len(pairs) == 25  # #20/#22 는 같은 GET /admin/budgets/summary
+    assert len(pairs) == 26  # #20/#22 는 같은 GET /admin/budgets/summary
 
 
 def test_exactly_the_contract_pairs_are_mounted(monkeypatch):

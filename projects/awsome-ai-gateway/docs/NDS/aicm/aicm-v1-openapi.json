@@ -1261,6 +1261,117 @@
         "title": "UsageByAppResponse",
         "type": "object"
       },
+      "UsageByUserAppItem": {
+        "description": "One (user, app) row. Amounts are decimal strings: `used_usd` is \"0\" when the user has no\nusage for that app in the period (otherwise 6 decimals); `limit_usd` has 4 decimals, or null\nwhen no limit applies.",
+        "properties": {
+          "client": {
+            "title": "Client",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "limit_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Usd"
+          },
+          "used_usd": {
+            "title": "Used Usd",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "is_active",
+          "client",
+          "used_usd"
+        ],
+        "title": "UsageByUserAppItem",
+        "type": "object"
+      },
+      "UsageByUserAppResponse": {
+        "properties": {
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of"
+          },
+          "delayed_days": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Delayed Days",
+            "type": "array"
+          },
+          "generated_at": {
+            "title": "Generated At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsageByUserAppItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "generated_at",
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "UsageByUserAppResponse",
+        "type": "object"
+      },
       "UserAllowedModelsResponse": {
         "properties": {
           "managed_by": {
@@ -1818,6 +1929,80 @@
           }
         ],
         "summary": "Aicm Get Usage By App",
+        "tags": [
+          "AICM Admin Mirror",
+          "AICM Admin Mirror"
+        ]
+      }
+    },
+    "/aicm/v1/admin/budgets/usage-by-user-app": {
+      "get": {
+        "description": "Per-user, per-app usage and effective limit for one month.\n\nRows: every active user x each app they may use (claude-code, cowork), plus any user x\nclient with usage in the period (inactive or no longer allowed included). Sorted by\n(user_id, client); paginate with limit/offset, `total` counts all rows. `limit_usd` is the\nlowest of the per-app, app-group, personal (or team default) and team caps valid for the\nperiod. Usage comes from hourly/daily/monthly rollups, so the hour in progress is not\nincluded (`data_as_of`). Team leaders see only their teams.",
+        "operationId": "aicm_get_usage_by_user_app",
+        "parameters": [
+          {
+            "description": "YYYY-MM",
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "description": "YYYY-MM",
+              "title": "Period",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 1000,
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageByUserAppResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "integrationTokenSvc": []
+          }
+        ],
+        "summary": "Aicm Get Usage By User App",
         "tags": [
           "AICM Admin Mirror",
           "AICM Admin Mirror"

@@ -156,6 +156,12 @@
       "method": "GET",
       "path": "/admin/models",
       "semantics": ""
+    },
+    {
+      "number": 27,
+      "method": "GET",
+      "path": "/admin/budgets/usage-by-user-app",
+      "semantics": "query `period` (YYYY-MM), `limit` (1-5000, default 1000), `offset`; rows = every active user x allowed app (claude-code, cowork) plus any user x client with usage in the period; sorted by (user_id, client); `used_usd` decimal string (\"0\" when no usage), `limit_usd` 4-decimal string or null = min of per-app, app-group, personal (or team default) and team caps valid for the period; `total` = all rows; usage read from rollups only"
     }
   ]
 }

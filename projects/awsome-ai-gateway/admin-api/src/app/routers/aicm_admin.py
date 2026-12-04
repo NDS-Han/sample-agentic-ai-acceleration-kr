@@ -1,5 +1,5 @@
 # Copyright 2026 © Amazon.com and Affiliates: This deliverable is considered Developed Content as defined in the AWS Service Terms.
-"""`/aicm/v1/admin/*` — AICM client contract 의 26개만 선택해 `/admin` handler 를 미러링.
+"""`/aicm/v1/admin/*` — AICM client contract 의 27개만 선택해 `/admin` handler 를 미러링.
 
 라우트 로직을 복사하지 않는다: 원래 `APIRoute.endpoint` 와 request/response schema 를
 그대로 다시 등록하고, mirror 전용 dependency 만 앞에 붙인다. 따라서 본문·status code·
@@ -41,7 +41,7 @@ class MirrorSpec:
     user_target_guard: bool = False
 
 
-# AICM_CLIENT_CONTRACT.md 의 26행 — 순서·method·path template 이 계약의 source of truth 다.
+# AICM_CLIENT_CONTRACT.md 의 27행(#27 은 2026-12 추가 — 기존 번호 유지를 위해 끝에 붙인다) — 순서·method·path template 이 계약의 source of truth 다.
 MIRROR_SPECS: tuple[MirrorSpec, ...] = (
     MirrorSpec("POST", "/admin/users/sync-cognito/user/{username}", "users:sync", RL_SYNC),
     MirrorSpec("POST", "/admin/users/sync-cognito/group/{groupname:path}", "users:sync", RL_SYNC),
@@ -68,10 +68,11 @@ MIRROR_SPECS: tuple[MirrorSpec, ...] = (
     # spec 행은 계약과 수를 맞추기 위해 유지한다.
     MirrorSpec("GET", "/admin/budgets/summary", "budgets:read", RL_READ),
     MirrorSpec("GET", "/admin/budgets/usage-by-app", "budgets:read", RL_READ),
-    MirrorSpec("GET", "/admin/budgets/usage-by-user-app", "budgets:read", RL_READ),
     MirrorSpec("POST", "/admin/service-tokens/rotate", "tokens:rotate", RL_WRITE),
     MirrorSpec("GET", "/admin/service-tokens", "tokens:read", RL_READ),
     MirrorSpec("GET", "/admin/models", "models:read", RL_READ),
+    # contract #27 — 사용자×앱 사용량/한도(AICM 요청 2026-12).
+    MirrorSpec("GET", "/admin/budgets/usage-by-user-app", "budgets:read", RL_READ),
 )
 
 

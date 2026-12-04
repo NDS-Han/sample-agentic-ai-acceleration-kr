@@ -219,19 +219,30 @@ class UsageByAppResponse(BaseModel):
     apps: list[UsageByAppItem]
 
 
+# 금액을 str 로 두는 이유: read_cache 의 jsonable_encoder 가 Decimal 을 float 로 바꾼다.
 class UsageByUserAppItem(BaseModel):
+    """One (user, app) row. Amounts are decimal strings: `used_usd` is "0" when the user has no
+    usage for that app in the period (otherwise 6 decimals); `limit_usd` has 4 decimals, or null
+    when no limit applies."""
+
     user_id: str
     email: str | None = None
     is_active: bool
     client: str
-    used_usd: Decimal
-    call_count: int = 0
-    limit_usd: Decimal | None = None
+    used_usd: str
+    limit_usd: str | None = None
 
 
 class UsageByUserAppResponse(BaseModel):
     period: str
     generated_at: str
+    #: 사용한 롤업 중 가장 늦은 집계 시각 — 롤업만 읽으므로 진행 중인 시간은 포함되지 않는다.
+    data_as_of: str | None = None
+    #: 롤업이 아직 없어 사용량이 빠진 지난 날짜(YYYY-MM-DD). 보통 빈 목록.
+    delayed_days: list[str] = []
+    total: int
+    limit: int
+    offset: int
     items: list[UsageByUserAppItem]
 
 

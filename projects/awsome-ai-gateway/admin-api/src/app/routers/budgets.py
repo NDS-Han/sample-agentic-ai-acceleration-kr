@@ -9,10 +9,11 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import CurrentUser, require_admin, require_admin_or_team_leader, require_human_admin, require_human_admin_or_team_leader
-from app.core.db import get_db_session
+from app.core.db import get_analytics_session, get_db_session
 from app.core.exceptions import ForbiddenError
 from app.models.auth import UserRole
 from app.models.budget import BudgetScope
+from app.services import usage_by_user_app as uba
 from app.services.budget_service import BudgetService
 from app.services.managed_fields import (
     FIELD_BUDGET,
@@ -470,62 +471,68 @@ async def get_usage_by_app(
 async def get_usage_by_user_app(
     request: Request,
     period: str = Query(description="YYYY-MM"),
+    limit: int = Query(uba.PAGE_LIMIT_DEFAULT, ge=1, le=uba.PAGE_LIMIT_MAX),
+    offset: int = Query(0, ge=0),
     user: CurrentUser = Depends(require_admin_or_team_leader),
-    session: AsyncSession = Depends(get_db_session),
+    session: AsyncSession = Depends(get_analytics_session),
 ):
-    """사용자별×앱별 사용량+한도 — AICM 요청(2026-12). 집계는 usage-by-app 과 같은 정의,
-    limit 은 budget_configs(user,client) 와 app-group cap 의 min() — enforcement 와 동일."""
-    from app.services import usage_reads, usage_rollup as ur
-    from app.models.budget import BudgetConfig, BudgetScope, UserAppGroupBudget
-    from sqlalchemy import select
+    """Per-user, per-app usage and effective limit for one month.
 
-    dr = ur.month_range(period)
+    Rows: every active user x each app they may use (claude-code, cowork), plus any user x
+    client with usage in the period (inactive or no longer allowed included). Sorted by
+    (user_id, client); paginate with limit/offset, `total` counts all rows. `limit_usd` is the
+    lowest of the per-app, app-group, personal (or team default) and team caps valid for the
+    period. Usage comes from hourly/daily/monthly rollups, so the hour in progress is not
+    included (`data_as_of`). Team leaders see only their teams.
+    """
+    # 규칙·근거는 services/usage_by_user_app 모듈 docstring. 롤업만 읽고(raw usage_logs 없음)
+    # 분석 세션(별도 풀 + statement_timeout) + read_cache. usage-by-app 과 같은 리더 범위.
+    from app.core import read_cache
+    from app.services import usage_rollup as ur
+
+    rng = ur.month_range(period)  # 형식 오류 400
     teams = None
     if user.role == UserRole.TEAM_LEADER:
         from app.services.analytics_service import _leader_allowed_team_ids
+
         allowed = await _leader_allowed_team_ids(user, session)
         if not allowed:
             raise ForbiddenError("Team leader has no team assigned — cannot scope usage by user app")
-        teams = tuple(sorted(allowed))
-    rows = await usage_reads.user_client_share(
-        session, ur.RollupScope(start=dr.start, end=dr.end, teams=teams, billable_only=True)
-    )
-    user_ids = sorted({r.user_id for r in rows})
-    # per-(user,client) cap — 활성 최신 effective_from 우선
-    cfg_cap: dict = {}
-    if user_ids:
-        cfgs = (await session.execute(
-            select(BudgetConfig).where(
-                BudgetConfig.scope == BudgetScope.USER,
-                BudgetConfig.scope_id.in_(user_ids),
-                BudgetConfig.is_active.is_(True),
-                BudgetConfig.client.isnot(None),
-            ).order_by(BudgetConfig.effective_from.desc())
-        )).scalars().all()
-        for c in cfgs:
-            cfg_cap.setdefault((c.scope_id, c.client), c.max_budget_usd)
-        grp_cap: dict = {}
-        grps = (await session.execute(
-            select(UserAppGroupBudget).where(UserAppGroupBudget.user_id.in_(user_ids))
-        )).scalars().all()
-        for g in grps:
-            grp_cap[(g.user_id, g.app_group)] = g.max_budget_usd
+        teams = tuple(sorted(allowed, key=str))
+    scope = ur.RollupScope(start=rng.start, end=rng.end, teams=teams,
+                           billable_only=True, rollup_only=True)
+    today = ur.reporting_today()
+    # 키 = 기간·페이지·해석된 팀 집합(cache_part) — 리더와 ADMIN 은 키가 갈린다.
+    key = f"budgets:usage-by-user-app:v1:{period}:{limit}:{offset}:{scope.cache_part()}"
 
-    def _limit(uid, client):
-        caps = [v for v in (cfg_cap.get((uid, client)), grp_cap.get((uid, client))) if v is not None]
-        return min(caps) if caps else None
+    async def compute():
+        total, rows = await uba.fetch_page(session, scope, limit=limit, offset=offset)
+        limits = await uba.resolve_limits(
+            session, [(r.user_id, r.team_id, r.client) for r in rows],
+            period_end=rng.end, current=rng.end >= today,
+        )
+        meta = await ur.fetch_meta(session, scope)
+        return UsageByUserAppResponse(
+            period=period,
+            generated_at=datetime.now(timezone.utc).isoformat(),
+            data_as_of=meta.data_as_of.isoformat() if meta.data_as_of else None,
+            delayed_days=[d.isoformat() for d in meta.delayed_days],
+            total=total,
+            limit=limit,
+            offset=offset,
+            items=[
+                UsageByUserAppItem(
+                    user_id=str(r.user_id), email=r.email, is_active=bool(r.is_active),
+                    client=r.client, used_usd=uba.fmt_used(r.used_usd),
+                    limit_usd=uba.fmt_limit(limits.get((r.user_id, r.client))),
+                )
+                for r in rows
+            ],
+        )
 
-    return UsageByUserAppResponse(
-        period=period,
-        generated_at=datetime.now(timezone.utc).isoformat(),
-        items=[
-            UsageByUserAppItem(
-                user_id=str(r.user_id), email=r.email, is_active=bool(r.is_active),
-                client=r.client, used_usd=r.cost_usd, call_count=int(r.call_count or 0),
-                limit_usd=_limit(r.user_id, r.client),
-            )
-            for r in rows
-        ],
+    return await read_cache.cached(
+        getattr(request.app.state, "redis", None), key, compute,
+        ttl=read_cache.ttl_for(rng.end, today),
     )
 
 
