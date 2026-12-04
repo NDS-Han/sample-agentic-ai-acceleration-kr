@@ -480,9 +480,10 @@ async def get_usage_by_user_app(
 
     Rows: every active user x each app they may use (claude-code, cowork), plus any user x
     client with usage in the period (inactive or no longer allowed included). Sorted by
-    (user_id, client); paginate with limit/offset, `total` counts all rows. `limit_usd` is the
-    lowest of the per-app, app-group, personal (or team default) and team caps valid for the
-    period. Usage comes from hourly/daily/monthly rollups, so the hour in progress is not
+    (user_id, client); paginate with limit/offset, `total` counts all rows. `used_usd` is model +
+    web-search cost. `limit_usd` is the lowest of the per-app, app-group, personal (or team
+    default) and team caps valid for the period; "0.0000" when the gateway blocks the user
+    outright (no team, or the team has no budget); null when no cap applies. Usage comes from hourly/daily/monthly rollups, so the hour in progress is not
     included (`data_as_of`). Team leaders see only their teams.
     """
     # 규칙·근거는 services/usage_by_user_app 모듈 docstring. 롤업만 읽고(raw usage_logs 없음)

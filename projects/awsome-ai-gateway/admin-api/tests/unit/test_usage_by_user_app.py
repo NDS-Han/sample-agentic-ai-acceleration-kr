@@ -102,6 +102,7 @@ def test_group_cap_only_applies_to_aicm_apps():
 
 def test_decimal_formatting():
     assert uba.fmt_used(None) == "0"
+    assert uba.fmt_used(Decimal("0.000000")) == "0"
     assert uba.fmt_used(Decimal("1.25")) == "1.250000"
     assert uba.fmt_limit(None) is None
     assert uba.fmt_limit(Decimal("7")) == "7.0000"
@@ -122,16 +123,42 @@ async def test_resolve_limits_group_cap_created_after_period_is_ignored():
         elif "user_app_group_budgets" in sql:
             r.all.return_value = [SimpleNamespace(user_id=U1, app_group="cowork", max_budget_usd=Decimal("3"),
                                                   created_at=datetime(2026, 11, 5, tzinfo=timezone.utc))]
+        if "budget.budget_configs" in sql:
+            r.all.return_value = [_cfg("TEAM", TEAM, None, "99999999.9999", date(2026, 1, 1))]
         return r
 
     session, _ = recording_session(responder)
-    out = await uba.resolve_limits(session, [(U1, None, "cowork")], period_end=date(2026, 10, 31), current=False)
+    out = await uba.resolve_limits(session, [(U1, TEAM, "cowork")], period_end=date(2026, 10, 31), current=False)
     assert out == {(U1, "cowork"): None}
-    out = await uba.resolve_limits(session, [(U1, None, "cowork")], period_end=date(2026, 11, 30), current=True)
+    out = await uba.resolve_limits(session, [(U1, TEAM, "cowork")], period_end=date(2026, 11, 30), current=True)
     assert out == {(U1, "cowork"): Decimal("3")}
 
 
+@pytest.mark.parametrize("team_id,configs", [
+    (None, []),                                                        # no_team_assigned
+    (TEAM, []),                                                        # 팀 예산 행 없음
+    (TEAM, [_cfg("TEAM", TEAM, None, None, date(2026, 1, 1), d="7")]),  # D 만 있고 T 없음
+])
+async def test_gateway_blocked_users_get_zero_limit(team_id, configs):
+    """게이트웨이 fail-closed(no_team_assigned / team_budget_unset)와 같게 한도 0."""
+    def responder(sql, params):
+        r = MagicMock()
+        r.all.return_value = list(configs) if "budget.budget_configs" in sql else []
+        return r
+
+    session, _ = recording_session(responder)
+    out = await uba.resolve_limits(session, [(U1, team_id, "claude-code")],
+                                   period_end=date(2026, 12, 31), current=True)
+    assert out == {(U1, "claude-code"): Decimal("0")}
+
+
 # ── 부하 안전: 롤업 전용 SQL ─────────────────────────────────────────────────
+
+
+def test_used_includes_web_search_cost():
+    scope = ur.RollupScope(start=date(2026, 12, 1), end=date(2026, 12, 31), billable_only=True,
+                           rollup_only=True)
+    assert "COALESCE(sum(x.c), 0) + COALESCE(sum(x.wc), 0) AS used" in uba.page_sql(scope)
 
 
 def test_rollup_only_sql_never_reads_usage_logs():
@@ -229,8 +256,9 @@ async def test_zero_usage_user_row_and_inactive_user_with_usage(monkeypatch):
     assert body["total"] == 3 and body["limit"] == 1000 and body["offset"] == 0
     assert body["items"][0] == {"user_id": str(U1), "email": "u1@example.test", "is_active": True,
                                 "client": "claude-code", "used_usd": "0", "limit_usd": "7.0000"}
+    # 팀 없는 사용자 — 게이트웨이가 no_team_assigned 로 막으므로 한도 0
     assert body["items"][2] == {"user_id": str(U2), "email": None, "is_active": False,
-                                "client": "codex", "used_usd": "0.500000", "limit_usd": None}
+                                "client": "codex", "used_usd": "0.500000", "limit_usd": "0.0000"}
     assert body["period"] == "2026-12" and body["generated_at"]
     page_sql, page_params = next((s, p) for s, p in seen if "tot AS" in s)
     assert "usage_logs" not in page_sql

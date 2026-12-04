@@ -221,9 +221,10 @@ class UsageByAppResponse(BaseModel):
 
 # 금액을 str 로 두는 이유: read_cache 의 jsonable_encoder 가 Decimal 을 float 로 바꾼다.
 class UsageByUserAppItem(BaseModel):
-    """One (user, app) row. Amounts are decimal strings: `used_usd` is "0" when the user has no
-    usage for that app in the period (otherwise 6 decimals); `limit_usd` has 4 decimals, or null
-    when no limit applies."""
+    """One (user, app) row. Amounts are decimal strings: `used_usd` (model + web-search cost) is
+    "0" when the user has no usage for that app in the period (otherwise 6 decimals);
+    `limit_usd` has 4 decimals, "0.0000" when the gateway blocks the user outright (no team, or
+    the team has no budget), or null when no cap applies."""
 
     user_id: str
     email: str | None = None

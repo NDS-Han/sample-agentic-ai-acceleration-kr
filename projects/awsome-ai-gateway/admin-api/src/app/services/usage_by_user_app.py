@@ -17,7 +17,8 @@
   · app-group cap    user_app_group_budgets(user, group) — 그룹과 앱이 1:1 (claude-code, cowork)
   · 개인 총액 cap     budget_configs(USER, user, NULL) = A_u, 없으면 팀 기본 cap D
   · 팀 총액 T         budget_configs(TEAM, 사용자의 현재 팀, NULL) — 'unlimited' sentinel 은 제외
-  어느 것도 없으면 null. 게이트웨이는 각 계층을 독립 평가하므로 그 앱에서 쓸 수 있는 상한은
+  팀이 없거나(no_team_assigned) 팀 총액 T 가 없으면(team_budget_unset) 게이트웨이가 모든 요청을
+  거부하므로 "0" 이다. 그 밖에 어느 계층도 없으면 null. 게이트웨이는 각 계층을 독립 평가하므로 그 앱에서 쓸 수 있는 상한은
   이들의 최솟값이다(조직 단위 예산 계층은 없다).
 
 ## 기간에 맞는 설정 (budget_configs 이력)
@@ -33,7 +34,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -50,13 +51,15 @@ PAGE_LIMIT_MAX = 5000
 
 _USD4 = Decimal("0.0001")
 _USD6 = Decimal("0.000001")
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 def _page_select(scope: ur.RollupScope) -> str:
     team_f = " AND us.team_id = ANY(CAST(:r_teams AS uuid[]))" if scope.teams is not None else ""
     return f""",
 u AS (
-  SELECT x.user_id, x.client, COALESCE(sum(x.c), 0) AS used
+  -- 청구 총액 = 모델 + 웹 검색(DECISION 2) — 게이트웨이 예산 카운터와 같은 값.
+  SELECT x.user_id, x.client, COALESCE(sum(x.c), 0) + COALESCE(sum(x.wc), 0) AS used
   FROM x WHERE x.user_id IS NOT NULL
   GROUP BY x.user_id, x.client
 ),
@@ -155,7 +158,7 @@ def pick_configs(rows: Iterable[Any], *, period_end: date, current: bool) -> dic
         valid = [r for r in group if r.effective_from <= period_end]
         if not valid:
             continue  # 기간 뒤에 처음 생긴 설정(미래 날짜 포함)
-        best = max(valid, key=lambda r: (r.effective_from, r.created_at or datetime.min))
+        best = max(valid, key=lambda r: (r.effective_from, r.created_at or _EPOCH))
         out[key] = ConfigRow(str(best.scope), best.scope_id, best.client, best.max_budget_usd,
                              best.default_user_cap_usd, best.effective_from, best.created_at,
                              bool(best.is_active))
@@ -213,6 +216,10 @@ async def resolve_limits(
     out: dict[tuple[uuid.UUID, str], Decimal | None] = {}
     for uid, tid, client in pairs:
         team_row = cfgs.get(("TEAM", tid, None)) if tid is not None else None
+        if team_row is None or team_row.max_budget_usd is None:
+            # 게이트웨이 fail-closed: no_team_assigned / team_budget_unset → 한도 0
+            out[(uid, client)] = Decimal("0")
+            continue
         out[(uid, client)] = effective_limit(
             client=client,
             app_cap=_cap("USER", uid, client),
@@ -229,8 +236,8 @@ async def resolve_limits(
 
 
 def fmt_used(value: Decimal | None) -> str:
-    """사용량 — 행 없음은 "0", 그 밖은 소수 6자리(usage cost 정밀도)."""
-    if value is None:
+    """사용량 — 0(행 없음 포함)은 "0", 그 밖은 소수 6자리(usage cost 정밀도)."""
+    if value is None or Decimal(value) == 0:
         return "0"
     return str(Decimal(value).quantize(_USD6))
 

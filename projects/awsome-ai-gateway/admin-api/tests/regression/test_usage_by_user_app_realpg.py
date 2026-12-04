@@ -72,10 +72,11 @@ INSERT INTO auth.team_allowed_clients (team_id, client, created_by) VALUES ('{TE
 INSERT INTO usage.daily_aggregate_days (date, grain_version, dirty, tz, aggregated_at)
   VALUES ('2026-10-05', 3, false, 'Asia/Seoul', '2026-10-06T00:00:00Z');
 INSERT INTO usage.daily_aggregates (date, user_id, team_id, dept_id, model_alias, client, status,
-                                    total_cost_usd, request_count, call_count)
-VALUES ('2026-10-05', '{U2}', '{TEAM_A}', '{DEPT}', 'm', 'cowork', 'SUCCESS', 1.250000, 3, 3),
-       ('2026-10-05', '{U2}', '{TEAM_A}', '{DEPT}', 'm', 'claude-code', 'SUCCESS', 2.000000, 1, 1),
-       ('2026-10-05', '{U3}', '{TEAM_B}', '{DEPT}', 'm', 'codex', 'SUCCESS', 0.500000, 1, 1);
+                                    total_cost_usd, request_count, call_count,
+                                    web_search_count, web_search_cost_usd)
+VALUES ('2026-10-05', '{U2}', '{TEAM_A}', '{DEPT}', 'm', 'cowork', 'SUCCESS', 1.000000, 3, 3, 2, 0.250000),
+       ('2026-10-05', '{U2}', '{TEAM_A}', '{DEPT}', 'm', 'claude-code', 'SUCCESS', 2.000000, 1, 1, 0, NULL),
+       ('2026-10-05', '{U3}', '{TEAM_B}', '{DEPT}', 'm', 'codex', 'SUCCESS', 0.500000, 1, 1, 0, NULL);
 """
 
 
@@ -200,6 +201,7 @@ async def test_rows_limits_and_rollup_only(proof_engine, monkeypatch):
     assert [(i["user_id"], i["client"]) for i in body["items"]] == sorted(expected_keys)
     # 사용량 없음 → "0"; raw 에만 있는 U1 의 9 USD 는 읽지 않는다
     assert rows[(str(U1), "claude-code")]["used_usd"] == "0"
+    # 모델 1.00 + 웹 검색 0.25 (게이트웨이 청구 총액과 같은 정의)
     assert rows[(str(U2), "cowork")]["used_usd"] == "1.250000"
     assert rows[(str(U3), "codex")]["is_active"] is False
     # 한도: U1 → 개인 총액은 미래 행이라 D=7, T=100 → 7
@@ -210,7 +212,8 @@ async def test_rows_limits_and_rollup_only(proof_engine, monkeypatch):
     assert rows[(str(U2), "cowork")]["limit_usd"] == "3.0000"
     # U4 → 팀 B unlimited, 개인 없음 → null
     assert rows[(str(U4), "cowork")]["limit_usd"] is None
-    assert rows[(str(ADMIN), "cowork")]["limit_usd"] is None
+    # 팀 없음 → 게이트웨이 no_team_assigned 차단 → 0
+    assert rows[(str(ADMIN), "cowork")]["limit_usd"] == "0.0000"
     # 10/06 은 롤업이 없어 지연으로 표시된다
     assert "2026-10-06" in body["delayed_days"]
 

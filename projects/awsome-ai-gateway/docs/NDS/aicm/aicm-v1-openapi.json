@@ -1262,7 +1262,7 @@
         "type": "object"
       },
       "UsageByUserAppItem": {
-        "description": "One (user, app) row. Amounts are decimal strings: `used_usd` is \"0\" when the user has no\nusage for that app in the period (otherwise 6 decimals); `limit_usd` has 4 decimals, or null\nwhen no limit applies.",
+        "description": "One (user, app) row. Amounts are decimal strings: `used_usd` (model + web-search cost) is\n\"0\" when the user has no usage for that app in the period (otherwise 6 decimals);\n`limit_usd` has 4 decimals, \"0.0000\" when the gateway blocks the user outright (no team, or\nthe team has no budget), or null when no cap applies.",
         "properties": {
           "client": {
             "title": "Client",
@@ -1937,7 +1937,7 @@
     },
     "/aicm/v1/admin/budgets/usage-by-user-app": {
       "get": {
-        "description": "Per-user, per-app usage and effective limit for one month.\n\nRows: every active user x each app they may use (claude-code, cowork), plus any user x\nclient with usage in the period (inactive or no longer allowed included). Sorted by\n(user_id, client); paginate with limit/offset, `total` counts all rows. `limit_usd` is the\nlowest of the per-app, app-group, personal (or team default) and team caps valid for the\nperiod. Usage comes from hourly/daily/monthly rollups, so the hour in progress is not\nincluded (`data_as_of`). Team leaders see only their teams.",
+        "description": "Per-user, per-app usage and effective limit for one month.\n\nRows: every active user x each app they may use (claude-code, cowork), plus any user x\nclient with usage in the period (inactive or no longer allowed included). Sorted by\n(user_id, client); paginate with limit/offset, `total` counts all rows. `used_usd` is model +\nweb-search cost. `limit_usd` is the lowest of the per-app, app-group, personal (or team\ndefault) and team caps valid for the period; \"0.0000\" when the gateway blocks the user\noutright (no team, or the team has no budget); null when no cap applies. Usage comes from hourly/daily/monthly rollups, so the hour in progress is not\nincluded (`data_as_of`). Team leaders see only their teams.",
         "operationId": "aicm_get_usage_by_user_app",
         "parameters": [
           {
