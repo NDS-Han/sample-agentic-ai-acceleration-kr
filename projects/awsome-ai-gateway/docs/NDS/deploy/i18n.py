@@ -105,12 +105,59 @@ def configure_from_argv(argv: list[str] | tuple[str, ...] | None) -> list[str]:
     return [a for a in raw if a != "--en"]
 
 
-def confirm(questionary, message: str, default: bool = False, **kwargs):
-    """questionary.confirm 과 같은 UI에 한국어 예/아니오 키를 추가한 확인 프롬프트.
+YES_ANSWERS = frozenset({"y", "yes"})
+NO_ANSWERS = frozenset({"n", "no"})
 
-    questionary 기본 confirm 은 y/N 한 글자만 받는다. 화면 구성과 기본값은
-    그대로 유지하면서 `예`/`ㅇ` 는 yes, `아니오`/`ㄴ` 는 no 로도 답할 수 있게
-    한다 — 어느 출력 언어 모드에서든 두 입력 체계를 모두 받는다.
+
+def yes_no_answer(text: str | None, default: bool) -> bool | None:
+    """확인 답변 해석 — 모든 확인 프롬프트가 같은 규칙을 쓴다.
+
+    y/yes → True, n/no → False (대소문자 무시, 앞뒤 공백 제거), 빈 입력 →
+    default. 그 밖의 입력(예/ㅇ/아니오 포함)은 None — 호출 측은 절대 yes 로
+    취급하지 않는다.
+    """
+    if text is None:
+        return None
+    answer = text.strip().lower()
+    if not answer:
+        return default
+    if answer in YES_ANSWERS:
+        return True
+    if answer in NO_ANSWERS:
+        return False
+    return None
+
+
+def yes_no_hint(default: bool) -> str:
+    return "[Y/n]" if default else "[y/N]"
+
+
+class _YesNoQuestion:
+    """questionary.Question 과 같은 ask()/unsafe_ask() — 입력 문자열을 bool 로."""
+
+    def __init__(self, question, default: bool):
+        self._question = question
+        self._default = default
+
+    def _to_bool(self, raw):
+        if raw is None:  # Ctrl-C — questionary 와 같이 None 을 돌려준다
+            return None
+        answer = yes_no_answer(raw, self._default)
+        return False if answer is None else answer
+
+    def ask(self, *args, **kwargs):
+        return self._to_bool(self._question.ask(*args, **kwargs))
+
+    def unsafe_ask(self, *args, **kwargs):
+        return self._to_bool(self._question.unsafe_ask(*args, **kwargs))
+
+
+def confirm_yes_no(questionary, message: str, default: bool = False, **kwargs):
+    """확인 프롬프트 — 출력 언어와 무관하게 y/yes 또는 n/no 만 받는다.
+
+    메시지 뒤에 기본값을 표시하는 [y/N] / [Y/n] 힌트를 붙이고, 빈 입력은
+    기본값이다. 무효한 입력은 오류를 보여 주고 다시 묻는다(yes 로 넘어가지
+    않음). questionary.confirm 처럼 ask() 를 가진 객체를 돌려준다.
     """
     try:
         # 테스트는 questionary.confirm 을 가짜 프롬프트로 바꿔치기한다 — 그 경우
@@ -120,79 +167,12 @@ def confirm(questionary, message: str, default: bool = False, **kwargs):
             return questionary.confirm(message, default=default, **kwargs)
     except ImportError:
         pass
-    try:
-        from prompt_toolkit import PromptSession
-        from prompt_toolkit.formatted_text import to_formatted_text
-        from prompt_toolkit.key_binding import KeyBindings
-        from prompt_toolkit.keys import Keys
-        from questionary.constants import (
-            DEFAULT_QUESTION_PREFIX,
-            NO,
-            NO_OR_YES,
-            YES,
-            YES_OR_NO,
-        )
-        from questionary.question import Question
-        from questionary.styles import merge_styles_default
-    except ImportError:  # pragma: no cover - questionary 내부 API 변경 방어
-        return questionary.confirm(message, default=default, **kwargs)
+    kwargs.pop("auto_enter", None)  # 한 글자 즉시 확정 대신 Enter 로 확정한다
+    invalid = tr("y/yes 또는 n/no 로 답하세요", "Answer y/yes or n/no")
 
-    merged_style = merge_styles_default([kwargs.pop("style", None)])
-    qmark = kwargs.pop("qmark", DEFAULT_QUESTION_PREFIX)
-    auto_enter = kwargs.pop("auto_enter", True)
-    instruction = kwargs.pop("instruction", None)
-    status = {"answer": None, "complete": False}
+    def validate(text: str):
+        return yes_no_answer(text, default) is not None or invalid
 
-    def get_prompt_tokens():
-        tokens = [("class:qmark", qmark),
-                  ("class:question", " {} ".format(message))]
-        if instruction is not None:
-            tokens.append(("class:instruction", instruction))
-        elif not status["complete"]:
-            tokens.append(("class:instruction", "{} ".format(YES_OR_NO if default else NO_OR_YES)))
-        if status["answer"] is not None:
-            tokens.append(("class:answer", YES if status["answer"] else NO))
-        return to_formatted_text(tokens)
-
-    def exit_with_result(event):
-        status["complete"] = True
-        event.app.exit(result=status["answer"])
-
-    bindings = KeyBindings()
-
-    @bindings.add(Keys.ControlQ, eager=True)
-    @bindings.add(Keys.ControlC, eager=True)
-    def _(event):
-        event.app.exit(exception=KeyboardInterrupt, style="class:aborting")
-
-    def key_no(event):
-        status["answer"] = False
-        if auto_enter:
-            exit_with_result(event)
-
-    def key_yes(event):
-        status["answer"] = True
-        if auto_enter:
-            exit_with_result(event)
-
-    for key in ("n", "N", "아", "ㄴ"):
-        bindings.add(key)(key_no)
-    for key in ("y", "Y", "예", "ㅇ"):
-        bindings.add(key)(key_yes)
-
-    @bindings.add(Keys.ControlH)
-    def key_backspace(event):
-        status["answer"] = None
-
-    @bindings.add(Keys.ControlM, eager=True)
-    def set_answer(event):
-        if status["answer"] is None:
-            status["answer"] = default
-        exit_with_result(event)
-
-    @bindings.add(Keys.Any)
-    def other(event):
-        """다른 입력은 무시한다 (questionary.confirm 과 동일)."""
-
-    return Question(PromptSession(
-        get_prompt_tokens, key_bindings=bindings, style=merged_style, **kwargs).app)
+    question = questionary.text(
+        message, instruction=yes_no_hint(default), validate=validate, **kwargs)
+    return _YesNoQuestion(question, default)

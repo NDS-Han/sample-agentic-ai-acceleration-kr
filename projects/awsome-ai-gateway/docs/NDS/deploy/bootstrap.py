@@ -32,7 +32,7 @@ import yaml
 
 from .schema import GatewayConfig
 from . import eks_apply, websearch  # noqa: F401  (websearch는 apply 경로에서 사용)
-from .i18n import confirm as bilingual_confirm, tr
+from .i18n import confirm_yes_no, tr
 
 ENV_TEMPLATE = "llm-gateway-dev"   # scaffold 원본 — 모듈 배선이 검증된 env
 TF_FILES = ("backend.tf", "main.tf", "outputs.tf", "providers.tf", "variables.tf")
@@ -1006,7 +1006,7 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
         arns = [a.strip() for a in raw.split(",") if a.strip()]
         if arns:
             out["infra"]["bedrock_allowed_model_arns"] = arns
-    ws = bilingual_confirm(questionary,
+    ws = confirm_yes_no(questionary,
         tr('  server-side Web Search 사용 (AgentCore Gateway — apply 시 자동 프로비저닝, 실패 시 graceful-off)', '  Use server-side Web Search (AgentCore Gateway — automatic provisioning on apply, graceful-off on failure)'), default=cfg.features.web_search).ask()
     if ws is None:
         return None

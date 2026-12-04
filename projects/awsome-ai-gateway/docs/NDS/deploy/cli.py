@@ -25,7 +25,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from . import schema, tiers
-from .i18n import canonical_text, configure_from_argv, confirm as bilingual_confirm, english_enabled, tr
+from .i18n import canonical_text, configure_from_argv, confirm_yes_no, english_enabled, tr
 from .render import compose as compose_render
 from .render import ecs as ecs_render
 
@@ -366,13 +366,13 @@ def _collect_doc(existing: dict | None = None) -> dict:
             oidc_on = True
         # none — oidc={} → 아래 제거확인 흐름으로
     else:  # compose — IdP 를 아무것도 만들지 않는다
-        oidc_on = _unwrap(bilingual_confirm(questionary,
+        oidc_on = _unwrap(confirm_yes_no(questionary,
             tr('외부 OIDC IdP 가 있습니까? (없으면 No — 다음 질문에서 dev_login 여부를 묻습니다)', 'Do you have an external OIDC IdP? (If not, answer No — the next question asks about dev_login)'),
             default=bool(prev_oidc)).ask())
     # ecs 스트립과 eks-auto 는 선택 자체가 IdP 제거 동의 — 이중 확인 생략
     if (not oidc_on and prev_oidc and not oidc
             and target != "ecs" and sel != "auto"):
-        if not _unwrap(bilingual_confirm(questionary,
+        if not _unwrap(confirm_yes_no(questionary,
                 tr('기존 OIDC 설정이 있습니다 — 제거합니까?', 'An OIDC configuration already exists — remove it?'), default=False).ask()):
             oidc_on = True
             oidc = dict(prev_oidc)
@@ -428,7 +428,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
     dev_login = bool(prev_feat.get("dev_login"))
     dev_login_set = needs_login_path
     if needs_login_path:
-        dev_login = _unwrap(bilingual_confirm(questionary,
+        dev_login = _unwrap(confirm_yes_no(questionary,
             tr('외부 로그인 경로가 없습니다 — features.dev_login 을 켭니까? (무인증 ADMIN 토큰 — 평가 전용, allowed_cidrs/SSH 터널로 제한 필수)', 'No external login path — enable features.dev_login? (unauthenticated ADMIN token — evaluation only; must be restricted with allowed_cidrs/SSH tunnel)'),
             default=dev_login).ask())
     elif dev_login and not oidc.get("issuer_url"):
@@ -500,7 +500,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
         default=",".join(str(c) for c in prev_cidrs)).ask())
     admin_internal = bool(_g(ex, "network", "admin_internal"))
     if target == "eks":
-        admin_internal = _unwrap(bilingual_confirm(questionary,
+        admin_internal = _unwrap(confirm_yes_no(questionary,
             tr('admin 콘솔(admin-ui/admin-api)만 internal ALB 로 내립니까? (gateway 는 public 유지 — S2S VPN/사내망 전제)', 'Move only the admin console (admin-ui/admin-api) to an internal ALB? (gateway stays public — assumes S2S VPN/corporate network)'),
             default=admin_internal).ask())
 
@@ -515,7 +515,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
         prev_db = infra_doc.get("db") or {}
         prev_cache = infra_doc.get("cache") or {}
         t = tiers.preset(size_tier)
-        adv = _unwrap(bilingual_confirm(questionary,
+        adv = _unwrap(confirm_yes_no(questionary,
             tr('DB/캐시 크기를 직접 정하시겠습니까? (기본: 티어 {0} 프리셋 — Aurora {1} {2}, cache {3})', 'Would you like to set your own DB/cache size? (Default: Tier {0} Preset — Aurora {1} {2}, cache {3})', size_tier, t.db_mode, t.db_spec, t.cache_mode),
             default=bool(prev_db or prev_cache)).ask())
         if adv:
@@ -602,7 +602,7 @@ def _collect_doc(existing: dict | None = None) -> dict:
             infra_doc["cache"] = cache_doc
         else:
             # 고급 분기를 끈 경우에도 기존 선언은 지우지 않는다 — 명시적 제거만
-            if (prev_db or prev_cache) and _unwrap(bilingual_confirm(questionary,
+            if (prev_db or prev_cache) and _unwrap(confirm_yes_no(questionary,
                     tr('기존 infra.db/infra.cache 선언이 있습니다 — 제거합니까?', 'Existing infra.db/infra.cache declarations found — remove them?'),
                     default=False).ask()):
                 infra_doc.pop("db", None)
@@ -757,7 +757,7 @@ def cmd_configure(args) -> int:
     if args.no_apply:
         console.print(tr('다음: [bold]{0} render --config {1}', 'Next: [bold]{0} render --config {1}', _deploy_sh(), _disp_path(cfg_path)))
         return 0
-    go = _unwrap(bilingual_confirm(questionary,
+    go = _unwrap(confirm_yes_no(questionary,
         tr('지금 배포 절차를 진행합니까? (render → plan 미리보기 → 확인 → apply)', 'Run the deployment now? (render → plan preview → confirm → apply)'),
         default=True).ask())
     if not go:
@@ -895,7 +895,7 @@ def _confirm_apply(args, preview=None) -> bool:
         console.print(tr('[red]대화형이 아닙니다 — 확인 없이 적용하려면 --yes 를 쓰십시오', '[red]Not interactive — use --yes to apply without confirmation'))
         return False
     try:
-        ok = _unwrap(bilingual_confirm(_questionary(),
+        ok = _unwrap(confirm_yes_no(_questionary(),
             tr('위 계획을 실제 환경에 적용합니까?', 'Apply the plan above to the real environment?'), default=False).ask())
     except Exception as exc:  # questionary 미설치 등 — 적용 거부가 안전 쪽
         console.print(tr('[red]확인 프롬프트 실패 — 적용하지 않습니다: {0}', '[red]Confirmation prompt failed — not applying: {0}', exc))

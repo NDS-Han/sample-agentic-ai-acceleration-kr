@@ -31,7 +31,7 @@ from .eks_apply import (_check_env_dir_declared, _kube_context_cluster,
                         _run, _run_quiet, _tf_init, _warn_stale_backend,
                         tf_outputs)
 from .schema import GatewayConfig
-from .i18n import tr
+from .i18n import tr, yes_no_answer
 
 # EKS 애드온명 → eks_addon_versions tfvar 키
 _ADDONS = {"coredns": "coredns", "kube-proxy": "kube_proxy",
@@ -442,7 +442,8 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
     _verify_context(context, cluster)
     if not yes:
         ans = input(tr('위 절차로 진행합니다 — 홉마다 컨트롤플레인 업그레이드(10~20분)와 전체 워크로드 재생성이 발생합니다. 계속? [y/N] ', 'Proceeding as above — each hop upgrades the control plane (10-20 minutes) and recreates all workloads. Continue? [y/N] '))
-        if ans.strip().lower() not in {"y", "yes", "예", "ㅇ"}:
+        # 무효한 입력은 기존처럼 중단 — yes 로 취급하지 않는다
+        if yes_no_answer(ans, default=False) is not True:
             print(tr('중단', 'Aborted'))
             return 1
 

@@ -407,7 +407,7 @@ def _is_allowed_hangul_literal(path: Path, text: str) -> bool:
     )
     internal_tokens = stripped in {
         "미배포", "조회 실패", "미생성", "존재", "미부여", "부여됨",
-        "예", "ㅇ", "문자열",
+        "문자열",
     }
     return generated or capture_yaml_comments or internal_tokens
 
@@ -745,3 +745,145 @@ def test_cli_capture_file_is_byte_identical_in_english(tmp_path, monkeypatch, ca
     assert "채택(cp)하면 삭제되는 yaml 전용 키" in ko_bytes.decode("utf-8")
     assert "yaml-only keys that adopting (cp) would delete" in en_screen
     assert en_bytes == ko_bytes
+
+
+# --- 확인 프롬프트 답변 정책: 영어 y/yes · n/no 만 (양쪽 출력 모드 공통) ----------
+
+_YES_INPUTS = ("y", "yes", "Y", "YES", " yes ", "Yes")
+_NO_INPUTS = ("n", "no", "N", "NO", " no ")
+_KOREAN_INPUTS = ("예", "ㅇ", "아니오", "ㄴ", "네")
+
+
+@pytest.mark.parametrize("lang", ("ko", "en"))
+def test_yes_no_answer_accepts_english_only(monkeypatch, lang):
+    from deploy import i18n
+
+    monkeypatch.setattr(i18n, "_LANG", lang, raising=False)
+    for default in (False, True):
+        for text in _YES_INPUTS:
+            assert i18n.yes_no_answer(text, default) is True, text
+        for text in _NO_INPUTS:
+            assert i18n.yes_no_answer(text, default) is False, text
+        for text in _KOREAN_INPUTS + ("ye", "yess", "1", "true"):
+            assert i18n.yes_no_answer(text, default) is None, text
+        assert i18n.yes_no_answer("", default) is default
+        assert i18n.yes_no_answer("   ", default) is default
+
+
+def _drive_confirm(keys: str, default: bool, message: str = "진행할까요?"):
+    import questionary
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+
+    from deploy import i18n
+
+    with create_pipe_input() as pipe:
+        pipe.send_text(keys)
+        return i18n.confirm_yes_no(questionary, message, default=default,
+                                   input=pipe, output=DummyOutput()).ask()
+
+
+@pytest.mark.parametrize("lang", ("ko", "en"))
+def test_confirm_yes_no_prompt_answers(monkeypatch, lang):
+    from deploy import i18n
+
+    monkeypatch.setattr(i18n, "_LANG", lang, raising=False)
+    for default in (False, True):
+        for text in _YES_INPUTS:
+            assert _drive_confirm(text + "\r", default) is True, text
+        for text in _NO_INPUTS:
+            assert _drive_confirm(text + "\r", default) is False, text
+        # 빈 입력 = 기존 기본값
+        assert _drive_confirm("\r", default) is default
+
+
+@pytest.mark.parametrize("lang", ("ko", "en"))
+@pytest.mark.parametrize("korean", _KOREAN_INPUTS)
+def test_confirm_yes_no_rejects_korean_answers(monkeypatch, lang, korean):
+    from deploy import i18n
+
+    monkeypatch.setattr(i18n, "_LANG", lang, raising=False)
+    backspaces = "\x7f" * len(korean)
+    # 무효 입력은 확정되지 않고 다시 묻는다 — 지운 뒤 n 이면 False
+    assert _drive_confirm(korean + "\r" + backspaces + "n\r", True) is False
+    # 다시 묻는 중 빈 입력으로 확정하면 기본값 (No 기본 → False)
+    assert _drive_confirm(korean + "\r" + backspaces + "\r", False) is False
+    # 무효 입력 후 Ctrl-C 는 취소(None) — yes 가 되지 않는다
+    assert _drive_confirm(korean + "\r\x03", True) is None
+
+
+def test_confirm_yes_no_shows_default_hint_and_keeps_message():
+    import types
+
+    from questionary.prompts.confirm import confirm as stock_confirm
+
+    from deploy import i18n
+
+    seen: list[dict] = []
+
+    def fake_text(message, **kw):
+        seen.append({"message": message, **kw})
+        return types.SimpleNamespace(ask=lambda: "", unsafe_ask=lambda: "")
+
+    fake = types.SimpleNamespace(confirm=stock_confirm, text=fake_text)
+    assert i18n.confirm_yes_no(fake, "위 계획을 실제 환경에 적용합니까?", default=False).ask() is False
+    assert i18n.confirm_yes_no(fake, "지금 배포 절차를 진행합니까?", default=True).ask() is True
+    assert [s["instruction"] for s in seen] == ["[y/N]", "[Y/n]"]
+    assert [s["message"] for s in seen] == [
+        "위 계획을 실제 환경에 적용합니까?", "지금 배포 절차를 진행합니까?"]
+    assert seen[0]["validate"]("예") != True  # noqa: E712 — 오류 문자열을 돌려준다
+    assert seen[0]["validate"]("yes") is True
+
+
+def test_no_korean_answer_tokens_left_in_prompts():
+    """예/ㅇ/아니오/ㄴ 를 답변으로 받는 코드가 남아 있지 않다."""
+    offenders = []
+    for path in _deploy_source_files():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and node.value in {"예", "ㅇ", "아니오", "ㄴ", "아"}:
+                offenders.append(f"{path}:{node.lineno}: {node.value!r}")
+    assert offenders == []
+
+
+def _upgrade_until_confirm(monkeypatch, tmp_path, answer: str):
+    from deploy import eks_upgrade
+
+    class Proceeded(Exception):
+        pass
+
+    cfg = schema.from_dict(_eks_doc())
+    for name, value in {
+        "_check_env_dir_declared": lambda *a, **k: None,
+        "_tf_init": lambda *a, **k: subprocess.CompletedProcess([], 0, "", ""),
+        "tf_outputs": lambda *a, **k: {"cluster_name": "c1"},
+        "_describe": lambda *a, **k: {"version": "1.30", "status": "ACTIVE"},
+        "_insight_blockers": lambda *a, **k: [],
+        "_addon_current": lambda *a, **k: {},
+        "_addon_defaults": lambda *a, **k: {"coredns": "v1"},
+        "_verify_context": lambda *a, **k: None,
+    }.items():
+        monkeypatch.setattr(eks_upgrade, name, value)
+
+    def proceed(*a, **k):
+        raise Proceeded
+
+    monkeypatch.setattr(eks_upgrade, "_write_version_tfvars", proceed)
+    monkeypatch.setattr("builtins.input", lambda prompt="": answer)
+    try:
+        rc = eks_upgrade.cmd_upgrade_eks(
+            cfg, tmp_path, tmp_path, tmp_path / "gateway.yaml",
+            to="1.31", yes=False, plan=False)
+    except Proceeded:
+        return "proceeded"
+    return rc
+
+
+@pytest.mark.parametrize("answer", ("y", "yes", "Y", "YES", " yes "))
+def test_eks_upgrade_prompt_accepts_english_yes(monkeypatch, tmp_path, answer):
+    assert _upgrade_until_confirm(monkeypatch, tmp_path, answer) == "proceeded"
+
+
+@pytest.mark.parametrize("answer", ("", "n", "no", "예", "ㅇ", "아니오", "네", "yess"))
+def test_eks_upgrade_prompt_aborts_on_anything_else(monkeypatch, tmp_path, answer):
+    assert _upgrade_until_confirm(monkeypatch, tmp_path, answer) == 1
