@@ -219,3 +219,22 @@ def test_teardown_removes_in_order(fakes):
 
 def test_teardown_idempotent_on_empty(fakes):
     assert pricinglambda.teardown(_cfg()) is True
+
+
+def test_status_keeps_language_neutral_internal_values(monkeypatch):
+    """로직 비교용 상태값은 화면 언어와 무관하게 base 내부값을 유지한다."""
+    def no_clients(region):
+        raise RuntimeError("no boto3")
+    monkeypatch.setattr(pricinglambda, "_clients", no_clients)
+    monkeypatch.setattr("deploy.i18n._LANG", "en")
+    assert pricinglambda.status("ap-northeast-2", "dev") == {
+        "function": "미배포", "role": "미생성", "invoke": "미부여"}
+
+
+def test_status_display_translates_only_at_print_time(monkeypatch):
+    monkeypatch.setattr("deploy.i18n._LANG", "en")
+    assert pricinglambda.display_status("미배포") == "not deployed"
+    assert pricinglambda.display_status("조회 실패") == "lookup failed"
+    assert pricinglambda.display_status("Active") == "Active"
+    monkeypatch.setattr("deploy.i18n._LANG", "ko")
+    assert pricinglambda.display_status("미배포") == "미배포"

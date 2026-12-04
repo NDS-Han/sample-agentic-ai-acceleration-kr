@@ -384,7 +384,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
             # 함수가 실제로 남아 있으면 이름(결정적)을 유지한다. 상태 조회도
             # 못 하면 보수적으로 빼서 '이름만 있는 유령 주입'을 막는다.
             st = pricinglambda.status(cfg.aws.region, cfg.env)
-            if st.get("function") not in ("미배포", "not deployed", "Failed"):
+            if st.get("function") not in ("미배포", "Failed"):
                 print(tr('⚠ pricing Lambda 보장 실패했지만 함수 존재/상태 불명 — 기존 주입을 유지합니다', '⚠ pricing Lambda guarantee fails but function exists/state unknown — preserves existing injection'), file=sys.stderr)
             else:
                 existing.pop("litellm_pricing_lambda", None)

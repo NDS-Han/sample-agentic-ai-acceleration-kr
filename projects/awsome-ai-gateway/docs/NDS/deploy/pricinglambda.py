@@ -72,10 +72,26 @@ def _zip(src: Path) -> bytes:
     return buf.getvalue()
 
 
+_STATUS_DISPLAY = {
+    "미배포": ("미배포", "not deployed"),
+    "조회 실패": ("조회 실패", "lookup failed"),
+    "미생성": ("미생성", "not created"),
+    "존재": ("존재", "present"),
+    "미부여": ("미부여", "not granted"),
+    "부여됨": ("부여됨", "granted"),
+}
+
+
+def display_status(value: str) -> str:
+    """상태 내부값을 현재 화면 언어로만 변환 — 로직은 변환하지 않는다."""
+    pair = _STATUS_DISPLAY.get(value)
+    return tr(*pair) if pair else value
+
+
 def status(region: str, env: str, admin_role_name: str = "") -> dict:
     """읽기 전용 상태 — plan/preview 에서도 안전.
     boto3 미설치 머신에서도 preview 가 죽지 않게 import 실패를 삼킨다."""
-    fn, role, invoke = (tr("미배포", "not deployed"), tr("미생성", "not created"), tr("미부여", "not granted"))
+    fn, role, invoke = "미배포", "미생성", "미부여"
     try:
         lam, iam, _ = _clients(region)
     except Exception:
@@ -90,17 +106,17 @@ def status(region: str, env: str, admin_role_name: str = "") -> dict:
         # 오판하면 소비자(ecs_apply)가 살아 있는 함수의 주입을 지운다.
         code = str((getattr(e, "response", None) or {})
                    .get("Error", {}).get("Code") or "")
-        fn = tr("미배포", "not deployed") if "ResourceNotFound" in code else tr("조회 실패", "lookup failed")
+        fn = "미배포" if "ResourceNotFound" in code else "조회 실패"
     try:
         iam.get_role(RoleName=fn_name(env))
-        role = tr("존재", "present")
+        role = "존재"
     except Exception:
         pass
     if admin_role_name:
         try:
             iam.get_role_policy(RoleName=admin_role_name,
                                 PolicyName=INVOKE_POLICY)
-            invoke = tr("부여됨", "granted")
+            invoke = "부여됨"
         except Exception:
             pass
     return {"function": fn, "role": role, "invoke": invoke}

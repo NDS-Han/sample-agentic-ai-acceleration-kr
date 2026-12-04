@@ -2105,7 +2105,7 @@ def plan(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "") 
         st = pricinglambda.status(
             cfg.aws.region, cfg.env,
             (outs.get("admin_api_role_arn") or "").rsplit("/", 1)[-1])
-        print(tr('ⓘ pricing_lambda: function={0} role={1} invoke={2} — apply 시 없는 것만 보장합니다', 'ⓘ pricing_lambda: function={0} role={1} invoke={2} — only guarantees that it is not present when applying', st['function'], st['role'], st['invoke']),
+        print(tr('ⓘ pricing_lambda: function={0} role={1} invoke={2} — apply 시 없는 것만 보장합니다', 'ⓘ pricing_lambda: function={0} role={1} invoke={2} — only guarantees that it is not present when applying', pricinglambda.display_status(st['function']), pricinglambda.display_status(st['role']), pricinglambda.display_status(st['invoke'])),
               file=sys.stderr)
     _warn_missing_ecr_tags(
         cfg, cfg.aws.region,
