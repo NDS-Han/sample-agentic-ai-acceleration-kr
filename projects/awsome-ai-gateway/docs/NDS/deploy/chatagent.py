@@ -281,7 +281,7 @@ def ensure_lambda_build(repo_root: Path) -> bool:
         tail = (r.stderr or r.stdout or "").strip().splitlines()[-3:]
         print(tr('⚠ Lambda 빌드 실패 — {0}', '⚠ Lambda build failed — {0}', '; '.join(tail)), file=sys.stderr)
         return False
-    print(tr('  Lambda 빌드 완료 (query_db + get_schema)', 'Lambda build completed (query_db + get_schema)'), file=sys.stderr)
+    print(tr('  Lambda 빌드 완료 (query_db + get_schema)', '  Lambda build completed (query_db + get_schema)'), file=sys.stderr)
     return True
 
 

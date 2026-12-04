@@ -830,7 +830,7 @@ def onboard_admin(cfg: GatewayConfig, repo_root: Path, outs: dict,
             except yaml.YAMLError:
                 pass
     if not emails:
-        notes.append(tr('adminApi.adminBootstrap.emails 가 env values 에 없습니다 — Cognito 사용자는 수동 생성 (ops 8-Y)', 'adminApi.adminBootstrap.emails is not in env values \u200b\u200b— Cognito users create it manually (ops 8-Y)'))
+        notes.append(tr('adminApi.adminBootstrap.emails 가 env values 에 없습니다 — Cognito 사용자는 수동 생성 (ops 8-Y)', 'adminApi.adminBootstrap.emails is not in env values — Cognito users create it manually (ops 8-Y)'))
         return notes
     email = emails[0]
     if email.rsplit("@", 1)[-1].lower() == "example.com":
@@ -915,7 +915,7 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
 
     # ── ① terraform state 백엔드
     def_bucket, def_table = default_tfstate_names(cfg, eks=eks)
-    print(tr('\n■ 1/4 — terraform state 백엔드 (S3 bucket + DynamoDB lock table)', '■ 1/4 — terraform state backend (S3 bucket + DynamoDB lock table)'))
+    print(tr('\n■ 1/4 — terraform state 백엔드 (S3 bucket + DynamoDB lock table)', '\n■ 1/4 — terraform state backend (S3 bucket + DynamoDB lock table)'))
     bucket = ask("  TFSTATE_BUCKET", default=def_bucket)
     if bucket is None:
         return None
@@ -925,23 +925,23 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
     out["tfstate"] = (bucket.strip() or def_bucket, table.strip() or def_table)
 
     # ── ② 가용영역 (DB/ElastiCache subnet group 요건 — 2개 이상)
-    print(tr('\n■ 2/4 — 가용영역 (subnet cidr 은 개수에 맞춰 자동 생성)', '■ 2/4 — Availability zone (subnet cidr is automatically created according to the number)'))
+    print(tr('\n■ 2/4 — 가용영역 (subnet cidr 은 개수에 맞춰 자동 생성)', '\n■ 2/4 — Availability zone (subnet cidr is automatically created according to the number)'))
     try:
         azs = list_azs(cfg.aws.region)
     except SystemExit:
         azs = []
-        print(tr('  ⚠ AZ 목록 조회 실패 — 리전/권한 확인 후 수동 입력으로 진행', '⚠ Failed to check AZ list — Check region/permissions and proceed with manual entry'))
+        print(tr('  ⚠ AZ 목록 조회 실패 — 리전/권한 확인 후 수동 입력으로 진행', '  ⚠ Failed to check AZ list — Check region/permissions and proceed with manual entry'))
     checked = [z for z in cfg.infra.azs if z in azs]
     if azs:
         pick = questionary.checkbox(
-            tr('  배포할 AZ (최소 2, 현재 {0})', 'AZ to deploy to (minimum 2, currently {0})', cfg.aws.region),
+            tr('  배포할 AZ (최소 2, 현재 {0})', '  AZ to deploy to (minimum 2, currently {0})', cfg.aws.region),
             choices=[Choice(z, checked=z in checked) for z in azs]).ask()
         if pick is None:
             return None
         while len(pick) < 2:
-            print(tr('  ⚠ DB/ElastiCache subnet group 요건상 AZ 는 2개 이상입니다', '⚠ DB/ElastiCache subnet group requirements require 2 or more AZs.'))
+            print(tr('  ⚠ DB/ElastiCache subnet group 요건상 AZ 는 2개 이상입니다', '  ⚠ DB/ElastiCache subnet group requirements require 2 or more AZs.'))
             pick = questionary.checkbox(
-                tr('  배포할 AZ (최소 2)', 'AZs to deploy to (minimum 2)'),
+                tr('  배포할 AZ (최소 2)', '  AZs to deploy to (minimum 2)'),
                 choices=[Choice(z, checked=z in pick) for z in azs]).ask()
             if pick is None:
                 return None
@@ -956,12 +956,12 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
             # 아무것도 기록하지 않는다 — 실제로 쓰이는 값은 env terraform.tfvars
             # 나 variables.tf 의 기본 azs(ap-northeast-2a/c 핀)라 "리전 처음 두
             # AZ" 가 아니다. 다른 리전 배포면 scaffold 후 직접 고쳐야 한다.
-            print(tr('  ⚠ AZ 2개 미만 — azs 를 기록하지 않습니다. env tfvars/variables.tf 기본값(ap-northeast-2a/c)이 그대로 쓰입니다 — {0} 가 아니라면 scaffold 후 azs 를 수정하세요', '⚠ Less than 2 AZs — Do not log azs. env tfvars/variables.tf The default value (ap-northeast-2a/c) is used — if it is not {0}, modify azs after scaffold', cfg.aws.region))
+            print(tr('  ⚠ AZ 2개 미만 — azs 를 기록하지 않습니다. env tfvars/variables.tf 기본값(ap-northeast-2a/c)이 그대로 쓰입니다 — {0} 가 아니라면 scaffold 후 azs 를 수정하세요', '  ⚠ Less than 2 AZs — Do not log azs. env tfvars/variables.tf The default value (ap-northeast-2a/c) is used — if it is not {0}, modify azs after scaffold', cfg.aws.region))
         else:
             out["infra"]["azs"] = pick
 
     # ── ③ Cognito — hosted-ui domain suffix + user groups
-    print(tr('\n■ 3/4 — Cognito (로그인 도메인 + 팀 그룹)', '■ 3/4 — Cognito (login domain + team group)'))
+    print(tr('\n■ 3/4 — Cognito (로그인 도메인 + 팀 그룹)', '\n■ 3/4 — Cognito (login domain + team group)'))
     acct = cfg.aws.account_id or account_id(cfg.aws.region)
     suffix = ask(tr("  cognito domain suffix (최종 도메인: llm-gateway-{0}-<suffix>.auth.{1}.amazoncognito.com)", "  Cognito domain suffix (final domain: llm-gateway-{0}-<suffix>.auth.{1}.amazoncognito.com)", cfg.env, cfg.aws.region),
                  default=cfg.infra.cognito_domain_suffix
@@ -969,10 +969,10 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
     if suffix is None:
         return None
     out["infra"]["cognito_domain_suffix"] = suffix.strip()
-    print(tr("  사용자 그룹 — 규칙: 'Claude_<team>' 또는 'Claude_<dept>_<team>'.\n  'Claude_' 접두는 자동 보장, ClaudeAdmin 은 항상 자동 포함.\n  빈 입력으로 종료.", "User group — Rule: 'Claude_<team>' or 'Claude_<dept>_<team>'.\n  The 'Claude_' prefix is \u200b\u200bautomatically guaranteed, and ClaudeAdmin is always automatically included.\n  Exit with empty input."))
+    print(tr("  사용자 그룹 — 규칙: 'Claude_<team>' 또는 'Claude_<dept>_<team>'.\n  'Claude_' 접두는 자동 보장, ClaudeAdmin 은 항상 자동 포함.\n  빈 입력으로 종료.", "  User group — Rule: 'Claude_<team>' or 'Claude_<dept>_<team>'.\n  The 'Claude_' prefix is automatically guaranteed, and ClaudeAdmin is always automatically included.\n  Exit with empty input."))
     groups: list[str] = list(cfg.infra.cognito_groups)
     while True:
-        g = questionary.text(tr('  그룹 추가 (예: AI-Platform_DevOps)', 'Add group (e.g. AI-Platform_DevOps)'),
+        g = questionary.text(tr('  그룹 추가 (예: AI-Platform_DevOps)', '  Add group (e.g. AI-Platform_DevOps)'),
                              default="").ask()
         if g is None:
             return None
@@ -981,14 +981,14 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
             break
         if g != "ClaudeAdmin" and not g.startswith("Claude_"):
             g = "Claude_" + g
-            print(tr("    → '{0}' (Claude_ 접두 자동 부여)", "→ '{0}' (Claude_ prefix automatically assigned)", g))
+            print(tr("    → '{0}' (Claude_ 접두 자동 부여)", "    → '{0}' (Claude_ prefix automatically assigned)", g))
         if g not in groups:
             groups.append(g)
     if groups:
         out["infra"]["cognito_groups"] = groups
 
     # ── ④ bedrock 허용 모델 + web-search
-    print(tr('\n■ 4/4 — Bedrock 허용 모델 + Web Search', '■ 4/4 — Bedrock Accepted Model + Web Search'))
+    print(tr('\n■ 4/4 — Bedrock 허용 모델 + Web Search', '\n■ 4/4 — Bedrock Accepted Model + Web Search'))
     default_desc = (tr("모듈 최신 기본", "latest module defaults") if eks else tr("models_profile 매핑", "models_profile mapping"))
     mode = questionary.select(
         "  bedrock_allowed_model_arns",
@@ -1007,7 +1007,7 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
         if arns:
             out["infra"]["bedrock_allowed_model_arns"] = arns
     ws = bilingual_confirm(questionary,
-        tr('  server-side Web Search 사용 (AgentCore Gateway — apply 시 자동 프로비저닝, 실패 시 graceful-off)', 'Use server-side Web Search (AgentCore Gateway — automatic provisioning on apply, graceful-off on failure)'), default=cfg.features.web_search).ask()
+        tr('  server-side Web Search 사용 (AgentCore Gateway — apply 시 자동 프로비저닝, 실패 시 graceful-off)', '  Use server-side Web Search (AgentCore Gateway — automatic provisioning on apply, graceful-off on failure)'), default=cfg.features.web_search).ask()
     if ws is None:
         return None
     out["web_search"] = ws

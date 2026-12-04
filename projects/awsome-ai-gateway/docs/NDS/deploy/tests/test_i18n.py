@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import ast
+import dataclasses
 import os
 import re
+import string
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -173,3 +176,183 @@ def test_no_untranslated_hangul_in_output_call_literals():
                         if HANGUL.search(text) and not _inside_tr(tree, lit):
                             offenders.append(f"{path}:{lit.lineno}: {_call_name(call.func)}")
     assert offenders == []
+
+
+def _literal_text(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for value in node.values:
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                parts.append(value.value)
+            else:
+                parts.append("{?}")
+        return "".join(parts)
+    return None
+
+
+def _deploy_source_files() -> list[Path]:
+    root = NDS_ROOT / "deploy"
+    return sorted(root.glob("*.py")) + sorted((root / "render").glob("*.py"))
+
+
+def _tr_pairs() -> list[tuple[Path, int, str, str]]:
+    pairs: list[tuple[Path, int, str, str]] = []
+    for path in _deploy_source_files():
+        if path.name == "i18n.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id == "tr" and len(node.args) >= 2):
+                continue
+            ko = _literal_text(node.args[0])
+            en = _literal_text(node.args[1])
+            if ko is not None and en is not None:
+                pairs.append((path, node.lineno, ko, en))
+    return pairs
+
+
+def _outer_whitespace(text: str) -> tuple[str, str]:
+    return (text[:len(text) - len(text.lstrip())],
+            text[len(text.rstrip()):])
+
+
+def _placeholders(template: str) -> Counter:
+    fields: Counter = Counter()
+    automatic = 0
+    try:
+        parsed = list(string.Formatter().parse(template))
+    except ValueError:
+        return Counter({("<format-error>", "", ""): 1})
+    for _literal, field, spec, conversion in parsed:
+        if field is None:
+            continue
+        if field == "":
+            field = str(automatic)
+            automatic += 1
+        fields[(field, spec or "", conversion or "")] += 1
+    return fields
+
+
+def test_tr_pairs_preserve_whitespace_and_format_placeholders():
+    bad = []
+    for path, line, ko, en in _tr_pairs():
+        problems = []
+        if _outer_whitespace(ko) != _outer_whitespace(en):
+            problems.append(
+                f"outer whitespace ko={_outer_whitespace(ko)!r} en={_outer_whitespace(en)!r}")
+        if ko.count("\n") != en.count("\n"):
+            problems.append(f"newline count ko={ko.count(chr(10))} en={en.count(chr(10))}")
+        if _placeholders(ko) != _placeholders(en):
+            problems.append(f"placeholders ko={sorted(_placeholders(ko))} en={sorted(_placeholders(en))}")
+        if problems:
+            bad.append(f"{path}:{line}: " + "; ".join(problems))
+    assert bad == []
+
+
+def test_tr_english_has_no_invisible_formatting_chars():
+    invisible = re.compile(r"[\u200b-\u200f\u2060\ufeff]")
+    bad = [f"{path}:{line}: {invisible.findall(en)!r}"
+           for path, line, _ko, en in _tr_pairs() if invisible.search(en)]
+    assert bad == []
+
+
+_DOTTED_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+")
+_ENV_NAME = re.compile(r"(?<![A-Za-z0-9_])[A-Z][A-Z0-9]*_[A-Z0-9_]*(?![A-Za-z0-9_])")
+
+
+def _config_names(text: str) -> Counter:
+    # e.g. 는 영어 관용구라 dotted config key 가 아니다. 나머지 dotted 이름은
+    # gateway.yaml 키/helm 값 키/파일명/도메인이므로 번역에서 대소문자·철자가
+    # 바뀌면 안 된다.
+    return Counter(token for token in _DOTTED_NAME.findall(text)
+                   if token.lower() != "e.g")
+
+
+def test_tr_pairs_preserve_config_and_env_names():
+    bad = []
+    for path, line, ko, en in _tr_pairs():
+        ko_config, en_config = _config_names(ko), _config_names(en)
+        ko_env, en_env = Counter(_ENV_NAME.findall(ko)), Counter(_ENV_NAME.findall(en))
+        if ko_config != en_config or ko_env != en_env:
+            bad.append(
+                f"{path}:{line}: "
+                f"config ko-only={sorted((ko_config - en_config).elements())} "
+                f"en-only={sorted((en_config - ko_config).elements())}; "
+                f"env ko-only={sorted((ko_env - en_env).elements())} "
+                f"en-only={sorted((en_env - ko_env).elements())}")
+    assert bad == []
+
+
+_BASE_SCHEMA_KEYS = frozenset("""
+version env
+aws aws.region aws.account_id aws.allowed_roles
+deploy deploy.target deploy.size_tier deploy.sizing deploy.capacity_tier
+deploy.tfstate_bucket deploy.tfstate_table deploy.release deploy.namespace deploy.tf_env_dir
+network network.mode network.allowed_cidrs network.admin_internal network.ports
+network.ports.http network.ports.https network.ports.gateway network.ports.admin_api network.ports.admin_ui
+domain domain.mode domain.name domain.zone_id domain.hosts
+features features.notifications features.notifications.provider features.notifications.smtp_host
+features.notifications.smtp_port features.notifications.smtp_from features.notifications.ses_from
+features.notifications.sender_name features.notifications.internal_api_url
+features.notifications.internal_api_from features.notifications.smtp_credentials_secret
+features.alerting features.alerting.enabled features.alerting.emails features.alerting.log_shipping
+features.bi_insight features.pricing_lambda features.web_search features.body_logging
+features.observability features.dev_login features.service_keys features.aicm_adfs_provider
+features.aicm_test_attribute_groups features.business_alerts features.business_alerts.enabled
+features.business_alerts.reconciliation_mismatch features.business_alerts.dead_letter_growth
+features.business_alerts.pricing_missing features.business_alerts.slack
+images images.registry images.tag images.tags
+clients clients.models_profile
+branding branding.name branding.managed_login
+oidc oidc.issuer_url oidc.audience oidc.client_id oidc.client_secret oidc.authorize_url
+oidc.token_url oidc.provider_name oidc.required_group oidc.groups_claim oidc.group_prefix
+oidc.team_group_aliases oidc.reject_unmatched_groups oidc.admin_groups oidc.admin_emails oidc.vk_ttl_hours
+infra infra.azs infra.vpc_cidr infra.cognito_domain_suffix infra.cognito_groups infra.cognito_saml
+infra.cognito_saml_trusted_email_provider infra.bedrock_allowed_model_arns infra.mantle_regions
+infra.eks_version infra.db infra.db.mode infra.db.min_acu infra.db.max_acu infra.db.instance_class
+infra.db.engine_version infra.cache infra.cache.mode infra.cache.node_type infra.cache.num_clusters
+infra.cache.num_node_groups infra.cache.replicas_per_node_group
+observability observability.alerting observability.alerting.enabled observability.alerting.slack_secret_name
+""".split())
+
+
+def _schema_key_set() -> frozenset[str]:
+    nested = {
+        "aws": schema.AwsConfig,
+        "deploy": schema.DeployConfig,
+        "network": schema.NetworkConfig,
+        "network.ports": schema.PortsConfig,
+        "domain": schema.DomainConfig,
+        "features": schema.FeaturesConfig,
+        "features.notifications": schema.NotificationConfig,
+        "features.alerting": schema.AlertingConfig,
+        "features.business_alerts": schema.BusinessAlertsConfig,
+        "images": schema.ImagesConfig,
+        "clients": schema.ClientsConfig,
+        "branding": schema.BrandingConfig,
+        "oidc": schema.OidcConfig,
+        "infra": schema.InfraConfig,
+        "infra.db": schema.InfraDbConfig,
+        "infra.cache": schema.InfraCacheConfig,
+        "observability": schema.ObservabilityConfig,
+        "observability.alerting": schema.ObservabilityAlertingConfig,
+    }
+    keys = {"version", "env"}
+
+    def walk(cls, prefix: str) -> None:
+        for field in dataclasses.fields(cls):
+            path = f"{prefix}.{field.name}" if prefix else field.name
+            keys.add(path)
+            child = nested.get(path)
+            if child is not None:
+                walk(child, path)
+
+    walk(schema.GatewayConfig, "")
+    return frozenset(keys)
+
+
+def test_schema_key_set_is_byte_identical_to_base_inventory():
+    assert _schema_key_set() == _BASE_SCHEMA_KEYS

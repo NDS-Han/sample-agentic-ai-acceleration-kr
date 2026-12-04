@@ -82,7 +82,7 @@ def load_meta(gen_dir: Path, repo_root: Path | None = None) -> dict:
         if not lp.is_absolute() and repo_root:
             lp = repo_root / lp
         if not lp.exists():
-            raise SystemExit(tr('values layer 없음: {0} — `deploy render` 로 재생성하십시오', 'No values \u200b\u200blayer: {0} — regenerate with `deploy render`', layer))
+            raise SystemExit(tr('values layer 없음: {0} — `deploy render` 로 재생성하십시오', 'No values layer: {0} — regenerate with `deploy render`', layer))
     return meta
 
 
@@ -296,7 +296,7 @@ def dynamic_set_args(cfg: GatewayConfig, outs: dict, region: str) -> list[str]:
         if account:
             args += ["--set", f"global.imageRegistry={account}.dkr.ecr.{region}.amazonaws.com"]
         else:
-            print(tr('⚠ aws sts 조회 실패 — images.registry 미지정인데 ECR 자동 추론을 못했습니다. 차트 기본 registry 가 쓰일 수 있습니다.', '⚠ aws sts search failed — images.registry was not specified, but automatic inference of ECR \u200b\u200bfailed. Chart default registry can be used.'),
+            print(tr('⚠ aws sts 조회 실패 — images.registry 미지정인데 ECR 자동 추론을 못했습니다. 차트 기본 registry 가 쓰일 수 있습니다.', '⚠ aws sts search failed — images.registry was not specified, but automatic inference of ECR failed. Chart default registry can be used.'),
                   file=sys.stderr)
 
     aurora = outs.get("application_db_endpoint") or outs.get("aurora_endpoint")
@@ -787,13 +787,13 @@ def ensure_domain_records(cfg: GatewayConfig, meta: dict, context: str = "") -> 
                 "DNSName": tgt["DNSName"],
                 "EvaluateTargetHealth": bool(
                     tgt.get("EvaluateTargetHealth"))}}})
-        print(tr('  route53: stale 레코드 정리 — {0}', 'route53: Clean up stale records — {0}', derived), file=sys.stderr)
+        print(tr('  route53: stale 레코드 정리 — {0}', '  route53: Clean up stale records — {0}', derived), file=sys.stderr)
     r = _run_quiet(["aws", "route53", "change-resource-record-sets",
                     "--hosted-zone-id", cfg.domain.zone_id,
                     "--change-batch", json.dumps({"Changes": changes})],
                    timeout=60)
     if r.returncode == 0:
-        print(tr('  route53: {0}개 도메인 레코드 반영 (zone {1})', 'route53: Reflect {0} domain records (zone {1})', len(changes), cfg.domain.zone_id), file=sys.stderr)
+        print(tr('  route53: {0}개 도메인 레코드 반영 (zone {1})', '  route53: Reflect {0} domain records (zone {1})', len(changes), cfg.domain.zone_id), file=sys.stderr)
     else:
         print(tr('⚠ route53 레코드 반영 실패: {0}', '⚠ Route53 record reflection failed: {0}', r.stderr[:200]), file=sys.stderr)
 
@@ -1005,7 +1005,7 @@ def strip_es_owned_secrets(meta: dict, context: str = "",
                         "-p", '[{"op":"remove","path":"/metadata/ownerReferences"}]'],
                        timeout=30)
         if p.returncode == 0:
-            print(tr('  stale ownerRef 제거: secret/{0}', 'Remove stale ownerRef: secret/{0}', sec), file=sys.stderr)
+            print(tr('  stale ownerRef 제거: secret/{0}', '  Remove stale ownerRef: secret/{0}', sec), file=sys.stderr)
 
 
 def _infra_targets(cfg: GatewayConfig) -> list[str]:
@@ -1349,7 +1349,7 @@ def _warn_stale_backend(cfg: GatewayConfig, env_dir: Path) -> None:
         if bad:
             detail = ", ".join(tr('{0}: 선언 {1!r} ≠ 캐시 {2!r}', '{0}: declare {1!r} ≠ cache {2!r}', n, d, c)
                                for n, c, d in bad)
-            print(tr('⚠ 선언된 tfstate 와 .terraform 캐시 backend 가 다릅니다 ({0}) —\n  이어지는 terraform output 은 **캐시 backend** 의 state 입니다. 다른 env 의 값이 --set 으로 들어갈 수 있으니 deploy.tfstate_bucket/tfstate_table 을 실제 state 로 맞추고 terraform init 이 성공한 뒤 다시 실행하세요', '⚠ The declared tfstate and .terraform cache backend are different ({0}) —\n  The terraform output that follows is the state of the **cache backend**. Other env values \u200b\u200bcan be entered with --set, so set deploy.tfstate_bucket/tfstate_table to the actual state and run it again after terraform init is successful.', detail),
+            print(tr('⚠ 선언된 tfstate 와 .terraform 캐시 backend 가 다릅니다 ({0}) —\n  이어지는 terraform output 은 **캐시 backend** 의 state 입니다. 다른 env 의 값이 --set 으로 들어갈 수 있으니 deploy.tfstate_bucket/tfstate_table 을 실제 state 로 맞추고 terraform init 이 성공한 뒤 다시 실행하세요', '⚠ The declared tfstate and .terraform cache backend are different ({0}) —\n  The terraform output that follows is the state of the **cache backend**. Other env values can be entered with --set, so set deploy.tfstate_bucket/tfstate_table to the actual state and run it again after terraform init is successful.', detail),
                   file=sys.stderr)
     except Exception:
         pass
@@ -1500,9 +1500,9 @@ def _apply_managed(cfg: GatewayConfig, env_dir: Path, targets: list[str],
             env_dir, plan_path, _target_modules(targets), allow_alb_destroy)
         if bad:
             raise SystemExit(
-                tr('managed plan 이 NDS 소유 범위를 벗어나거나 파괴적 변경을 포함합니다 — 자동 apply 를 중단합니다:\n  - ', 'managed plan is outside the scope of NDS ownership or contains disruptive changes — abort automatic apply:\n  -')
+                tr('managed plan 이 NDS 소유 범위를 벗어나거나 파괴적 변경을 포함합니다 — 자동 apply 를 중단합니다:\n  - ', 'managed plan is outside the scope of NDS ownership or contains disruptive changes — abort automatic apply:\n  - ')
                 + "\n  - ".join(bad)
-                + tr('\n원인 후보: target 모듈 의존 리소스의 사람 소유 변경, 선언을 거둔 기능의 잔여 인프라(끄려면 env terraform 으로 수동).\nenv terraform 을 사람이 검토/적용하십시오.', 'Candidate causes: Change in human ownership of target module dependent resources, residual infrastructure for declared features (manually turn off with env terraform ).\nPlease human review/apply env terraform.'))
+                + tr('\n원인 후보: target 모듈 의존 리소스의 사람 소유 변경, 선언을 거둔 기능의 잔여 인프라(끄려면 env terraform 으로 수동).\nenv terraform 을 사람이 검토/적용하십시오.', '\nCandidate causes: Change in human ownership of target module dependent resources, residual infrastructure for declared features (manually turn off with env terraform ).\nPlease human review/apply env terraform.'))
         if blocked:
             msg = (tr("ALB 발견 실패 상태에서 기존 알람 삭제가 plan 에 있습니다 — 삭제를 막기 위해 managed terraform 수렴을 건너뜁니다 (알람은 보존됩니다):\n  - {0}\nkubectl/AWS 접근을 복구하고 재실행하면 실측 dims 로 수렴됩니다.", "The plan deletes existing alarms while ALB discovery is failing — skipping managed terraform convergence to prevent deletion (alarms are preserved):\n  - {0}\nRestore kubectl/AWS access and rerun to converge with discovered dims.", "\n  - ".join(blocked)))
             if required:
@@ -1790,13 +1790,13 @@ def _plan_diff(argv_dry: list[str], meta: dict, repo_root: Path, context: str) -
     )
 
     if not added and not removed and not changed:
-        print(tr('\n✓ 변경 없음 — live release 와 렌더 결과가 동일합니다', '✓ No change — render results are the same as live release'))
+        print(tr('\n✓ 변경 없음 — live release 와 렌더 결과가 동일합니다', '\n✓ No change — render results are the same as live release'))
         return
 
     if not live_docs:
-        print(tr('\n신규 설치 — {0} 개 리소스가 생성됩니다:', 'New install — {0} resources will be created:', len(added)))
+        print(tr('\n신규 설치 — {0} 개 리소스가 생성됩니다:', '\nNew install — {0} resources will be created:', len(added)))
     else:
-        print(tr('\n변경 요약: {0} 변경 / {1} 추가 / {2} 삭제', 'Summary of changes: {0} change / {1} added / {2} deleted', len(changed), len(added), len(removed)))
+        print(tr('\n변경 요약: {0} 변경 / {1} 추가 / {2} 삭제', '\nSummary of changes: {0} change / {1} added / {2} deleted', len(changed), len(added), len(removed)))
     for k in added:
         print(f"  + {k}")
     for k in removed:
@@ -1907,7 +1907,7 @@ def _check_env_dir_declared(cfg: GatewayConfig, env_dir: Path | None,
     if declared and declared != cfg.env:
         msg = tr("{0} 의 environment 선언은 '{1}' 입니다 — yaml env '{2}' 와 다른 state 라 관리 대상이 아닙니다. deploy.tf_env_dir 지정을 확인하세요", "{0} declares environment '{1}' — its state belongs to a different env than yaml env '{2}'. Check deploy.tf_env_dir", env_dir, declared, cfg.env)
         if hard:
-            raise SystemExit(msg + tr(' — managed terraform 적용을 거부합니다', '— Managed terraform refuses to apply'))
+            raise SystemExit(msg + tr(' — managed terraform 적용을 거부합니다', ' — Managed terraform refuses to apply'))
         print(f"⚠ {msg}", file=sys.stderr)
     elif not declared:
         # 이름-일치 통과는 관례 루트(environments/) 아래 디렉토리에만 인정한다 —
@@ -2068,7 +2068,7 @@ def plan(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "") 
         from .bootstrap import update_kubeconfig
         update_kubeconfig(outs, cfg.aws.region, context)
     if env_dir and not outs:
-        print(tr('ⓘ {0} 의 terraform output 이 없습니다 — 동적 --set 값(DB/Redis/IRSA/cognito) 없이 dry-run 합니다', 'ⓘ There is no terraform output of {0} — dry-run without dynamic --set values \u200b\u200b(DB/Redis/IRSA/cognito)', meta['env_dir']), file=sys.stderr)
+        print(tr('ⓘ {0} 의 terraform output 이 없습니다 — 동적 --set 값(DB/Redis/IRSA/cognito) 없이 dry-run 합니다', 'ⓘ There is no terraform output of {0} — dry-run without dynamic --set values (DB/Redis/IRSA/cognito)', meta['env_dir']), file=sys.stderr)
     missing = _infra_missing(cfg, outs)
     if missing:
         print(tr('ⓘ {0} 가 terraform output 에 없습니다 — apply 시 targeted terraform apply({1})가 먼저 실행됩니다', 'ⓘ {0} is not in terraform output — When applying, targeted terraform apply({1}) is executed first.', ', '.join(missing), ' '.join(_infra_targets(cfg))), file=sys.stderr)
@@ -2090,7 +2090,7 @@ def plan(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "") 
             print(tr('ⓘ web_search: AgentCore Gateway {0} 를 --set 합니다', 'ⓘ web_search: --set AgentCore Gateway {0}', url),
                   file=sys.stderr)
         else:
-            print(tr('ⓘ web_search: AgentCore Gateway 가 없습니다 — apply 시 프로비저닝(provision_agentcore_websearch.py deploy)합니다', 'ⓘ web_search: There is no AgentCore Gateway — provision when applying (provision_agentcore_websearch.py \u200b\u200bdeploy)'),
+            print(tr('ⓘ web_search: AgentCore Gateway 가 없습니다 — apply 시 프로비저닝(provision_agentcore_websearch.py deploy)합니다', 'ⓘ web_search: There is no AgentCore Gateway — provision when applying (provision_agentcore_websearch.py deploy)'),
                   file=sys.stderr)
     if cfg.features.bi_insight:
         arn = chatagent.status_arn(repo_root, outs, env_name=cfg.env,
@@ -2214,7 +2214,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "")
             raise SystemExit(
                 tr("helm release '{0}' 는 배포돼 있는데 {1} 의 terraform outputs 가 비어 있습니다 — tfstate_bucket 이 이 env 의 state 를 가리키는지(deploy.tfstate_bucket/tf_env_dir) 확인하세요. 다른 state 에 중복 생성하는 것을 차단했습니다", "helm release '{0}' is deployed, but the terraform outputs of {1} are empty — check that tfstate_bucket points to the state of this env (deploy.tfstate_bucket/tf_env_dir). Blocked duplicate creation in other states", meta['release'], env_dir))
     if env_dir and not outs:
-        print(tr('⚠ {0} 의 terraform output 이 없습니다 — DB/Redis/IRSA/Cognito 동적 --set 이 전부 빠집니다. env values 가 실측 엔드포인트를 자체 보유한 경우(외부 인프라)만 유효하고, 그렇지 않으면 placeholder 로 배포돼 파드가 뜨지 않습니다. terraform env apply 여부를 확인하세요 — helm 은 계속 진행합니다', '⚠ There is no terraform output for {0} — DB/Redis/IRSA/Cognito dynamic --set are all missing. env values \u200b\u200bis only valid if it has its own ground truth endpoint (external infrastructure); otherwise, it will be deployed as a placeholder and the pod will not appear. Check whether terraform env apply — helm continues', meta['env_dir']),
+        print(tr('⚠ {0} 의 terraform output 이 없습니다 — DB/Redis/IRSA/Cognito 동적 --set 이 전부 빠집니다. env values 가 실측 엔드포인트를 자체 보유한 경우(외부 인프라)만 유효하고, 그렇지 않으면 placeholder 로 배포돼 파드가 뜨지 않습니다. terraform env apply 여부를 확인하세요 — helm 은 계속 진행합니다', '⚠ There is no terraform output for {0} — DB/Redis/IRSA/Cognito dynamic --set are all missing. env values is only valid if it has its own ground truth endpoint (external infrastructure); otherwise, it will be deployed as a placeholder and the pod will not appear. Check whether terraform env apply — helm continues', meta['env_dir']),
               file=sys.stderr)
     if cfg.features.bi_insight:
         # archive_file data source 가 build/ 트리를 zip 한다 — 없으면
@@ -2256,7 +2256,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "")
                 print(tr('⚠ web_search: 프로비저너 실패 — 라이브 URL 을 보존해 재주입합니다 (Gateway 상태는 doctor 로 확인)', '⚠ web_search: Provisioner failure — preserve and re-inject live URL (check gateway status with doctor)'),
                       file=sys.stderr)
             elif prev:
-                print(tr('⚠ web_search: 라이브 URL 형식이 비정상입니다 — 보존 주입을 건너뜁니다 (값을 수동 확인하세요)', '⚠ web_search: Live URL format is invalid — skip retention injection (check values \u200b\u200bmanually)'), file=sys.stderr)
+                print(tr('⚠ web_search: 라이브 URL 형식이 비정상입니다 — 보존 주입을 건너뜁니다 (값을 수동 확인하세요)', '⚠ web_search: Live URL format is invalid — skip retention injection (check values manually)'), file=sys.stderr)
         if url:
             set_args += [
                 "--set", f"gatewayProxy.env.AGENTCORE_GATEWAY_URL={url}",

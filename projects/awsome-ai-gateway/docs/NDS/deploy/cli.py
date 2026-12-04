@@ -102,7 +102,7 @@ def _aws_account_id(existing: str = "") -> str:
                            capture_output=True, text=True, timeout=15)
         acct = r.stdout.strip()
         if r.returncode == 0 and acct.isdigit():
-            console.print(tr('  [cyan]ⓘ aws.account_id 를 sts 로 조회했습니다: {0}', '[cyan]ⓘ aws.account_id was searched as sts: {0}', acct))
+            console.print(tr('  [cyan]ⓘ aws.account_id 를 sts 로 조회했습니다: {0}', '  [cyan]ⓘ aws.account_id was searched as sts: {0}', acct))
             return acct
     except (OSError, subprocess.TimeoutExpired):
         pass  # FileNotFoundError(미설치)/PermissionError(실행불가) 등 — sts 조회는 선택사항
@@ -742,7 +742,7 @@ def cmd_configure(args) -> int:
             if len(captured) > 1:
                 # 여러 env 의 캡처본이 있으면 알파벳 첫 번째가 아닐 수 있다 —
                 # 어느 env 를 골랐는지 명시하고 --config 로 바로 지정하도록 안내
-                console.print(tr('[yellow]캡처본이 {0}개 있습니다: ', '[yellow]There are {0} captures:', len(captured))
+                console.print(tr('[yellow]캡처본이 {0}개 있습니다: ', '[yellow]There are {0} captures: ', len(captured))
                               + ", ".join(c.name for c in captured))
             console.print(tr('[yellow]{0} 없음 — 캡처본 {1} 을 기본값으로 씁니다 (다른 env 면 --config <파일> 로 지정)', '[yellow]{0} None — Capture {1} is used as default (for other envs, specify with --config <file>)', cfg_path, captured[0].name))
             existing = _read_doc(captured[0])
@@ -830,21 +830,21 @@ def cmd_render(args) -> int:
         for f in res["files"]:
             console.print(f"  {f}")
         if res["filled"]:
-            console.print(tr('  [cyan]새로 생성된 시크릿: {0}', '[cyan]Newly created secret: {0}', ', '.join(res['filled'])))
+            console.print(tr('  [cyan]새로 생성된 시크릿: {0}', '  [cyan]Newly created secret: {0}', ', '.join(res['filled'])))
         if res.get("updated"):
-            console.print(tr('  [cyan]선언에 맞게 갱신됨: {0}', '[cyan]Updated to match declaration: {0}', ', '.join(res['updated'])))
+            console.print(tr('  [cyan]선언에 맞게 갱신됨: {0}', '  [cyan]Updated to match declaration: {0}', ', '.join(res['updated'])))
         if res["preserved"]:
-            console.print(tr('  [yellow]시크릿이 기존 값과 달라 보존됨(수동 확인): {0}', '[yellow]Secret preserved because it differs from existing value (manual confirmation): {0}', ', '.join(res['preserved'])))
+            console.print(tr('  [yellow]시크릿이 기존 값과 달라 보존됨(수동 확인): {0}', '  [yellow]Secret preserved because it differs from existing value (manual confirmation): {0}', ', '.join(res['preserved'])))
         for n in res.get("notes", []):
             console.print(f"  [yellow]ⓘ {n}")
         _conflicts = _compose_port_conflicts(cfg)
         if _conflicts:
-            console.print(tr('  [yellow]⚠ 이 호스트에서 이미 사용 중인 포트: {0} — 실제 기동 호스트라면 gateway.yaml 의 network.ports 를 바꾸세요', '[yellow]⚠ Ports already in use by this host: {0} — If this is a real startup host, change network.ports in gateway.yaml', ', '.join(_conflicts)))
+            console.print(tr('  [yellow]⚠ 이 호스트에서 이미 사용 중인 포트: {0} — 실제 기동 호스트라면 gateway.yaml 의 network.ports 를 바꾸세요', '  [yellow]⚠ Ports already in use by this host: {0} — If this is a real startup host, change network.ports in gateway.yaml', ', '.join(_conflicts)))
         # 붙여넣기용 — 절대경로 전체를 찍으면 터미널 폭에서 줄바꿈돼 -f 인자가
         # 잘린 채 실행된다. cwd 아래의 gen dir 이면 상대 경로로 짧게 찍는다.
         rel_out = _disp_path(out)
         console.print(
-            tr('\n기동: [bold]docker compose --env-file {0}/.env -f {1}/docker-compose.yml up -d --build[/bold]\n  (--env-file 필수 — 없으면 ${{POSTGRES_PASSWORD}} 등이 repo 루트 .env 나\n   기본값으로 interpolate 되어 앱과 DB의 비밀번호가 어긋납니다)', "Run: [bold]docker compose --env-file {0}/.env -f {1}/docker-compose.yml up -d --build[/bold]\n  (--env-file is required — if you don't have it, ${{POSTGRES_PASSWORD}} etc will be in the repo root .env or\n   It is interpolated by default, so the passwords of the app and DB are different)", rel_out, rel_out))
+            tr('\n기동: [bold]docker compose --env-file {0}/.env -f {1}/docker-compose.yml up -d --build[/bold]\n  (--env-file 필수 — 없으면 ${{POSTGRES_PASSWORD}} 등이 repo 루트 .env 나\n   기본값으로 interpolate 되어 앱과 DB의 비밀번호가 어긋납니다)', "\nRun: [bold]docker compose --env-file {0}/.env -f {1}/docker-compose.yml up -d --build[/bold]\n  (--env-file is required — if you don't have it, ${{POSTGRES_PASSWORD}} etc will be in the repo root .env or\n   It is interpolated by default, so the passwords of the app and DB are different)", rel_out, rel_out))
         return 0
 
     if cfg.deploy.target == "ecs":
@@ -860,7 +860,7 @@ def cmd_render(args) -> int:
         for n in res.get("notes", []):
             console.print(f"  [yellow]ⓘ {n}")
         console.print(
-            tr('\n적용: [bold]terraform -chdir={0} init -backend-config={1} && terraform -chdir={2} apply -var-file={3}[/bold]\n  또는 ./deploy apply 가 이 절차를 실행합니다.', 'Apply: [bold]terraform -chdir={0} init -backend-config={1} && terraform -chdir={2} apply -var-file={3}[/bold]\n  Alternatively, ./deploy apply runs this procedure.', res['env_dir'], out/'backend.hcl', res['env_dir'], out/'terraform.tfvars'))
+            tr('\n적용: [bold]terraform -chdir={0} init -backend-config={1} && terraform -chdir={2} apply -var-file={3}[/bold]\n  또는 ./deploy apply 가 이 절차를 실행합니다.', '\nApply: [bold]terraform -chdir={0} init -backend-config={1} && terraform -chdir={2} apply -var-file={3}[/bold]\n  Alternatively, ./deploy apply runs this procedure.', res['env_dir'], out/'backend.hcl', res['env_dir'], out/'terraform.tfvars'))
         return 0
 
     if cfg.deploy.target == "eks":
@@ -872,7 +872,7 @@ def cmd_render(args) -> int:
             console.print(f"  {f}")
         for n in res.get("notes", []):
             console.print(f"  [yellow]ⓘ {n}")
-        console.print(tr('\n적용: [bold]./deploy apply[/bold] (helm upgrade --install, 확인 게이트 있음)', 'Apply: [bold]./deploy apply[/bold] (helm upgrade --install, with confirmation gate)'))
+        console.print(tr('\n적용: [bold]./deploy apply[/bold] (helm upgrade --install, 확인 게이트 있음)', '\nApply: [bold]./deploy apply[/bold] (helm upgrade --install, with confirmation gate)'))
         return 0
 
     console.print(tr('[red]deploy.target={0} 렌더러는 아직 구현 전입니다 (compose, ecs, eks 지원).', '[red]deploy.target={0} The renderer has not yet been implemented (supports compose, ecs, and eks).', cfg.deploy.target))
@@ -932,7 +932,7 @@ def cmd_apply(args) -> int:
             except SystemExit as exc:
                 console.print(f"[red]{exc}")
                 return 1
-            console.print(tr('\n[cyan]plan 전용 — 아무것도 적용되지 않았습니다. 적용: ./deploy apply', '[cyan]plan only — nothing was applied. Apply: ./deploy apply'))
+            console.print(tr('\n[cyan]plan 전용 — 아무것도 적용되지 않았습니다. 적용: ./deploy apply', '\n[cyan]plan only — nothing was applied. Apply: ./deploy apply'))
             return 0
         if not _confirm_apply(args, preview=lambda: ecs_apply.terraform_plan(cfg, out, REPO_ROOT)):
             return 130
@@ -941,7 +941,7 @@ def cmd_apply(args) -> int:
         except SystemExit as exc:
             console.print(f"[red]{exc}")
             return 1
-        console.print(tr('\n[green]배포 완료 — 엔드포인트:', '[green]Deployment complete — Endpoints:'))
+        console.print(tr('\n[green]배포 완료 — 엔드포인트:', '\n[green]Deployment complete — Endpoints:'))
         for k in ("gateway_url", "admin_ui_url", "alb_dns_name"):
             if outputs.get(k):
                 console.print(f"  {k}: {outputs[k]}")
@@ -1030,7 +1030,7 @@ def cmd_apply(args) -> int:
             except SystemExit as exc:
                 console.print(f"[red]{exc}")
                 return 1
-            console.print(tr('\n[cyan]plan 전용 — 적용되지 않았습니다. 적용: ./deploy apply', '[cyan]plan only — not applied. Apply: ./deploy apply'))
+            console.print(tr('\n[cyan]plan 전용 — 적용되지 않았습니다. 적용: ./deploy apply', '\n[cyan]plan only — not applied. Apply: ./deploy apply'))
             return 0
         if not _confirm_apply(args, preview=lambda: eks_apply.plan(cfg, out, REPO_ROOT, context)):
             return 130
@@ -1039,7 +1039,7 @@ def cmd_apply(args) -> int:
         except SystemExit as exc:
             console.print(f"[red]{exc}")
             return 1
-        console.print(tr('\n[green]helm upgrade 완료 — {0} @ ns={1}', '[green]helm upgrade complete — {0} @ ns={1}', result['release'], result['namespace']))
+        console.print(tr('\n[green]helm upgrade 완료 — {0} @ ns={1}', '\n[green]helm upgrade complete — {0} @ ns={1}', result['release'], result['namespace']))
         rep = doc.check_eks(cfg, GEN_ROOT / cfg.env, REPO_ROOT,
                             context=context)
         console.print(doc.format_report(cfg, rep))
@@ -1078,9 +1078,9 @@ def cmd_apply(args) -> int:
         return 0
     conflicts = _compose_port_conflicts(cfg)
     if conflicts:
-        console.print(tr('[red]caddy 가 바인드할 호스트 포트가 이미 사용 중입니다: ', '[red]The host port that caddy will bind to is already in use:')
+        console.print(tr('[red]caddy 가 바인드할 호스트 포트가 이미 사용 중입니다: ', '[red]The host port that caddy will bind to is already in use: ')
                       + ", ".join(conflicts))
-        console.print(tr('      gateway.yaml 의 network.ports 를 빈 포트로 바꾼 뒤 다시 apply 하거나, 점유 프로세스를 종료하십시오', 'Change network.ports in gateway.yaml to an empty port and apply again, or kill the occupying process.'))
+        console.print(tr('      gateway.yaml 의 network.ports 를 빈 포트로 바꾼 뒤 다시 apply 하거나, 점유 프로세스를 종료하십시오', '      Change network.ports in gateway.yaml to an empty port and apply again, or kill the occupying process.'))
         return 1
     if not _confirm_apply(args):
         return 130
@@ -1156,7 +1156,7 @@ def _confirm_destroy(env: str, args) -> bool:
 def _post_apply_notes(cfg: schema.GatewayConfig) -> None:
     """apply/bootstrap 직후 운영자가 손으로 마무리할 항목 — DB 라우팅 프로필은
     배포 선언이 아니라 운영 데이터라 자동화하지 않는다."""
-    console.print(tr('\n[cyan]다음 단계 (수동):\n  · 앱 경로 스모크: bash deployment/scripts/smoke-test.sh --env {0}\n  · 크로스계정 라우팅 — 시드의 claude-code/cowork 행은 account_role_arn 이 비어 있어 기본 in-account 입니다. 크로스계정이 필요하면 실제 ARN 을 입력하세요 (/apps → 크로스 계정 라우팅 카드, 또는 SQL — docs/NDS/op-guide/runbooks/operations.md §3)', '[cyan]Next steps (manually):\n  · Smoke app path: bash deployment/scripts/smoke-test.sh --env {0}\n  · Cross-account routing — The claude-code/cowork line in the seed has an empty account_role_arn, defaulting to in-account. If you need cross-account, enter the actual ARN (/apps → cross-account routing card, or SQL — docs/NDS/op-guide/runbooks/operations.md §3)', cfg.env))
+    console.print(tr('\n[cyan]다음 단계 (수동):\n  · 앱 경로 스모크: bash deployment/scripts/smoke-test.sh --env {0}\n  · 크로스계정 라우팅 — 시드의 claude-code/cowork 행은 account_role_arn 이 비어 있어 기본 in-account 입니다. 크로스계정이 필요하면 실제 ARN 을 입력하세요 (/apps → 크로스 계정 라우팅 카드, 또는 SQL — docs/NDS/op-guide/runbooks/operations.md §3)', '\n[cyan]Next steps (manually):\n  · Smoke app path: bash deployment/scripts/smoke-test.sh --env {0}\n  · Cross-account routing — The claude-code/cowork line in the seed has an empty account_role_arn, defaulting to in-account. If you need cross-account, enter the actual ARN (/apps → cross-account routing card, or SQL — docs/NDS/op-guide/runbooks/operations.md §3)', cfg.env))
 
 
 def _teardown_compose(cfg: schema.GatewayConfig, args) -> int:
@@ -1172,12 +1172,12 @@ def _teardown_compose(cfg: schema.GatewayConfig, args) -> int:
         return 1
     purge = getattr(args, "purge", False)
     console.print(Panel(
-        tr('삭제: compose 프로젝트 llm-gateway-{0} 의 컨테이너 + 네트워크\n', 'Deleted: container + network in compose project llm-gateway-{0}', cfg.env)
+        tr('삭제: compose 프로젝트 llm-gateway-{0} 의 컨테이너 + 네트워크\n', 'Deleted: container + network in compose project llm-gateway-{0}\n', cfg.env)
         + (tr('[red]+ 볼륨 전부(--volumes) — postgres DB 데이터가 영구 삭제됩니다[/red]', '[red]+ All volumes (--volumes) — postgres DB data will be permanently deleted[/red]')
            if purge else
            tr('볼륨(pgdata 등)은 보존됩니다 — 함께 지우려면 --purge', 'Volumes (pgdata, etc.) are preserved — --purge to purge them together'))
-        + tr('\n남는 것: {0}/ 산출물(.env 시크릿 포함), 빌드된 이미지', 'What remains: {0}/ output (including .env secrets), built image', out)
-        + (tr('\n+ LiteLLM pricing Lambda — compose 경로는 apply 가 만들지 않아 teardown 도 건드리지 않습니다. ops/NDS-01 로 수동 생성했다면 aws lambda delete-function 으로 직접 정리하세요', '+ LiteLLM pricing Lambda — The compose route is not created by apply, so teardown does not touch it. If you created it manually with ops/NDS-01, clean it up directly with the aws lambda delete-function.')
+        + tr('\n남는 것: {0}/ 산출물(.env 시크릿 포함), 빌드된 이미지', '\nWhat remains: {0}/ output (including .env secrets), built image', out)
+        + (tr('\n+ LiteLLM pricing Lambda — compose 경로는 apply 가 만들지 않아 teardown 도 건드리지 않습니다. ops/NDS-01 로 수동 생성했다면 aws lambda delete-function 으로 직접 정리하세요', '\n+ LiteLLM pricing Lambda — The compose route is not created by apply, so teardown does not touch it. If you created it manually with ops/NDS-01, clean it up directly with the aws lambda delete-function.')
            if cfg.features.pricing_lambda else ""),
         title=f"teardown — {cfg.env} (compose)", expand=False))
     if not _confirm_destroy(cfg.env, args):
@@ -1234,11 +1234,11 @@ def _teardown_ecs(cfg: schema.GatewayConfig, args) -> int:
     safeguards_on = tiers.preset(cfg.deploy.size_tier).ha != "none"
     console.print(Panel(
         tr('삭제: 위 plan 의 모든 AWS 리소스 — VPC/Aurora/ElastiCache/ALB/ECS/Cognito/Secrets Manager/ECR(repo+이미지)\n[red]이 배포의 데이터는 영구 삭제됩니다.[/red]', 'Delete: All AWS resources in the above plan — VPC/Aurora/ElastiCache/ALB/ECS/Cognito/Secrets Manager/ECR (repo+image)\n[red]Data from this deployment will be permanently deleted.[/red]')
-        + (tr('\n+ AgentCore WebSearch Gateway(us-east-1) — terraform 관리 밖의 프로비저닝 리소스', '+ AgentCore WebSearch Gateway (us-east-1) — Provisioning resources outside of terraform management') if cfg.features.web_search else "")
-        + (tr('\n+ LiteLLM pricing Lambda llm-gateway-{0}-litellm-pricing (+role) — boto3 프로비저닝 리소스', '+ LiteLLM pricing Lambda llm-gateway-{0}-litellm-pricing (+role) — boto3 provisioning resources', cfg.env) if cfg.features.pricing_lambda
+        + (tr('\n+ AgentCore WebSearch Gateway(us-east-1) — terraform 관리 밖의 프로비저닝 리소스', '\n+ AgentCore WebSearch Gateway (us-east-1) — Provisioning resources outside of terraform management') if cfg.features.web_search else "")
+        + (tr('\n+ LiteLLM pricing Lambda llm-gateway-{0}-litellm-pricing (+role) — boto3 프로비저닝 리소스', '\n+ LiteLLM pricing Lambda llm-gateway-{0}-litellm-pricing (+role) — boto3 provisioning resources', cfg.env) if cfg.features.pricing_lambda
            else "")
-        + (tr('\n+ AgentCore chat-agent Runtime (llm_gateway_{0}_admin_chat_agent) — 프로비저너 리소스', '+ AgentCore chat-agent Runtime (llm_gateway_{0}_admin_chat_agent) — Provisioner resource', cfg.env) if cfg.features.bi_insight else "")
-        + (tr('\n[yellow]db_safeguards(deletion protection)가 켜져 있어 먼저 해제 apply 후 destroy 합니다 — Aurora 최종 스냅샷 없이 완전 삭제됩니다. 보존이 필요하면 지금 중단하고 `aws rds create-db-cluster-snapshot` 으로 수동 스냅샷을 먼저 만드세요.[/yellow]', '[yellow]db_safeguards (deletion protection) is turned on, so first apply and then destroy - Aurora will be completely deleted without a final snapshot. If retention is required, stop now and create a manual snapshot first with `aws rds create-db-cluster-snapshot`.[/yellow]') if safeguards_on else ""),
+        + (tr('\n+ AgentCore chat-agent Runtime (llm_gateway_{0}_admin_chat_agent) — 프로비저너 리소스', '\n+ AgentCore chat-agent Runtime (llm_gateway_{0}_admin_chat_agent) — Provisioner resource', cfg.env) if cfg.features.bi_insight else "")
+        + (tr('\n[yellow]db_safeguards(deletion protection)가 켜져 있어 먼저 해제 apply 후 destroy 합니다 — Aurora 최종 스냅샷 없이 완전 삭제됩니다. 보존이 필요하면 지금 중단하고 `aws rds create-db-cluster-snapshot` 으로 수동 스냅샷을 먼저 만드세요.[/yellow]', '\n[yellow]db_safeguards (deletion protection) is turned on, so first apply and then destroy - Aurora will be completely deleted without a final snapshot. If retention is required, stop now and create a manual snapshot first with `aws rds create-db-cluster-snapshot`.[/yellow]') if safeguards_on else ""),
         title=f"teardown — {cfg.env} (ecs)", expand=False))
     if not _confirm_destroy(cfg.env, args):
         return 130
@@ -1656,7 +1656,7 @@ def cmd_bootstrap(args) -> int:
     except SystemExit as exc:
         console.print(f"[red]{exc}")
         return 1
-    console.print(tr('\n[green]helm upgrade 완료 — {0} @ ns={1}', '[green]helm upgrade complete — {0} @ ns={1}', result['release'], result['namespace']))
+    console.print(tr('\n[green]helm upgrade 완료 — {0} @ ns={1}', '\n[green]helm upgrade complete — {0} @ ns={1}', result['release'], result['namespace']))
     # helm 까지 끝난 최신 output 으로 온보딩 (ensure_infra 가 추가했을 수 있음)
     for n in bootstrap.onboard_admin(
             cfg, REPO_ROOT, eks_apply.tf_outputs(env_target), cfg.aws.region):
@@ -1714,8 +1714,8 @@ def _detect_gen_dir(args) -> tuple[Path, str]:
     from .capture import CaptureError
     hint = "\n".join(f"    --gen-dir {d}" for d in found) or "    (gen/ 에 산출물 없음)"
     raise CaptureError(
-        tr('캡처 대상이 여러 개이거나 없습니다 — 대상을 지정하세요:\n', 'Multiple or no capture targets — please specify targets:') + hint +
-        tr('\n  EKS 배포: --target eks [--namespace --release --context]\n  이 도구로 만들지 않은 배포는 --gen-dir <compose 파일이 있는 디렉토리>', 'EKS deployment: --target eks [--namespace --release --context]\n  For deployments not created with this tool, --gen-dir <directory containing the compose files>'))
+        tr('캡처 대상이 여러 개이거나 없습니다 — 대상을 지정하세요:\n', 'Multiple or no capture targets — please specify targets:\n') + hint +
+        tr('\n  EKS 배포: --target eks [--namespace --release --context]\n  이 도구로 만들지 않은 배포는 --gen-dir <compose 파일이 있는 디렉토리>', '\n  EKS deployment: --target eks [--namespace --release --context]\n  For deployments not created with this tool, --gen-dir <directory containing the compose files>'))
 
 
 # 캡처 yaml 의 키별 주석 — "왜 이 값이 명시됐는지/어긋나면 뭐가 깨지는지"만 단다.
@@ -1865,7 +1865,7 @@ def cmd_capture(args) -> int:
             dropped = capture.dropped_keys(diffs, doc, unknown)
             if dropped:
                 notes.append(
-                    tr('⚠ 채택(cp)하면 삭제되는 yaml 전용 키 — 캡처가 라이브에서 못 읽습니다. cp 전 이 파일에 복원하거나 --interactive 로 병합 채택하세요: ', '⚠ yaml-specific keys that are deleted when adopted (cp) — capture cannot read them live. Restore to this file before cp or merge with --interactive :') + ", ".join(k for k, _ in dropped))
+                    tr('⚠ 채택(cp)하면 삭제되는 yaml 전용 키 — 캡처가 라이브에서 못 읽습니다. cp 전 이 파일에 복원하거나 --interactive 로 병합 채택하세요: ', '⚠ yaml-specific keys that are deleted when adopted (cp) — capture cannot read them live. Restore to this file before cp or merge with --interactive : ') + ", ".join(k for k, _ in dropped))
 
         # env 는 helm global.environment 등 라이브 자유 입력값 — 경로 구분자·
         # traversal 이 들어가면 파일명이 깨진다. 스키마 env 형식만 파일명에 쓴다
@@ -1898,15 +1898,15 @@ def cmd_capture(args) -> int:
             f"  2. 채택 — gateway.yaml 로 승격하거나 --config 로 바로 사용\n"
             f"       cp {rel} {rel_cfg}\n")
         console.print(Panel(
-            tr('[bold]다음 단계[/bold]\n  1. 검토 — 위 notes 의 빈칸/주의사항을 채우세요\n       vi {0}\n', '[bold]Next steps[/bold]\n  1. Review — Fill in the blanks/notes in the notes above\n       vi {0}', rel)
+            tr('[bold]다음 단계[/bold]\n  1. 검토 — 위 notes 의 빈칸/주의사항을 채우세요\n       vi {0}\n', '[bold]Next steps[/bold]\n  1. Review — Fill in the blanks/notes in the notes above\n       vi {0}\n', rel)
             + adopt_step +
-            tr('  3. 검증 + 산출물 생성\n       ./deploy render --config {0}\n  4. 변경 미리보기 (아무것도 안 바뀜)\n       ./deploy apply --plan --config {1}\n  5. 적용 + 상태 확인\n       ./deploy apply --config {2}\n       ./deploy doctor --config {3}', '3. Verification + Creation of output\n       ./deploy render --config {0}\n  4. Preview changes (nothing changes)\n       ./deploy apply --plan --config {1}\n  5. Apply + Check Status\n       ./deploy apply --config {2}\n       ./deploy doctor --config {3}', rel, rel, rel, rel),
+            tr('  3. 검증 + 산출물 생성\n       ./deploy render --config {0}\n  4. 변경 미리보기 (아무것도 안 바뀜)\n       ./deploy apply --plan --config {1}\n  5. 적용 + 상태 확인\n       ./deploy apply --config {2}\n       ./deploy doctor --config {3}', '  3. Verification + Creation of output\n       ./deploy render --config {0}\n  4. Preview changes (nothing changes)\n       ./deploy apply --plan --config {1}\n  5. Apply + Check Status\n       ./deploy apply --config {2}\n       ./deploy doctor --config {3}', rel, rel, rel, rel),
             title=tr('capture 완료', 'capture completed'), expand=False))
 
         # 기존 config 와 diff → interactive 흡수 (diffs 는 위에서 계산됨)
         if diffs or (existing and cfg_path.exists()):
             if not diffs:
-                console.print(tr('\n[green]기존 gateway.yaml 과 일치 — 드리프트 없음', '[green]Matches existing gateway.yaml — no drift'))
+                console.print(tr('\n[green]기존 gateway.yaml 과 일치 — 드리프트 없음', '\n[green]Matches existing gateway.yaml — no drift'))
                 return 0
             table = Table(title=tr('기존 gateway.yaml ←→ 배포 상태 차이', 'Existing gateway.yaml ←→ Deployment status difference'))
             table.add_column(tr('키', 'key')); table.add_column("yaml"); table.add_column(tr('캡처(실제)', 'Capture (actual)'))
@@ -1916,7 +1916,7 @@ def cmd_capture(args) -> int:
             unreadable = {k for k, _ in dropped}
             if unreadable:
                 console.print(
-                    tr('[yellow]⚠ {0}개 키는 캡처가 못 읽습니다 — 캡처본을 cp 로 덮으면 삭제됩니다: ', '[yellow]⚠ {0} keys are not read by the capture — covering the capture with cp will delete it:', len(unreadable))
+                    tr('[yellow]⚠ {0}개 키는 캡처가 못 읽습니다 — 캡처본을 cp 로 덮으면 삭제됩니다: ', '[yellow]⚠ {0} keys are not read by the capture — covering the capture with cp will delete it: ', len(unreadable))
                     + ", ".join(sorted(unreadable)))
             if args.interactive:
                 questionary = _questionary()
@@ -1932,7 +1932,7 @@ def cmd_capture(args) -> int:
                             ]).ask())
                         continue
                     c = _unwrap(questionary.select(tr('{0}: yaml={1} / 실제={2}', '{0}: yaml={1} / actual={2}', k, dv, cv), choices=[
-                        Choice(tr('absorb — 실제 값을 yaml 에 채택', 'absorb — adopt actual values \u200b\u200binto yaml'), "absorb"),
+                        Choice(tr('absorb — 실제 값을 yaml 에 채택', 'absorb — adopt actual values into yaml'), "absorb"),
                         Choice(tr('keep — yaml 유지 (나중에 apply 로 되돌림)', 'keep — keep yaml (revert to apply later)'), "keep"),
                         Choice(tr('skip — 지금은 건너뜀', 'skip — skip for now'), "skip"),
                     ]).ask())
@@ -1940,7 +1940,7 @@ def cmd_capture(args) -> int:
                         _set_path(existing, k, cv)
                         adopted += 1
                     elif c == "absorb":
-                        console.print(tr('  [dim]{0}: 캡처 값이 없습니다 — keep 과 동일[/dim]', '[dim]{0}: No capture value — same as keep[/dim]', k))
+                        console.print(tr('  [dim]{0}: 캡처 값이 없습니다 — keep 과 동일[/dim]', '  [dim]{0}: No capture value — same as keep[/dim]', k))
                 if adopted:
                     # 흡수 결과가 스키마를 통과해야 저장 — 깨진 yaml 을 쓰지 않는다
                     try:
@@ -2319,7 +2319,7 @@ def main(argv=None) -> int:
     try:
         return args.fn(args)
     except (Cancelled, KeyboardInterrupt):
-        console.print(tr('\n[yellow]취소됨', '[yellow]Cancelled'))
+        console.print(tr('\n[yellow]취소됨', '\n[yellow]Cancelled'))
         return 130
     except Exception as exc:
         # 사용자 대면용 오류는 traceback 없이 출력 — 나머지는 버그라 노출

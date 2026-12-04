@@ -318,7 +318,7 @@ def desired_values(cfg: GatewayConfig) -> dict:
         issuer_parts = schema.parse_cognito_user_pool_issuer(cfg.oidc.issuer_url)
         if issuer_parts is None:
             raise ValueError(
-                tr('features.aicm_adfs_provider 렌더에는 유효한 Cognito user-pool issuer 가 필요합니다 — schema 검증을 통과한 gateway.yaml 인지 확인하세요', 'Features.aicm_adfs_provider render requires a valid Cognito user-pool issuer — make sure your gateway.yaml passes schema validation'))
+                tr('features.aicm_adfs_provider 렌더에는 유효한 Cognito user-pool issuer 가 필요합니다 — schema 검증을 통과한 gateway.yaml 인지 확인하세요', 'features.aicm_adfs_provider render requires a valid Cognito user-pool issuer — make sure your gateway.yaml passes schema validation'))
         issuer_region, issuer_pool = issuer_parts
         # Cognito sync 도 같은 pool 을 쓴다. env overlay 의 stale/다른 pool 값이
         # helm 병합으로 남지 않도록 schema 가 검증한 issuer 의 값을 gen 레이어에
@@ -716,7 +716,7 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
         # 실 리포지터리엔 항상 있어야 하므로 노트로 표면화한다(9차 리뷰).
         chart_vals = {}
         extra_notes.append(
-            tr('chart values({0})를 찾지 못했습니다 — autoscaling 기본값 레이어 없이 env+gen 합성만 검증했습니다. repo_root 주입을 확인하세요.', 'Chart values \u200b\u200b({0}) not found — only verified env+gen composition without autoscaling default value layer. Check repo_root injection.', _chart_path))
+            tr('chart values({0})를 찾지 못했습니다 — autoscaling 기본값 레이어 없이 env+gen 합성만 검증했습니다. repo_root 주입을 확인하세요.', 'Chart values ({0}) not found — only verified env+gen composition without autoscaling default value layer. Check repo_root injection.', _chart_path))
 
     chart_asg = _dmap(_dmap(chart_vals.get("gatewayProxy")).get("autoscaling"))
     gen_asg = _dmap(gen_asg)

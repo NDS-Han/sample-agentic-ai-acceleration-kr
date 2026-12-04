@@ -168,7 +168,7 @@ def _push_set(cfg: GatewayConfig, region: str, tag: str,
         have = (_ecr_has_tag(repo, tag, ecr_region, registry_id)
                 if ecr_region else False)  # 비-ECR 은 존재 확인 불가 → 빌드
         if have is True:
-            print(tr('  ⏭ {0} — ECR 에 이미 있음(태그 동일 = 코드 동일) — 빌드 생략, 핀만 갱신', '⏭ {0} — Already in ECR (same tag = same code) — Skip build, update only pins', image), file=sys.stderr)
+            print(tr('  ⏭ {0} — ECR 에 이미 있음(태그 동일 = 코드 동일) — 빌드 생략, 핀만 갱신', '  ⏭ {0} — Already in ECR (same tag = same code) — Skip build, update only pins', image), file=sys.stderr)
             continue
         if have is None:
             raise SystemExit(tr('ECR 조회 실패 — {0}:{1} 존재 여부를 알 수 없어 멈춥니다(덮어쓰기 방지)', 'ECR lookup failed — {0}:{1} exists unknown and stops (overwrite prevention)', repo, tag))
@@ -184,7 +184,7 @@ def _push_set(cfg: GatewayConfig, region: str, tag: str,
         if r.returncode != 0:
             # 동시 apply 레이스 — 상대가 먼저 같은 태그를 push 한 경우 성공.
             if "AlreadyExists" in (r.stderr or ""):
-                print(tr('  ⓘ {0} — push 레이스로 이미 존재 — 건너뜀', 'ⓘ {0} — already exists as a push race — skipped', image),
+                print(tr('  ⓘ {0} — push 레이스로 이미 존재 — 건너뜀', '  ⓘ {0} — already exists as a push race — skipped', image),
                       file=sys.stderr)
                 continue
             raise SystemExit(tr('docker push 실패 ({0}): {1}', 'docker push failed ({0}): {1}', image, (r.stderr or r.stdout or '')[-400:]))
@@ -320,6 +320,6 @@ def build_and_pin(cfg: GatewayConfig, repo_root: Path, config_path: Path,
         raise SystemExit(
             tr('핀 갱신 결과가 YAML 로 파싱되지 않습니다 — {0} 는 건드리지 않았습니다: {1}', 'Pin update results are not parsed as YAML — {0} is not touched: {1}', config_path, exc))
     _atomic_write(config_path, new_text)
-    print(tr('  gateway.yaml 핀 갱신: ', 'Update gateway.yaml pin:')
+    print(tr('  gateway.yaml 핀 갱신: ', '  Update gateway.yaml pin: ')
           + ", ".join(f"{k}={t}" for k, t in updates.items()), file=sys.stderr)
     return sorted(updates)

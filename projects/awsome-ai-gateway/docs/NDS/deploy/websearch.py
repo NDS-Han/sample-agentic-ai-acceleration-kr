@@ -119,7 +119,7 @@ def teardown(env_name: str, repo_root: Path, caller_role_arn: str = "") -> bool:
     r = _run(env_name, repo_root, "teardown", caller_role_arn)
     if r.returncode != 0:
         tail = (r.stderr or r.stdout or "").strip().splitlines()
-        print(tr('⚠ web_search teardown 실패 — {0} (수동: REGION={1} GW_NAME=llm-gateway-websearch-{2} ROLE_NAME=llm-gateway-{3}-agentcore-websearch-gw python3 deployment/scripts/provision_agentcore_websearch.py teardown)', '⚠ web_search teardown failed — {0} (manual: REGION={1} GW_NAME=llm-gateway-websearch-{2} ROLE_NAME=llm-gateway-{3}-agentcore-websearch-gw python3 deployment/scripts/provision_agentcore_websearch.py \u200b\u200bteardown)', tail[-1] if tail else '오류 없음', AGENTCORE_REGION, env_name, env_name),
+        print(tr('⚠ web_search teardown 실패 — {0} (수동: REGION={1} GW_NAME=llm-gateway-websearch-{2} ROLE_NAME=llm-gateway-{3}-agentcore-websearch-gw python3 deployment/scripts/provision_agentcore_websearch.py teardown)', '⚠ web_search teardown failed — {0} (manual: REGION={1} GW_NAME=llm-gateway-websearch-{2} ROLE_NAME=llm-gateway-{3}-agentcore-websearch-gw python3 deployment/scripts/provision_agentcore_websearch.py teardown)', tail[-1] if tail else '오류 없음', AGENTCORE_REGION, env_name, env_name),
               file=sys.stderr)
         return False
     return True

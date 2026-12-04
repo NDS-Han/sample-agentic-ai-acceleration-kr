@@ -292,7 +292,7 @@ def _wait_version(cluster: str, want: str, region: str,
         try:
             c = _describe(cluster, region)
         except UpgradeError as e:
-            print(tr('  … describe-cluster 일시 실패 — {0}', '… describe-cluster temporary failure — {0}', e), file=sys.stderr)
+            print(tr('  … describe-cluster 일시 실패 — {0}', '  … describe-cluster temporary failure — {0}', e), file=sys.stderr)
             time.sleep(30)
             continue
         v, st = str(c.get("version") or ""), str(c.get("status") or "")
@@ -407,7 +407,7 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
     blockers = _insight_blockers(cluster, cfg.aws.region)
     if blockers:
         raise UpgradeError(
-            tr('EKS upgrade insight 에 ERROR 가 있습니다 — 해결 후 재시도:\n  ', 'EKS upgrade insight contains ERROR — Resolve and retry:')
+            tr('EKS upgrade insight 에 ERROR 가 있습니다 — 해결 후 재시도:\n  ', 'EKS upgrade insight contains ERROR — Resolve and retry:\n  ')
             + "\n  ".join(blockers[:5]))
 
     addon_current = _addon_current(cluster, cfg.aws.region)
@@ -428,7 +428,7 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
         addon_plan = {v: _addon_defaults(v, cfg.aws.region, addon_current)
                       for v in hops}
     print(tr('업그레이드 계획: {0} → {1} (클러스터 {2}, {3} 홉)', 'Upgrade plan: {0} → {1} (cluster {2}, {3} hops)', live_v, ' → '.join(hops), cluster, len(hops)))
-    print(tr('  각 홉: tfvars 기록 → plan 범위 검사 → terraform apply -target=module.eks → ACTIVE 대기 → 워크로드 재생성(kubelet 갱신)', 'Each hop: log tfvars → check plan bounds → terraform apply -target=module.eks → wait for ACTIVE → recreate workload (refresh kubelet)'))
+    print(tr('  각 홉: tfvars 기록 → plan 범위 검사 → terraform apply -target=module.eks → ACTIVE 대기 → 워크로드 재생성(kubelet 갱신)', '  Each hop: log tfvars → check plan bounds → terraform apply -target=module.eks → wait for ACTIVE → recreate workload (refresh kubelet)'))
     for v in hops:
         print(f"  {v}: "
               + ", ".join(f"{k}={a}" for k, a in addon_plan[v].items()))
@@ -439,7 +439,7 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
     # 미리 차단한다.
     _verify_context(context, cluster)
     if not yes:
-        ans = input(tr('위 절차로 진행합니다 — 홉마다 컨트롤플레인 업그레이드(10~20분)와 전체 워크로드 재생성이 발생합니다. 계속? [y/N] ', 'Proceed as above — each hop will result in a control plane upgrade (10-20 minutes) and full workload regeneration. continue? [y/n]'))
+        ans = input(tr('위 절차로 진행합니다 — 홉마다 컨트롤플레인 업그레이드(10~20분)와 전체 워크로드 재생성이 발생합니다. 계속? [y/N] ', 'Proceed as above — each hop will result in a control plane upgrade (10-20 minutes) and full workload regeneration. continue? [y/n] '))
         if ans.strip().lower() not in {"y", "yes", "예", "ㅇ"}:
             print(tr('중단', 'interruption'))
             return 1
@@ -461,8 +461,8 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
             print(f"  plan: {c}")
         if bad:
             raise UpgradeError(
-                tr('plan 범위 검사 실패 — 다음 변경은 업그레이드가 승인할 수 없습니다:\n  ', 'plan scope check failed — The following changes cannot be approved for upgrade:') + "\n  ".join(bad[:8]) +
-                tr('\n해당 drift 를 먼저 해소한 뒤 재시도하세요', 'Resolve the drift first and then try again.'))
+                tr('plan 범위 검사 실패 — 다음 변경은 업그레이드가 승인할 수 없습니다:\n  ', 'plan scope check failed — The following changes cannot be approved for upgrade:\n  ') + "\n  ".join(bad[:8]) +
+                tr('\n해당 drift 를 먼저 해소한 뒤 재시도하세요', '\nResolve the drift first and then try again.'))
         cur = _describe(cluster, cfg.aws.region)
         already = str(cur.get("version") or "") == v
         if not changes and not already:

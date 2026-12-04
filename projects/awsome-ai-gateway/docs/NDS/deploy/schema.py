@@ -519,8 +519,8 @@ class GatewayConfig:
         if self.domain.name and self.domain.mode != "route53-acm":
             w.append(
                 tr("domain.name='{0}' 이 선언됐지만 domain.mode={1} — 인증서·DNS 레코드 자동화는 route53-acm 에서만 동작합니다. 이 호스트의 DNS 는 수동으로 만들어야 하고", "domain.name='{0}' is declared, but domain.mode={1} — Certificate/DNS record automation only works in route53-acm. The DNS for this host must be created manually.", self.domain.name, self.domain.mode)
-                + (tr(' mode=none 이면 HTTP 만 서빙되므로 Cognito SSO 콜백(https 필수)은 도메인 주소를 쓸 수 없습니다.', 'If mode=none, only HTTP is served, so Cognito SSO callbacks (https required) cannot use domain addresses.') if self.domain.mode == "none"
-                   else tr(' selfsigned-temp 의 인증서는 이 도메인을 커버하지 않아 브라우저 경고가 뜹니다.', 'The certificate for selfsigned-temp does not cover this domain, resulting in a browser warning.')))
+                + (tr(' mode=none 이면 HTTP 만 서빙되므로 Cognito SSO 콜백(https 필수)은 도메인 주소를 쓸 수 없습니다.', ' If mode=none, only HTTP is served, so Cognito SSO callbacks (https required) cannot use domain addresses.') if self.domain.mode == "none"
+                   else tr(' selfsigned-temp 의 인증서는 이 도메인을 커버하지 않아 브라우저 경고가 뜹니다.', ' The certificate for selfsigned-temp does not cover this domain, resulting in a browser warning.')))
         if self.network.mode == "private" and self.deploy.target == "compose":
             # compose 렌더러는 mode 를 읽지 않는다 — caddy 가 호스트 포트를
             # 그대로 연다. 선언과 다른 외부 노출이 되므로 경고한다.
@@ -580,14 +580,14 @@ class GatewayConfig:
         if (self.clients.models_profile == "regional"
                 and self.deploy.target == "eks"):
             w.append(
-                tr('clients.models_profile 은 eks 경로에서 무시됩니다 — eks 의 Bedrock 허용 ARN은 env tfvars 의 bedrock_allowed_model_arns + 차트 env values 의 modelsProfile 이 소유합니다 (infra.bedrock_allowed_model_arns 로 managed overlay 를 쓸 수는 있습니다).', 'clients.models_profile is ignored in the eks path — the Bedrock allowed ARN in eks is owned by bedrock_allowed_model_arns in env tfvars + modelsProfile in chart env values \u200b\u200b(you can use a managed overlay with infra.bedrock_allowed_model_arns ).')
+                tr('clients.models_profile 은 eks 경로에서 무시됩니다 — eks 의 Bedrock 허용 ARN은 env tfvars 의 bedrock_allowed_model_arns + 차트 env values 의 modelsProfile 이 소유합니다 (infra.bedrock_allowed_model_arns 로 managed overlay 를 쓸 수는 있습니다).', 'clients.models_profile is ignored in the eks path — the Bedrock allowed ARN in eks is owned by bedrock_allowed_model_arns in env tfvars + modelsProfile in chart env values (you can use a managed overlay with infra.bedrock_allowed_model_arns ).')
             )
         if self.features.web_search:
             w.append(tr('web_search 는 AgentCore(us-east-1) 의존 — apply 가 자동 프로비저닝합니다(boto3 + us-east-1 agentcore/IAM 권한 필요). 과금은 ~$7/1,000 queries, idle ≈ $0 입니다.', 'web_search relies on AgentCore (us-east-1) — apply auto-provisions it (requires boto3 + us-east-1 agentcore/IAM permissions). Charging is ~$7/1,000 queries, idle ≈ $0.'))
         if self.features.bi_insight and self.deploy.target in ("eks", "ecs"):
             w.append(tr('bi_insight 는 AgentCore Runtime(ap-northeast-2 기본, CHAT_AGENT_REGION 으로 변경) 의존 — apply 가 module.agentcore_runtime(+irsa/task-role)을 만들고 provision_agentcore_chatagent.py 로 Runtime 을 멱등 생성합니다(boto3 agentcore 권한 + ECR 이미지 필요 — 없으면 docker/finch 빌드를 시도합니다). chat_reader DB 비밀번호도 프로비저너가 동기화하고, 스키마 임베딩 시드만 수동 단계입니다 (docs/NDS/op-guide/chat-agent.md).', 'bi_insight depends on AgentCore Runtime (ap-northeast-2 default, change to CHAT_AGENT_REGION ) — apply creates module.agentcore_runtime (+irsa/task-role) and provision_agentcore_chatagent.py creates the Runtime idempotently (requires boto3 agentcore permission + ECR image — if not present, tries docker/finch build). The chat_reader DB password is also synchronized by the provisioner, and only the schema embedding seed is a manual step (docs/NDS/op-guide/chat-agent.md).'))
         if self.deploy.target == "eks":
-            w.append(tr('size_tier 는 eks 경로에서 문서용입니다 — 컴퓨트 크기는 deploy.capacity_tier(밴드)와 deploy.sizing(개별 키)이 정하고, 미선언 시 env values 가 그대로 유지됩니다.', 'size_tier is for documents in the eks path — the compute size is determined by deploy.capacity_tier (band) and deploy.sizing (individual key), and env values \u200b\u200bare retained when undeclared.'))
+            w.append(tr('size_tier 는 eks 경로에서 문서용입니다 — 컴퓨트 크기는 deploy.capacity_tier(밴드)와 deploy.sizing(개별 키)이 정하고, 미선언 시 env values 가 그대로 유지됩니다.', 'size_tier is for documents in the eks path — the compute size is determined by deploy.capacity_tier (band) and deploy.sizing (individual key), and env values are retained when undeclared.'))
         if self.deploy.target == "eks" and not self.images.registry:
             w.append(tr('images.registry 비어 있음 — apply 시 계정 기본 ECR 로 추론합니다.', 'images.registry empty — When applying, the account default ECR is inferred.'))
         if self.deploy.target == "eks" and self.deploy.sizing:
@@ -730,7 +730,7 @@ class GatewayConfig:
                 e.append(tr("infra.azs '{0}' 가 aws.region '{1}' 의 AZ 가 아닙니다 (로컬존은 지원하지 않습니다).", "infra.azs '{0}' is not the AZ of aws.region '{1}' (local zone is not supported).", az, self.aws.region))
         for g in self.infra.cognito_groups:
             if g != "ClaudeAdmin" and not g.startswith("Claude_"):
-                e.append(tr("infra.cognito_groups '{0}' — 'Claude_' 접두가 필수입니다 (접두 없는 그룹은 OIDC 로그인이 거부됩니다).", "infra.cognito_groups '{0}' — The 'Claude_' prefix is \u200b\u200brequired (groups without the prefix will be denied OIDC login).", g))
+                e.append(tr("infra.cognito_groups '{0}' — 'Claude_' 접두가 필수입니다 (접두 없는 그룹은 OIDC 로그인이 거부됩니다).", "infra.cognito_groups '{0}' — The 'Claude_' prefix is required (groups without the prefix will be denied OIDC login).", g))
         # infra.db / infra.cache — ecs 전용 세부 override (tier 기본값 위에 얹는다)
         db, cache = self.infra.db, self.infra.cache
         if db.mode and db.mode not in ("serverless", "provisioned"):

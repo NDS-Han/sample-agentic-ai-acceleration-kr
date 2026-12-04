@@ -273,7 +273,7 @@ def check_ecs(cfg: GatewayConfig, gen_dir: Path, repo_root: Path) -> DoctorRepor
         # diff 가 있으면 요약만 — 전체 plan 출력은 너무 김
         changed = [ln for ln in r.stdout.splitlines()
                    if ln.startswith(("  # ", "Plan:"))][-5:]
-        rep.add("WARN", "drift", tr('인프라 드리프트 감지 — ', 'Infrastructure drift detection —') + " / ".join(changed)[:200])
+        rep.add("WARN", "drift", tr('인프라 드리프트 감지 — ', 'Infrastructure drift detection — ') + " / ".join(changed)[:200])
     else:
         rep.add("WARN", "drift",
                 tr('terraform plan 실행 불가(init 필요?): {0}', 'terraform plan cannot run (init required?): {0}', r.stderr.strip()[:150]))
@@ -892,7 +892,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
                             tr('메트릭 API는 있으나 시리즈 0 — collector k8sattributes/워커 시리즈 미도착', 'There is a metrics API, but series 0 — collector k8sattributes/Walker series not arrived'))
     else:
         rep.add("WARN", "drift",
-                tr('helm get values 실패 — 태그/CIDR/HPA drift 미검증: {0}', 'helm get values \u200b\u200bfailed — tag/CIDR/HPA drift not verified: {0}', r.stderr.strip()[:150]))
+                tr('helm get values 실패 — 태그/CIDR/HPA drift 미검증: {0}', 'helm get values failed — tag/CIDR/HPA drift not verified: {0}', r.stderr.strip()[:150]))
 
     # 6. terraform plan drift — env_dir 이 있고 state 가 있으면.
     #    apply 와 동일하게 managed overlay(gen terraform.tfvars)를 -var-file 로
@@ -918,7 +918,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
                        if ln.startswith(("  # ", "  + ", "  ~ ", "Plan:"))
                        or ln in ("Changes to Outputs:",)][-8:]
             rep.add("WARN", "tf-drift",
-                    tr('인프라 드리프트 — ', 'Infrastructure Drift —') + " / ".join(changed)[:240]
+                    tr('인프라 드리프트 — ', 'Infrastructure Drift — ') + " / ".join(changed)[:240]
                     if changed else
                     tr('인프라 드리프트 — terraform plan 직접 확인 필요', 'Infrastructure drift — Terraform plan needs to be checked directly'))
         else:

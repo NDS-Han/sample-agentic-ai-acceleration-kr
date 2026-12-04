@@ -369,7 +369,7 @@ def capture_ecs(env_dir: Path, region: str,
     if _bk and env_name != "captured" and not _bk.endswith(
             f"{env_name}/terraform.tfstate"):
         notes.append(
-            tr("⚠ 캐시된 terraform backend key '{0}' 가 env '{1}' 과 다릅니다 — outputs 는 다른 env 의 state 에서 읽혔습니다. 이 캡처본의 infra/oidc/region 값을 실측과 대조하세요", "⚠ Cached terraform backend key '{0}' is different from env '{1}' — outputs were read from the state of a different env. Compare the infra/oidc/region values \u200b\u200bin this capture with the ground truth.", _bk, env_name))
+            tr("⚠ 캐시된 terraform backend key '{0}' 가 env '{1}' 과 다릅니다 — outputs 는 다른 env 의 state 에서 읽혔습니다. 이 캡처본의 infra/oidc/region 값을 실측과 대조하세요", "⚠ Cached terraform backend key '{0}' is different from env '{1}' — outputs were read from the state of a different env. Compare the infra/oidc/region values in this capture with the ground truth.", _bk, env_name))
     admin_ui_url = outputs.get("admin_ui_url") or ""
     https = bool(outputs.get("https_enabled"))
 
@@ -595,7 +595,7 @@ def capture_ecs(env_dir: Path, region: str,
     tier = "t2" if is_big else "t1"
     sig = ", ".join(tier_signals) or tr("읽지 못함", "unread")
     notes.append(
-        tr('size_tier={0} 추론 근거: gateway task {1}개, {2}. task 수/cpu/memory 는 deploy.sizing 에 라이브 값으로 기록했고 ACU/캐시는 infra.* 에 기록했습니다 — 채택 전 실제 스펙과 대조하세요', 'size_tier={0} Inference basis: {1} gateway tasks, {2}. Number of tasks/cpu/memory are recorded as live values \u200b\u200bin deploy.sizing and ACU/cache are recorded in infra.* — check against actual specifications before adoption.', tier, gw_tasks, sig))
+        tr('size_tier={0} 추론 근거: gateway task {1}개, {2}. task 수/cpu/memory 는 deploy.sizing 에 라이브 값으로 기록했고 ACU/캐시는 infra.* 에 기록했습니다 — 채택 전 실제 스펙과 대조하세요', 'size_tier={0} Inference basis: {1} gateway tasks, {2}. Number of tasks/cpu/memory are recorded as live values in deploy.sizing and ACU/cache are recorded in infra.* — check against actual specifications before adoption.', tier, gw_tasks, sig))
 
     oidc = {}
     issuer = outputs.get("cognito_issuer_url") or sizing_env.get("OIDC_ISSUER_URL", "")
@@ -654,7 +654,7 @@ def capture_ecs(env_dir: Path, region: str,
         infra_doc["cognito_groups"] = [str(g) for g in tv["cognito_groups"]]
     models_profile = str(tv.get("models_profile") or "global")
     if not tv.get("models_profile"):
-        notes.append(tr("clients.models_profile 을 tfvars 에서 못 읽어 'global' 로 둡니다 — regional/다른 프로필이면 채택 전 수정하세요", "Clients.models_profile cannot be read by tfvars, so leave it as 'global' — If it is regional/another profile, modify it before adoption."))
+        notes.append(tr("clients.models_profile 을 tfvars 에서 못 읽어 'global' 로 둡니다 — regional/다른 프로필이면 채택 전 수정하세요", "clients.models_profile cannot be read by tfvars, so leave it as 'global' — If it is regional/another profile, modify it before adoption."))
 
     # render 가 무조건 다시 쓰는 보안/권한 키 — 캡처가 버리면 채택 apply 가
     # fail-closed/lockout 을 일으킨다 (allowed_iam_roles=[] → CLI VK 전면 403,
@@ -769,7 +769,7 @@ def _helm_values(release: str, namespace: str, context: str = "") -> dict:
     r = _sp(argv, tool="helm")
     if r.returncode != 0:
         raise CaptureError(
-            tr("helm get values 실패 — 릴리스 '{0}' 가 ns '{1}' 에 있는지, kubeconfig/context 를 확인하세요: {2}", "helm get values \u200b\u200bfailed — check kubeconfig/context to see if release '{0}' is in ns '{1}': {2}", release, namespace, r.stderr.strip()[:200]))
+            tr("helm get values 실패 — 릴리스 '{0}' 가 ns '{1}' 에 있는지, kubeconfig/context 를 확인하세요: {2}", "helm get values failed — check kubeconfig/context to see if release '{0}' is in ns '{1}': {2}", release, namespace, r.stderr.strip()[:200]))
     return yaml.safe_load(r.stdout) or {}
 
 
@@ -1156,7 +1156,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     # helm values 는 라이브 입력 — `../../x` 같은 env 가 _auto_env_dir·
     # gen 경로 결합으로 외부 디렉터리를 읽게 한다. 스키마 env 형식만 통과.
     if not _ENV_RE.fullmatch(env):
-        notes.append(tr('⚠ helm values 의 environment 값이 비정상입니다({0!r}) — env 디렉터리/gen 경로 탐색을 건너뜁니다', '⚠ The environment value in helm values \u200b\u200bis abnormal ({0!r}) — skip navigation to env directory/gen path', env))
+        notes.append(tr('⚠ helm values 의 environment 값이 비정상입니다({0!r}) — env 디렉터리/gen 경로 탐색을 건너뜁니다', '⚠ The environment value in helm values is abnormal ({0!r}) — skip navigation to env directory/gen path', env))
         env = ""
     if env_dir is None:
         found = _auto_env_dir(env)
@@ -1223,7 +1223,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         if live_cidrs:
             live_cidr_map[iname] = live_cidrs
             if live_cidrs != cidrs_raw:
-                notes.append(tr('⚠ ingress/{0} 의 live inbound-cidrs ({1})가 helm values 와 다릅니다 — kubectl 패치 드리프트. 라이브 값으로 캡처합니다', '⚠ live inbound-cidrs ({1}) in ingress/{0} are different from helm values \u200b\u200b— kubectl patch drift. Capture with live values', iname, live_cidrs))
+                notes.append(tr('⚠ ingress/{0} 의 live inbound-cidrs ({1})가 helm values 와 다릅니다 — kubectl 패치 드리프트. 라이브 값으로 캡처합니다', '⚠ live inbound-cidrs ({1}) in ingress/{0} are different from helm values — kubectl patch drift. Capture with live values', iname, live_cidrs))
     # 시행 중인 값은 helm values 가 아니라 라이브 어노테이션이다 — live 가 더
     # 좁은 제한을 패치해 둔 경우 values 값 채택은 ALB 를 다시 연다.
     if live_cidr_map:
@@ -1296,7 +1296,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         declared = str(_val(v, key, "image", "tag"))
         live_tag = live_tags.get(svc, "")
         if live_tag and declared and live_tag != declared:
-            notes.append(tr('⚠ {0} 라이브 이미지 태그 {1} ≠ helm values {2} — 수동 set image 또는 stale release. 라이브 값으로 캡처', '⚠ {0} live image tag {1} ≠ helm values \u200b\u200b{2} — Manual set image or stale release. Capture with live values', svc, live_tag, declared))
+            notes.append(tr('⚠ {0} 라이브 이미지 태그 {1} ≠ helm values {2} — 수동 set image 또는 stale release. 라이브 값으로 캡처', '⚠ {0} live image tag {1} ≠ helm values {2} — Manual set image or stale release. Capture with live values', svc, live_tag, declared))
         elif live_tag and not declared and app_version and live_tag != app_version:
             notes.append(tr('⚠ {0} 라이브 이미지 태그 {1} ≠ 차트 appVersion {2} 폴백 — 수동 set image 추정. 라이브 값으로 캡처', '⚠ {0} Live image tag {1} ≠ Chart appVersion {2} Fallback — Manual set image estimation. Capture with live values', svc, live_tag, app_version))
         # 캡처는 현재 상태 기준 — 라이브 > values 명시 > 차트 폴백 순.
@@ -1485,7 +1485,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
             # output 을 못 읽으면 이 env_dir 이 정말 이 클러스터의 것인지 검증이
             # 안 된다 — 아래 블록이 같은 디렉토리의 backend/tfvars 를 읽어
             # 다른 env 의 tfstate·infra 값을 캡처본에 싣는 것을 차단한다.
-            notes.append(tr('{0} 의 terraform output 을 못 읽었습니다 — env_dir 검증이 불가하므로 tfstate_bucket/infra 등 terraform 유래 값은 기록하지 않습니다. env_dir 이 맞는지(init 여부) 확인 후 재캡처하거나 수동 입력하세요', 'The terraform output of {0} was not read — env_dir cannot be verified, so terraform-derived values \u200b\u200bsuch as tfstate_bucket/infra are not recorded. Check if env_dir is correct (init or not) and then recapture it or enter it manually.', env_dir))
+            notes.append(tr('{0} 의 terraform output 을 못 읽었습니다 — env_dir 검증이 불가하므로 tfstate_bucket/infra 등 terraform 유래 값은 기록하지 않습니다. env_dir 이 맞는지(init 여부) 확인 후 재캡처하거나 수동 입력하세요', 'The terraform output of {0} was not read — env_dir cannot be verified, so terraform-derived values such as tfstate_bucket/infra are not recorded. Check if env_dir is correct (init or not) and then recapture it or enter it manually.', env_dir))
             env_dir = None
     if "enabled" not in features["alerting"]:
         # eks 는 overlay 가 "켜기"만 소유하므로 미확인 시 키를 비워둔다 —
@@ -1544,7 +1544,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
             names = sorted(n for n in (
                 str(_dmap(i.get("metadata")).get("name") or "")
                 for i in es_items if isinstance(i, dict)) if n)
-            notes.append(tr('ESO ExternalSecret 감지: {0} — 시크릿 백엔드(SM) 값은 의도적으로 캡처하지 않습니다', 'ESO ExternalSecret detection: {0} — Secret backend (SM) values \u200b\u200bare intentionally not captured', ', '.join(names)))
+            notes.append(tr('ESO ExternalSecret 감지: {0} — 시크릿 백엔드(SM) 값은 의도적으로 캡처하지 않습니다', 'ESO ExternalSecret detection: {0} — Secret backend (SM) values are intentionally not captured', ', '.join(names)))
     except CaptureError:
         pass  # CRD 없음 = ESO 미사용
     cluster = str(outs.get("cluster_name") or "")
@@ -1578,9 +1578,9 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     if str(eso).lower() == "true":
         notes.append(tr('시크릿 경로: externalSecrets(ESO) 사용 중 — 채택 후 apply 도 이 전제가 유지돼야 합니다 (env values 가 공급)', 'Secret path: using externalSecrets (ESO) — after adoption, apply must also maintain this premise (supplied by env values)'))
     elif inline_secrets:
-        notes.append(tr('시크릿 경로: chart .Values.secrets 인라인 — env values 파일이 공급 중인지 확인하세요 (values 파일은 git 에 올리지 말 것)', "Secret path: chart .Values.secrets inline — make sure you are serving the env values \u200b\u200bfile (don't upload the values \u200b\u200bfile to git)"))
+        notes.append(tr('시크릿 경로: chart .Values.secrets 인라인 — env values 파일이 공급 중인지 확인하세요 (values 파일은 git 에 올리지 말 것)', "Secret path: chart .Values.secrets inline — make sure you are serving the env values file (don't upload the values file to git)"))
     else:
-        notes.append(tr('⚠️ 시크릿 공급 경로를 helm values 에서 못 읽었습니다 — externalSecrets/.Values.secrets 둘 다 비어 있으면 채택 후 apply 시 migration Job과 pod 가 기동하지 못합니다', '⚠️ The secret supply path was not read from helm values \u200b\u200b— if externalSecrets/.Values.secrets are both empty, the migration Job and pod will not start when applying after adoption.'))
+        notes.append(tr('⚠️ 시크릿 공급 경로를 helm values 에서 못 읽었습니다 — externalSecrets/.Values.secrets 둘 다 비어 있으면 채택 후 apply 시 migration Job과 pod 가 기동하지 못합니다', '⚠️ The secret supply path was not read from helm values — if externalSecrets/.Values.secrets are both empty, the migration Job and pod will not start when applying after adoption.'))
 
     # ── deploy 용량 — 라이브 HPA/pool 역산. 실측이 밴드와 정확히 일치하면
     #    capacity_tier(의도 선언)로, 아니면 명시 sizing 으로 기록한다 ────────
@@ -1592,7 +1592,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     # 꺼둔 HPA 를 다시 켠다. 고정 replica 는 스키마가 표현 못 하므로 notes 만.
     asg_enabled = asc.get("enabled")
     if asg_enabled is False:
-        notes.append(tr('gatewayProxy.autoscaling.enabled=false — 고정 replica 운영으로 간주하고 sizing 을 기록하지 않습니다 (스키마에 HPA off 표현이 없습니다 — env values 가 소유)', 'gatewayProxy.autoscaling.enabled=false — Consider static replica operation and do not record sizing (there is no HPA off expression in the schema — env values \u200b\u200bare owned)'))
+        notes.append(tr('gatewayProxy.autoscaling.enabled=false — 고정 replica 운영으로 간주하고 sizing 을 기록하지 않습니다 (스키마에 HPA off 표현이 없습니다 — env values 가 소유)', 'gatewayProxy.autoscaling.enabled=false — Consider static replica operation and do not record sizing (there is no HPA off expression in the schema — env values are owned)'))
     else:
         for src, dst in (("minReplicas", "min_replicas"),
                          ("maxReplicas", "max_replicas")):
@@ -1726,7 +1726,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
                      and e.get("name") == "ADMIN_BRAND_NAME"), "")
                 if brand_val:
                     notes.append(
-                        tr('branding.name 을 라이브 deployment env 에서 읽었습니다 — helm values 기록이 없습니다 (비-helm 경로로 주입됐을 수 있습니다)', 'branding.name was read from a live deployment env — no helm values \u200b\u200brecorded (possibly injected by a non-helm path)'))
+                        tr('branding.name 을 라이브 deployment env 에서 읽었습니다 — helm values 기록이 없습니다 (비-helm 경로로 주입됐을 수 있습니다)', 'branding.name was read from a live deployment env — no helm values recorded (possibly injected by a non-helm path)'))
             break
     _tv_eks = locals().get("tv") or {}
     if (_b := _branding(brand_val, _tv_eks.get("cognito_managed_login"))):
