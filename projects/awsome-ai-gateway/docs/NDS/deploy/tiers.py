@@ -302,34 +302,34 @@ def ecs_db_budget(cfg) -> dict:
 # pool_size 는 워커 프로세스당 — 노드 최대 = pool × WORKERS(2) × max_replicas.
 EKS_CAPACITY_TIERS: dict[str, dict] = {
     "500": {
-        "users": "~500명",
+        "users": tr("~500명", "~500 users"),
         "gateway-proxy": {"min_replicas": 1, "max_replicas": 3},
         "redis": {"pool_size": 150},
-        "note": "슬롯 점유 ~15% — replicas 는 용량이 아니라 HA 용도",
+        "note": tr("슬롯 점유 ~15% — replicas 는 용량이 아니라 HA 용도", "~15% slot utilization — replicas are for HA, not capacity"),
     },
     "1000": {
-        "users": "~1,000명",
+        "users": tr("~1,000명", "~1,000 users"),
         "gateway-proxy": {"min_replicas": 2, "max_replicas": 5},
         "redis": {"pool_size": 150},
-        "note": "1pod 슬롯 ~30% — min2 는 HA+롤아웃 버스트 여유",
+        "note": tr("1pod 슬롯 ~30% — min2 는 HA+롤아웃 버스트 여유", "~30% slot utilization per pod — min 2 provides HA and rollout burst headroom"),
     },
     "3000": {
-        "users": "~3,000명",
+        "users": tr("~3,000명", "~3,000 users"),
         "gateway-proxy": {"min_replicas": 3, "max_replicas": 6},
         "redis": {"pool_size": 150},
-        "note": "정상 2pod 가동(슬롯 44%) — min3 는 배포 중 1pod 결손 수용",
+        "note": tr("정상 2pod 가동(슬롯 44%) — min3 는 배포 중 1pod 결손 수용", "Normally 2 pods running (44% slots) — min 3 tolerates losing 1 pod during rollout"),
     },
     "6000": {
-        "users": "~6,000명",
+        "users": tr("~6,000명", "~6,000 users"),
         "gateway-proxy": {"min_replicas": 4, "max_replicas": 8},
         "redis": {"pool_size": 150},
-        "note": "정상 3pod(슬롯 59%) — Redis 커넥션 150×2×8=2,400",
+        "note": tr("정상 3pod(슬롯 59%) — Redis 커넥션 150×2×8=2,400", "Normally 3 pods (59% slots) — Redis connections 150×2×8=2,400"),
     },
     "6000+": {
-        "users": "~10,000명 이상",
+        "users": tr("~10,000명 이상", "~10,000+ users"),
         "gateway-proxy": {"min_replicas": 6, "max_replicas": 15},
         "redis": {"pool_size": 150},
-        "note": "정상 5pod — 이 밴드부터 ElastiCache 노드는 t4g.medium+ 검토",
+        "note": tr("정상 5pod — 이 밴드부터 ElastiCache 노드는 t4g.medium+ 검토", "Normally 5 pods — consider ElastiCache t4g.medium+ nodes from this band"),
     },
 }
 

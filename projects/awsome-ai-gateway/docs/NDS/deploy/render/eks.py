@@ -438,10 +438,12 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
                          (("gateway", "gateway"), ("admin_ui", "admin"),
                           ("admin_api", "admin-api"))
                          if k not in cfg.domain.hosts]
-            note = ("ingress host 를 domain.hosts 선언값으로 씁니다 — live 와 "
-                    "다르면 URL 이 바뀌므로 클라이언트 재안내가 필요합니다.")
+            note = tr("ingress host 를 domain.hosts 선언값으로 씁니다 — live 와 "
+                      "다르면 URL 이 바뀌므로 클라이언트 재안내가 필요합니다.",
+                      "Using the declared domain.hosts ingress hosts — if they differ from live, "
+                      "URLs change and clients must be notified.")
             if fallbacks:
-                note += f" 미선언 키는 파생 호스트로 채워집니다: {', '.join(fallbacks)}"
+                note += tr(" 미선언 키는 파생 호스트로 채워집니다: {0}", " Undeclared keys are filled with derived hosts: {0}", ', '.join(fallbacks))
             notes.append(note)
         else:
             notes.append(tr('ingress host 를 gateway./admin./admin-api.{0} 네이밍으로 씁니다 — 기존 host(gateway-dev.* 등)와 다르면 URL 이 바뀌므로 클라이언트 재안내가 필요합니다.', 'Use the ingress host name gateway./admin./admin-api.{0} — If it is different from the existing host (gateway-dev.*, etc.), the URL will change and the client will need to be re-guided.', cfg.domain.name))

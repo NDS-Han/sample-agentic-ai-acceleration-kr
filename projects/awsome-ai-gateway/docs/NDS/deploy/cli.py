@@ -82,9 +82,9 @@ def _load_config(args):
         captured = sorted(path.parent.glob("gateway.captured-*.yaml"))
         hint = ""
         if captured:
-            hint = ("\n캡처본이 있습니다 — 채택하거나 바로 쓸 수 있습니다:\n"
+            hint = (tr("\n캡처본이 있습니다 — 채택하거나 바로 쓸 수 있습니다:\n", "\nCaptured files exist — adopt one or use it directly:\n")
                     + "\n".join(f"  ./deploy validate --config {c}" for c in captured[:3])
-                    + f"\n  cp {captured[0]} {path}   # 채택")
+                    + tr("\n  cp {0} {1}   # 채택", "\n  cp {0} {1}   # adopt", captured[0], path))
         console.print(tr('[red]{0} 가 없습니다.\n새 배포: ./deploy init   |   기존 배포 온보딩: ./deploy doctor --capture', 'There is no [red]{0}.\nNew deployment: ./deploy init |   Onboarding an existing deployment: ./deploy doctor --capture', path)
                       + hint)
         raise SystemExit(1)
@@ -1303,7 +1303,7 @@ def _teardown_eks(cfg: schema.GatewayConfig, args) -> int:
         console.print(tr('[red]terraform env 디렉토리가 없습니다: {0} — 인프라 삭제는 해당 env 디렉토리에서 terraform destroy 하십시오', '[red]terraform env directory does not exist: {0} — To delete infrastructure, run terraform destroy in the env directory', meta.get('env_dir') or '(deploy.yaml 에 미기록)'))
         return 1
 
-    lines = [f"삭제: helm release '{meta['release']}' (ns={meta['namespace']}) — 게이트웨이 앱"]
+    lines = [tr("삭제: helm release '{0}' (ns={1}) — 게이트웨이 앱", "Delete: helm release '{0}' (ns={1}) — gateway app", meta['release'], meta['namespace'])]
     if cfg.features.web_search:
         lines.append(tr('+ AgentCore WebSearch Gateway(us-east-1) — helm/terraform 관리 밖의 프로비저닝 리소스', '+ AgentCore WebSearch Gateway (us-east-1) — Provisioning resources outside of helm/terraform management'))
     if cfg.features.pricing_lambda:
@@ -1712,7 +1712,7 @@ def _detect_gen_dir(args) -> tuple[Path, str]:
                 choices=[d.name for d in found]).ask())
             return GEN_ROOT / pick, pick
     from .capture import CaptureError
-    hint = "\n".join(f"    --gen-dir {d}" for d in found) or "    (gen/ 에 산출물 없음)"
+    hint = "\n".join(f"    --gen-dir {d}" for d in found) or tr("    (gen/ 에 산출물 없음)", "    (no artifacts in gen/)")
     raise CaptureError(
         tr('캡처 대상이 여러 개이거나 없습니다 — 대상을 지정하세요:\n', 'Multiple or no capture targets — please specify targets:\n') + hint +
         tr('\n  EKS 배포: --target eks [--namespace --release --context]\n  이 도구로 만들지 않은 배포는 --gen-dir <compose 파일이 있는 디렉토리>', '\n  EKS deployment: --target eks [--namespace --release --context]\n  For deployments not created with this tool, --gen-dir <directory containing the compose files>'))
@@ -1891,12 +1891,17 @@ def cmd_capture(args) -> int:
         rel = out_path.relative_to(REPO_ROOT) if out_path.is_relative_to(REPO_ROOT) else out_path
         rel_cfg = cfg_path.relative_to(REPO_ROOT) if cfg_path.is_relative_to(REPO_ROOT) else cfg_path
         adopt_step = (
-            f"  2. 채택 — ⚠ 캡처본에 없는 yaml 전용 키가 {len(dropped)}개 있습니다 (위 notes).\n"
-            f"       cp 전 복원하거나 --interactive 로 병합 채택하세요\n"
-            f"       cp {rel} {rel_cfg}\n"
+            tr("  2. 채택 — ⚠ 캡처본에 없는 yaml 전용 키가 {0}개 있습니다 (위 notes).\n"
+               "       cp 전 복원하거나 --interactive 로 병합 채택하세요\n"
+               "       cp {1} {2}\n",
+               "  2. Adopt — ⚠ the capture is missing {0} yaml-only keys (see notes above).\n"
+               "       Restore them before cp, or merge them with --interactive\n"
+               "       cp {1} {2}\n", len(dropped), rel, rel_cfg)
             if dropped else
-            f"  2. 채택 — gateway.yaml 로 승격하거나 --config 로 바로 사용\n"
-            f"       cp {rel} {rel_cfg}\n")
+            tr("  2. 채택 — gateway.yaml 로 승격하거나 --config 로 바로 사용\n"
+               "       cp {0} {1}\n",
+               "  2. Adopt — promote it to gateway.yaml or use it directly with --config\n"
+               "       cp {0} {1}\n", rel, rel_cfg))
         console.print(Panel(
             tr('[bold]다음 단계[/bold]\n  1. 검토 — 위 notes 의 빈칸/주의사항을 채우세요\n       vi {0}\n', '[bold]Next steps[/bold]\n  1. Review — Fill in the blanks/notes in the notes above\n       vi {0}\n', rel)
             + adopt_step +

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import dataclasses
 import os
 import re
@@ -13,9 +14,10 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
+import yaml
 
 from deploy import schema
-from deploy.render import compose
+from deploy.render import compose, ecs, eks
 
 NDS_ROOT = Path(__file__).resolve().parents[2]
 HANGUL = re.compile(r"[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]")
@@ -115,68 +117,323 @@ def test_doctor_missing_artifacts_are_english(monkeypatch):
     assert not HANGUL.search(text)
 
 
+
+_GENERATED_ENV_KEYS = (
+    "POSTGRES_PASSWORD", "NEXTAUTH_SECRET", "INTERNAL_API_TOKEN",
+    "VIRTUAL_KEY_ENCRYPTION_KEY", "GF_SECURITY_ADMIN_PASSWORD",
+)
+
+
+def _deep_update(doc: dict, patch: dict) -> dict:
+    out = copy.deepcopy(doc)
+    for key, value in patch.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _deep_update(out[key], value)
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+def _snapshot_tree(root: Path) -> dict[str, bytes]:
+    snap: dict[str, bytes] = {}
+    generated_re = re.compile(
+        rb"(?m)^(" + b"|".join(k.encode() for k in _GENERATED_ENV_KEYS) + rb")=.*$")
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        # out_dir 경로와 무작위 생성 시크릿만 마스킹한다 — 나머지 모든 바이트는
+        # 언어와 무관하게 동일해야 한다.
+        data = data.replace(str(root).encode(), b"<OUT_DIR>")
+        if path.name == ".env":
+            data = generated_re.sub(rb"\1=<generated>", data)
+        snap[str(path.relative_to(root))] = data
+    return snap
+
+
+def _assert_language_invariant_render(cfg, tmp_path: Path, monkeypatch, render_fn) -> None:
+    from deploy import i18n
+
+    ko_dir = tmp_path / "ko"
+    en_dir = tmp_path / "en"
+    monkeypatch.setattr(i18n, "_LANG", "ko", raising=False)
+    render_fn(cfg, ko_dir)
+    monkeypatch.setattr(i18n, "_LANG", "en", raising=False)
+    render_fn(cfg, en_dir)
+    assert _snapshot_tree(en_dir) == _snapshot_tree(ko_dir)
+
+
+_VARIANT_PATCHES = (
+    {},
+    {"features": {"web_search": True}},
+    {"network": {"admin_internal": True}},
+    {"aws": {"allowed_roles": []}},
+)
+_VARIANT_IDS = ("base", "web-search", "admin-internal", "empty-allowed-roles")
+
+
+def _compose_doc() -> dict:
+    return {"version": 1, "env": "acme-i18n",
+            "aws": {"region": "ap-northeast-2", "account_id": "111122223333",
+                    "allowed_roles": ["role-a"]},
+            "deploy": {"target": "compose", "size_tier": "t0"}}
+
+
+def _ecs_doc() -> dict:
+    doc = _compose_doc()
+    doc["deploy"] = {"target": "ecs", "size_tier": "t1"}
+    doc["network"] = {"mode": "public", "allowed_cidrs": ["10.0.0.0/8"]}
+    doc["domain"] = {"mode": "none"}
+    doc["features"] = {"notifications": {"provider": "mock"}}
+    doc["images"] = {"tag": "v1"}
+    doc["clients"] = {"models_profile": "global"}
+    return doc
+
+
+def _eks_doc() -> dict:
+    doc = _compose_doc()
+    doc["aws"] = {"region": "ap-south-1", "allowed_roles": ["role-a"]}
+    doc["deploy"] = {"target": "eks", "size_tier": "t3"}
+    doc["network"] = {"mode": "public", "allowed_cidrs": ["10.0.0.0/8"]}
+    doc["domain"] = {"mode": "route53-acm", "name": "gw.example.com"}
+    doc["features"] = {"notifications": {"provider": "ses", "ses_from": "ops@x.io"}}
+    doc["images"] = {"tag": "1.0.170"}
+    doc["clients"] = {"models_profile": "global"}
+    doc["oidc"] = {"issuer_url": "https://cognito-idp.ap-south-1.amazonaws.com/ap-x",
+                   "client_id": "cid",
+                   "authorize_url": "https://a/oauth2/authorize",
+                   "token_url": "https://a/oauth2/token"}
+    return doc
+
+
+@pytest.mark.parametrize("patch", _VARIANT_PATCHES, ids=_VARIANT_IDS)
+def test_compose_render_tree_is_byte_identical_in_english(tmp_path, monkeypatch, patch):
+    cfg = schema.from_dict(_deep_update(_compose_doc(), patch))
+    _assert_language_invariant_render(cfg, tmp_path, monkeypatch, compose.render)
+
+
+@pytest.mark.parametrize("patch", _VARIANT_PATCHES, ids=_VARIANT_IDS)
+def test_ecs_render_tree_is_byte_identical_in_english(tmp_path, monkeypatch, patch):
+    cfg = schema.from_dict(_deep_update(_ecs_doc(), patch))
+    _assert_language_invariant_render(cfg, tmp_path, monkeypatch, ecs.render)
+
+
+@pytest.mark.parametrize("patch", _VARIANT_PATCHES, ids=_VARIANT_IDS)
+def test_eks_render_tree_is_byte_identical_in_english(tmp_path, monkeypatch, patch):
+    cfg = schema.from_dict(_deep_update(_eks_doc(), patch))
+    _assert_language_invariant_render(cfg, tmp_path, monkeypatch, eks.render)
+
+
+
+def _write_config(path: Path, doc: dict) -> Path:
+    path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True),
+                    encoding="utf-8")
+    return path
+
+
+def _run_cli_en(argv: list[str], capsys) -> tuple[int, str]:
+    from deploy import cli, i18n
+
+    try:
+        rc = cli.main(["--en", *argv])
+    finally:
+        i18n.set_language("ko")
+    out = capsys.readouterr()
+    return rc, out.out + out.err
+
+
+@pytest.mark.parametrize("target,doc_fn", (
+    ("compose", _compose_doc), ("ecs", _ecs_doc), ("eks", _eks_doc)))
+def test_en_render_command_output_has_no_hangul(tmp_path, monkeypatch, capsys, target, doc_fn):
+    from deploy import cli
+
+    monkeypatch.setattr(cli, "GEN_ROOT", tmp_path / "gen")
+    cfg_path = _write_config(tmp_path / "gateway.yaml", doc_fn())
+    rc, text = _run_cli_en(["render", "--config", str(cfg_path)], capsys)
+    assert rc == 0
+    assert not HANGUL.search(text)
+
+
+@pytest.mark.parametrize("target,doc_fn", (
+    ("compose", _compose_doc), ("ecs", _ecs_doc), ("eks", _eks_doc)))
+def test_en_apply_plan_output_has_no_hangul(tmp_path, monkeypatch, capsys, target, doc_fn):
+    from deploy import cli, ecs_apply, eks_apply
+
+    monkeypatch.setattr(cli, "GEN_ROOT", tmp_path / "gen")
+    monkeypatch.setattr(ecs_apply, "terraform_plan", lambda *a, **k: None)
+    monkeypatch.setattr(eks_apply, "plan", lambda *a, **k: None)
+    cfg_path = _write_config(tmp_path / "gateway.yaml", doc_fn())
+    rc, text = _run_cli_en(["apply", "--plan", "--config", str(cfg_path)], capsys)
+    assert rc == 0
+    assert not HANGUL.search(text)
+
+
+def test_en_doctor_ecs_mocked_aws_output_has_no_hangul(tmp_path, monkeypatch, capsys):
+    import subprocess
+    from deploy import cli, doctor
+
+    doc = _ecs_doc()
+    cfg_path = _write_config(tmp_path / "gateway.yaml", doc)
+    gen = tmp_path / "gen" / doc["env"] / "ecs"
+    gen.mkdir(parents=True)
+    (gen / "terraform.tfvars").write_text("environment = \"x\"\n")
+    (gen / "backend.hcl").write_text("bucket = \"x\"\n")
+    monkeypatch.setattr(cli, "GEN_ROOT", tmp_path / "gen")
+    monkeypatch.setattr(
+        doctor, "_aws",
+        lambda argv, region: subprocess.CompletedProcess(argv, 1, "", "expired token"))
+    rc, text = _run_cli_en(["doctor", "--config", str(cfg_path)], capsys)
+    assert rc == 1
+    assert not HANGUL.search(text)
+
+
+def test_en_doctor_eks_mocked_kubectl_output_has_no_hangul(tmp_path, monkeypatch, capsys):
+    import subprocess
+    from deploy import cli, doctor
+
+    doc = _eks_doc()
+    cfg_path = _write_config(tmp_path / "gateway.yaml", doc)
+    gen = tmp_path / "gen" / doc["env"] / "eks"
+    gen.mkdir(parents=True)
+    (gen / "deploy.yaml").write_text(
+        "release: llm-gateway\nnamespace: llm-gateway\nenv_dir: missing-env\n")
+    monkeypatch.setattr(cli, "GEN_ROOT", tmp_path / "gen")
+    monkeypatch.setattr(
+        doctor, "_run",
+        lambda argv, **kw: subprocess.CompletedProcess(argv, 1, "", "connection refused"))
+    rc, text = _run_cli_en(["doctor", "--config", str(cfg_path)], capsys)
+    assert rc == 1
+    assert not HANGUL.search(text)
+
+
+def test_en_capture_output_has_no_hangul(tmp_path, monkeypatch, capsys):
+    from deploy import capture, cli
+
+    cfg_path = _write_config(tmp_path / "gateway.yaml", _compose_doc())
+    out_path = tmp_path / "capture.yaml"
+
+    def fake_capture(out_dir, unknown):
+        return _compose_doc(), []
+
+    monkeypatch.setattr(capture, "capture_compose", fake_capture)
+    monkeypatch.setattr(cli, "GEN_ROOT", tmp_path / "gen")
+    gen = tmp_path / "gen" / "capture-compose"
+    gen.mkdir(parents=True)
+    (gen / "docker-compose.yml").write_text("services: {}\n")
+    rc, text = _run_cli_en([
+        "doctor", "--capture", "--target", "compose", "--gen-dir", str(gen),
+        "--config", str(cfg_path), "--out", str(out_path)], capsys)
+    assert rc == 0
+    assert not HANGUL.search(text)
+
+
+def test_en_teardown_panel_with_mocked_confirmation_has_no_hangul(tmp_path, monkeypatch, capsys):
+    from deploy import cli
+
+    doc = _compose_doc()
+    cfg_path = _write_config(tmp_path / "gateway.yaml", doc)
+    out = tmp_path / "gen" / doc["env"]
+    out.mkdir(parents=True)
+    (out / "docker-compose.yml").write_text("services: {}\n")
+    (out / ".env").write_text("POSTGRES_PASSWORD=x\n")
+    monkeypatch.setattr(cli, "GEN_ROOT", tmp_path / "gen")
+    monkeypatch.setattr(cli, "_confirm_destroy", lambda env, args: False)
+    rc, text = _run_cli_en(["teardown", "--config", str(cfg_path)], capsys)
+    assert rc == 130
+    assert not HANGUL.search(text)
+
+
 def _literal_strings(expr: ast.AST) -> list[ast.Constant | ast.JoinedStr]:
     return [n for n in ast.walk(expr)
             if (isinstance(n, ast.Constant) and isinstance(n.value, str))
             or isinstance(n, ast.JoinedStr)]
 
 
-def _inside_tr(tree: ast.AST, node: ast.AST) -> bool:
-    for parent in ast.walk(tree):
-        if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name) and parent.func.id == "tr":
-            if any(child is node for child in ast.walk(parent)):
-                return True
+def _parent_map(tree: ast.AST) -> dict[ast.AST, ast.AST]:
+    return {child: parent for parent in ast.walk(tree)
+            for child in ast.iter_child_nodes(parent)}
+
+
+def _inside_tr_fast(parents: dict[ast.AST, ast.AST], node: ast.AST) -> bool:
+    cur = node
+    while cur in parents:
+        cur = parents[cur]
+        if isinstance(cur, ast.Call) and isinstance(cur.func, ast.Name) and cur.func.id == "tr":
+            return True
     return False
 
 
-def _call_name(fn: ast.AST) -> str:
-    parts = []
-    while isinstance(fn, ast.Attribute):
-        parts.append(fn.attr)
-        fn = fn.value
-    if isinstance(fn, ast.Name):
-        parts.append(fn.id)
-    return ".".join(reversed(parts))
+def _docstring_nodes(tree: ast.AST) -> set[int]:
+    out: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, (ast.Constant, ast.JoinedStr)):
+                out.add(id(first.value))
+    return out
 
 
-def test_no_untranslated_hangul_in_output_call_literals():
-    """print/log/input/argparse/raise 직접 인자의 한글 literal 은 전부 tr() 여야 한다.
+def _top_string_nodes(tree: ast.AST) -> list[ast.Constant | ast.JoinedStr]:
+    parents = _parent_map(tree)
+    out: list[ast.Constant | ast.JoinedStr] = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Constant, ast.JoinedStr)):
+            if isinstance(node, ast.Constant) and isinstance(parents.get(node), ast.JoinedStr):
+                continue
+            out.append(node)
+    return out
 
-    생성물 본문(write_text/f.write/_atomic_write/re.sub 에 넘기는 값)과
-    regex/내부 상태 토큰은 화면 문자열이 아니라서 이 검사의 대상이 아니다.
+
+def _is_allowed_hangul_literal(path: Path, text: str) -> bool:
+    """생성물 본문/내부 토큰만 예외 — 화면 출력은 예외 없이 tr() 여야 한다."""
+    stripped = text.lstrip()
+    generated = (
+        stripped.startswith("#")
+        or "generated by" in stripped
+        or stripped.startswith("cognito_groups =")
+        or stripped.startswith("\\g<1>")
+        or stripped.startswith("치환을 못 했습니다")
+    )
+    capture_yaml_comments = path.name == "cli.py" and (
+        stripped.startswith("캡처된 ")
+        or stripped.startswith("terraform env 디렉토리")
+        or stripped.startswith("eks 용량 밴드")
+        or stripped.startswith("capacity_tier 프리셋")
+        or stripped.startswith("allowedAwsAccounts")
+        or stripped.startswith("서비스별 핀")
+        or stripped.startswith("admin-ui 사이드바")
+        or stripped.startswith("라이브 EKS 버전")
+        or stripped.startswith("⚠ 0.0.0.0/0")
+    )
+    internal_tokens = stripped in {
+        "미배포", "조회 실패", "미생성", "존재", "미부여", "부여됨",
+        "예", "ㅇ", "문자열",
+    }
+    return generated or capture_yaml_comments or internal_tokens
+
+
+def test_no_untranslated_hangul_screen_strings_including_concatenation_and_assignments():
+    """print 여부와 무관하게 화면으로 흐를 수 있는 한글 literal 을 전부 잡는다.
+
+    AST 의 Constant/JoinedStr 을 직접 보기 때문에 BinOp 연결, AugAssign,
+    변수에 먼저 대입한 문자열도 빠짐없이 검사한다. 예외는 generated artifact
+    (compose/tfvars/helm/capture yaml 주석 — SPEC 상 한국어 유지)과 로직 비교용
+    내부 토큰/입력 답변뿐이다.
     """
-    roots = sorted((NDS_ROOT / "deploy").glob("*.py")) + sorted((NDS_ROOT / "deploy" / "render").glob("*.py"))
     offenders: list[str] = []
-    output_bases = {"print", "input", "add_argument", "add_parser", "ArgumentParser"}
-    output_suffixes = (".print", ".log", ".info", ".warning", ".error", ".critical", ".exception")
-    for path in roots:
-        if path.name == "i18n.py" or path.parent.name == "tests":
+    for path in _deploy_source_files():
+        if path.name == "i18n.py":
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            call = None
-            if isinstance(node, ast.Call):
-                name = _call_name(node.func)
-                base = name.rsplit(".", 1)[-1]
-                if base in output_bases or any(name.endswith(s) for s in output_suffixes):
-                    call = node
-            elif isinstance(node, ast.Raise):
-                if node.exc is not None:
-                    for lit in _literal_strings(node.exc):
-                        text = "".join(v.value for v in lit.values if isinstance(v, ast.Constant)) \
-                            if isinstance(lit, ast.JoinedStr) else lit.value
-                        if HANGUL.search(text) and not _inside_tr(tree, lit):
-                            offenders.append(f"{path}:{lit.lineno}: raise")
+        parents = _parent_map(tree)
+        docstrings = _docstring_nodes(tree)
+        for node in _top_string_nodes(tree):
+            if id(node) in docstrings or _inside_tr_fast(parents, node):
                 continue
-            if call is not None:
-                for arg in [*call.args, *(kw.value for kw in call.keywords)]:
-                    for lit in _literal_strings(arg):
-                        text = "".join(v.value for v in lit.values if isinstance(v, ast.Constant)) \
-                            if isinstance(lit, ast.JoinedStr) else lit.value
-                        if HANGUL.search(text) and not _inside_tr(tree, lit):
-                            offenders.append(f"{path}:{lit.lineno}: {_call_name(call.func)}")
+            text = _literal_text(node) or ""
+            if HANGUL.search(text) and not _is_allowed_hangul_literal(path, text):
+                offenders.append(f"{path}:{node.lineno}: {text[:100]!r}")
     assert offenders == []
-
 
 def _literal_text(node: ast.AST) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):

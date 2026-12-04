@@ -238,13 +238,15 @@ def _inspect_upgrade_plan(env_dir: Path, plan_path: Path,
     r = _run_quiet(["terraform", "show", "-json", str(plan_path)],
                    cwd=env_dir, timeout=120)
     if r.returncode != 0:
-        return ([f"terraform show -json 실패(rc={r.returncode}) — plan 검증 "
-                 "불가"], [], False)
+        return ([tr("terraform show -json 실패(rc={0}) — plan 검증 불가",
+                    "terraform show -json failed (rc={0}) — cannot validate the plan",
+                    r.returncode)], [], False)
     try:
         data = json.loads(r.stdout or "{}")
     except json.JSONDecodeError:
-        return (["terraform show -json 출력 파싱 실패 — plan 검증 불가"], [],
-                False)
+        return ([tr("terraform show -json 출력 파싱 실패 — plan 검증 불가",
+                    "failed to parse terraform show -json output — cannot validate the plan")],
+                [], False)
     bad: list[str] = []
     changes: list[str] = []
     bump = False

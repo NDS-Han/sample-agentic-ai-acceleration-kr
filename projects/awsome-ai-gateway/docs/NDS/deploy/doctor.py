@@ -856,7 +856,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
                 {c.strip() for c in str(cidr).split(",") if c.strip()}
                 != set(cfg.network.allowed_cidrs)):
             drifts.append(
-                f"inbound-cidrs={cidr or '(미설정 — 전체 개방)'}≠{want_cidrs}")
+                f"inbound-cidrs={cidr or tr('(미설정 — 전체 개방)', '(unset — fully open)')}≠{want_cidrs}")
         live_region = _d(live.get("aws")).get("region")
         if live_region and live_region != cfg.aws.region:
             drifts.append(f"aws.region={live_region}≠{cfg.aws.region}")
