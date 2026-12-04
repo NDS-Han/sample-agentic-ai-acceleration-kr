@@ -166,4 +166,4 @@ def reconcile(cfg, pool_id):
     updated = aws(["cognito-idp", "describe-user-pool", "--user-pool-id", pool_id])["UserPool"]
     if updated.get("LambdaConfig", {}).get("InboundFederation") != wanted:
         raise SystemExit(tr('Cognito Inbound Federation 연결 결과가 요청한 설정과 다릅니다.', 'Cognito Inbound Federation connection results are different from the requested settings.'))
-    print(tr('Cognito Inbound Federation: {0} 이메일 검증 연결 확인 · 중복 주소 {1}개 제외', 'Cognito Inbound Federation: Verify {0} email verification connection · Exclude {1} duplicate addresses', provider, len(excluded)))
+    print(tr('Cognito Inbound Federation: {0} 이메일 검증 연결 확인 · 중복 주소 {1}개 제외', 'Cognito Inbound Federation: {0} email verification connection confirmed · {1} duplicate addresses excluded', provider, len(excluded)))

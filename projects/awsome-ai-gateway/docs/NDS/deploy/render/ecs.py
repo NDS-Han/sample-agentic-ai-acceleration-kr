@@ -303,7 +303,7 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
     t_db_mode = "serverless" if t.db_mode == "rds-serverless" else "provisioned"
     if eff_db["mode"] != t_db_mode:
         notes.append(
-            tr('⚠ infra.db.mode={0} — tier 기본({1})과 다른 모드 전환은 리소스 재생성급 변경입니다. 기존 배포면 데이터 이관 절차를 먼저 확인하세요.', '⚠ infra.db.mode={0} — Switching to a mode different from the tier default ({1}) is a change in resource regeneration rate. If you have an existing deployment, check the data transfer procedure first.', eff_db['mode'], t_db_mode))
+            tr('⚠ infra.db.mode={0} — tier 기본({1})과 다른 모드 전환은 리소스 재생성급 변경입니다. 기존 배포면 데이터 이관 절차를 먼저 확인하세요.', '⚠ infra.db.mode={0} — switching to a mode other than the tier default ({1}) is a resource-recreating change. For an existing deployment, check the data migration procedure first.', eff_db['mode'], t_db_mode))
     ic = cfg.infra.cache
     if cfg.infra.db.min_acu is not None or cfg.infra.db.max_acu is not None or \
             cfg.infra.db.instance_class or cfg.infra.db.mode or ic.mode or \
@@ -320,10 +320,10 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
             tr('CLI 로그인(STS 경로): aws.allowed_roles 가 비어 있어 allowed_iam_roles=[] 으로 렌더했습니다 — gateway-cli 로그인이 fail-closed(403)로 전부 거부됩니다. 쓰려면 gateway.yaml 의 aws.allowed_roles 를 채우세요.', 'CLI login (STS path): aws.allowed_roles is empty, rendering allowed_iam_roles=[] — gateway-cli login is completely rejected with fail-closed (403). To use it, fill in aws.allowed_roles in gateway.yaml .'))
     if cfg.features.web_search:
         notes.append(
-            tr('web_search: apply 시 AgentCore Gateway(us-east-1)를 멱등 프로비저닝하고 URL 을 agentcore_gateway_url 로 tfvars 에 기록합니다 — boto3 필요. routing_profiles.web_search_enabled DB 행은 별도로 필요합니다(admin-ui /models).', 'When web_search: apply, provision an AgentCore Gateway (us-east-1) idempotently and write the URL to tfvars as agentcore_gateway_url — boto3 required. The routing_profiles.web_search_enabled DB line is required separately (admin-ui /models).'))
+            tr('web_search: apply 시 AgentCore Gateway(us-east-1)를 멱등 프로비저닝하고 URL 을 agentcore_gateway_url 로 tfvars 에 기록합니다 — boto3 필요. routing_profiles.web_search_enabled DB 행은 별도로 필요합니다(admin-ui /models).', 'web_search: apply idempotently provisions an AgentCore Gateway (us-east-1) and writes the URL to tfvars as agentcore_gateway_url — boto3 required. A routing_profiles.web_search_enabled DB row is also required (admin-ui /models).'))
     if cfg.features.pricing_lambda:
         notes.append(
-            tr('pricing_lambda: apply 가 role+함수를 boto3 로 멱등 보장하고 litellm_pricing_lambda tfvars 로 task env·invoke 권한을 엽니다 — 함수 삭제만 terraform 범위 밖입니다 (teardown 이 별도 정리).', 'pricing_lambda: apply ensures role+function idempotency with boto3 and litellm_pricing_lambda opens task env·invoke permissions with tfvars — only function deletion is out of terraform scope (teardown is cleaned up separately).'))
+            tr('pricing_lambda: apply 가 role+함수를 boto3 로 멱등 보장하고 litellm_pricing_lambda tfvars 로 task env·invoke 권한을 엽니다 — 함수 삭제만 terraform 범위 밖입니다 (teardown 이 별도 정리).', 'pricing_lambda: apply idempotently ensures the role+function with boto3, and the litellm_pricing_lambda tfvar enables the task env and invoke permission — only function deletion is outside terraform (teardown handles it separately).'))
     if cfg.features.bi_insight:
         notes.append(
             tr('bi_insight: apply 가 enable_chat_agent/db_tools tfvars 로 module.agentcore_runtime+chat-reader-pw task def 를 만들고 provision_agentcore_chatagent.py 로 Runtime·비밀번호를 멱등 동기화합니다 — ARN 은 agentcore_runtime_arn tfvars 로 기록됩니다 (boto3 agentcore/ecs/secretsmanager 권한 필요. Runtime 리전은 ECR 과 같아야 하므로 CHAT_AGENT_REGION 을 배포 리전과 정렬하십시오).', 'bi_insight: apply creates module.agentcore_runtime+chat-reader-pw task def with enable_chat_agent/db_tools tfvars and idempotent synchronize Runtime/password with provision_agentcore_chatagent.py — ARN is written as agentcore_runtime_arn tfvars (requires boto3 agentcore/ecs/secretsmanager permission. Runtime region must be the same as ECR, so align CHAT_AGENT_REGION with your deployment region).'))

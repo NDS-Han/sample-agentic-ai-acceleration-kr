@@ -231,7 +231,7 @@ def ensure_runtime_arn(repo_root: Path, outs: dict, meta: dict | None = None,
     ECS_REGION) — eks 경로는 넘기지 않는다."""
     arn = status_arn(repo_root, outs, env_name=env_name, region=region)
     if not arn:
-        print(tr('bi_insight: AgentCore Runtime 이 없어 프로비저닝합니다 (region={0}, name={1})', 'bi_insight: Provisioning without AgentCore Runtime (region={0}, name={1})', resolved_region(region), _agent_name(outs, env_name)),
+        print(tr('bi_insight: AgentCore Runtime 이 없어 프로비저닝합니다 (region={0}, name={1})', 'bi_insight: AgentCore Runtime does not exist, provisioning it (region={0}, name={1})', resolved_region(region), _agent_name(outs, env_name)),
               file=sys.stderr)
     r = _run(repo_root, "deploy", outs, meta=meta,
              migration_image=migration_image, context=context, extras=extras,

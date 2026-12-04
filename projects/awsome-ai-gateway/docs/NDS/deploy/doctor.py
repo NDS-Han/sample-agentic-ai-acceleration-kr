@@ -64,7 +64,7 @@ def _run(argv: list[str], cwd: Path | None = None, timeout: int = 60) -> subproc
     try:
         return subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout)
     except FileNotFoundError:
-        return subprocess.CompletedProcess(argv, 127, "", tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0} Command not found — Need to check installation/PATH', argv[0]))
+        return subprocess.CompletedProcess(argv, 127, "", tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0}: command not found — check installation/PATH', argv[0]))
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(argv, 124, "", tr('{0} 응답 없음({1}s)', '{0} No response ({1}s)', argv[0], timeout))
 
@@ -85,7 +85,7 @@ def check_compose(cfg: GatewayConfig, out_dir: Path) -> DoctorReport:
     if missing:
         rep.add("HIGH", "secrets", tr('.env 에 빈 필수 키: {0}', 'Empty required key in .env: {0}', ', '.join(missing)))
     else:
-        rep.add("OK", "secrets", tr('필수 시크릿 존재', 'Essential Secret Existence'))
+        rep.add("OK", "secrets", tr('필수 시크릿 존재', 'Required secrets present'))
     if env.get("VIRTUAL_KEY_ENCRYPTION_KEY", "").startswith("0" * 20):
         rep.add("HIGH", "secrets", tr('VIRTUAL_KEY_ENCRYPTION_KEY 가 placeholder(전부 0)', 'VIRTUAL_KEY_ENCRYPTION_KEY is placeholder (all 0)'))
 
@@ -159,7 +159,7 @@ def check_compose(cfg: GatewayConfig, out_dir: Path) -> DoctorReport:
             exp = (tr(" (기대 {0})", " (expected {0})", expected) if expected else tr(" (repo versions 조회 불가)", " (repo versions unavailable)"))
             rep.add("HIGH", "migration", f"alembic head = {head}{exp}")
         else:
-            rep.add("WARN", "migration", tr('alembic_version 행 없음 — migration 미실행?', 'No alembic_version line — migration not running?'))
+            rep.add("WARN", "migration", tr('alembic_version 행 없음 — migration 미실행?', 'No alembic_version row — migration never ran?'))
     else:
         rep.add("WARN", "migration", tr('psql 실패: {0}', 'psql failed: {0}', r.stderr.strip()[:120]))
 
@@ -261,19 +261,19 @@ def check_ecs(cfg: GatewayConfig, gen_dir: Path, repo_root: Path) -> DoctorRepor
             # init 실패 상태로 plan/output 을 읽으면 이전 init 한 env 의
             # 캐시 backend 로 다른 env 의 건강을 보고한다 — 여기서 중단
             rep.add("WARN", "drift",
-                    tr('terraform init 실패 — stale backend 로 다른 env 를 볼 수 있으므로 나머지 점검 생략: {0}', 'terraform init fails — stale backend can see other envs, so skip the remaining checks: {0}', ini.stderr.strip()[:150]))
+                    tr('terraform init 실패 — stale backend 로 다른 env 를 볼 수 있으므로 나머지 점검 생략: {0}', 'terraform init failed — a stale backend may point at another env, so the remaining checks are skipped: {0}', ini.stderr.strip()[:150]))
             return rep
     # 읽기 전용 점검이 state lock 을 잡으면 운영 apply 와 충돌한다
     r = _run(["terraform", "plan", "-detailed-exitcode", "-input=false",
               "-no-color", "-lock=false", f"-var-file={var_file}"],
              cwd=env_dir, timeout=300)
     if r.returncode == 0:
-        rep.add("OK", "drift", tr('terraform plan no-op — gateway.yaml 과 라이브 인프라 일치', 'terraform plan no-op — Match gateway.yaml with live infrastructure'))
+        rep.add("OK", "drift", tr('terraform plan no-op — gateway.yaml 과 라이브 인프라 일치', 'terraform plan no-op — gateway.yaml matches live infrastructure'))
     elif r.returncode == 2:
         # diff 가 있으면 요약만 — 전체 plan 출력은 너무 김
         changed = [ln for ln in r.stdout.splitlines()
                    if ln.startswith(("  # ", "Plan:"))][-5:]
-        rep.add("WARN", "drift", tr('인프라 드리프트 감지 — ', 'Infrastructure drift detection — ') + " / ".join(changed)[:200])
+        rep.add("WARN", "drift", tr('인프라 드리프트 감지 — ', 'Infrastructure drift detected — ') + " / ".join(changed)[:200])
     else:
         rep.add("WARN", "drift",
                 tr('terraform plan 실행 불가(init 필요?): {0}', 'terraform plan cannot run (init required?): {0}', r.stderr.strip()[:150]))
@@ -498,10 +498,10 @@ def _check_cluster_version(rep: DoctorReport, meta: dict, repo_root: Path,
         rep.add("OK", "k8s-version", tr('클러스터 {0} = tfvars 선언', 'Cluster {0} = tfvars declaration', live))
     elif _minor_tuple(declared) < _minor_tuple(live):
         rep.add("HIGH", "k8s-version",
-                tr('라이브 {0} > tfvars 선언 {1} — 다음 terraform apply 가 다운그레이드를 시도해 막힙니다. tfvars 의 eks_cluster_version 을 {2} 로 올리고 eks_addon_versions 도 그 버전용으로 갱신하세요', 'live {0} > tfvars declaration {1} — the following terraform apply attempts a downgrade and is blocked. Raise the eks_cluster_version of tfvars to {2} and update eks_addon_versions for that version as well.', live, declared, live))
+                tr('라이브 {0} > tfvars 선언 {1} — 다음 terraform apply 가 다운그레이드를 시도해 막힙니다. tfvars 의 eks_cluster_version 을 {2} 로 올리고 eks_addon_versions 도 그 버전용으로 갱신하세요', 'live {0} > tfvars declaration {1} — the next terraform apply would attempt a downgrade and be blocked. Raise eks_cluster_version in tfvars to {2} and update eks_addon_versions for that version as well.', live, declared, live))
     else:
         rep.add("WARN", "k8s-version",
-                tr('라이브 {0} < tfvars 선언 {1} — 다음 terraform apply 가 컨트롤플레인 업그레이드를 수행합니다 (의도된 홉이면 진행)', 'live {0} < tfvars declaration {1} — then terraform apply performs control plane upgrade (proceeds if this is the intended hop)', live, declared))
+                tr('라이브 {0} < tfvars 선언 {1} — 다음 terraform apply 가 컨트롤플레인 업그레이드를 수행합니다 (의도된 홉이면 진행)', 'live {0} < tfvars declaration {1} — the next terraform apply will upgrade the control plane (go ahead if this is the intended hop)', live, declared))
 
 
 def _check_saml_convergence(rep: DoctorReport, cfg: GatewayConfig,
@@ -532,7 +532,7 @@ def _check_saml_convergence(rep: DoctorReport, cfg: GatewayConfig,
     missing = [n for n in declared if n not in present]
     if missing:
         rep.add("HIGH", "saml-idp",
-                tr('선언됐지만 풀에 없는 IdP: {0} — apply 미수렴. 콘솔 수동 등록분이면 terraform import 후 apply 필요', 'IdP declared but not in pool: {0} — apply not converged. If you manually register the console, you need to import terraform and then apply.', ', '.join(missing)))
+                tr('선언됐지만 풀에 없는 IdP: {0} — apply 미수렴. 콘솔 수동 등록분이면 terraform import 후 apply 필요', 'IdP declared but not in the pool: {0} — apply has not converged. If it was registered manually in the console, run terraform import, then apply.', ', '.join(missing)))
     r = _aws(["cognito-idp", "describe-user-pool-client",
               "--user-pool-id", pool_id, "--client-id", client_id,
               "--query", "UserPoolClient.SupportedIdentityProviders"],
@@ -583,7 +583,7 @@ def _check_saml_convergence(rep: DoctorReport, cfg: GatewayConfig,
                 mapped = ""
             if mapped != VERIFICATION_CLAIM:
                 rep.add("HIGH", "saml-email-verify",
-                        tr('{0} 의 email_verified 매핑이 검증 클레임과 다릅니다 (현재: {1}) — apply 필요. 이 상태면 로그인마다 email_verified 가 false 로 리셋됩니다', 'Email_verified mapping of {0} is different from verification claim (currently: {1}) — apply required. In this state, email_verified is reset to false at each login.', trusted, mapped or '없음'))
+                        tr('{0} 의 email_verified 매핑이 검증 클레임과 다릅니다 (현재: {1}) — apply 필요. 이 상태면 로그인마다 email_verified 가 false 로 리셋됩니다', 'The email_verified mapping of {0} differs from the verification claim (current: {1}) — apply required. In this state email_verified is reset to false on every login.', trusted, mapped or '없음'))
             else:
                 rep.add("OK", "saml-email-verify",
                         tr('{0} 이메일 검증 트리거·매핑 수렴', '{0} Email verification trigger/mapping convergence', trusted))
@@ -861,7 +861,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
         if live_region and live_region != cfg.aws.region:
             drifts.append(f"aws.region={live_region}≠{cfg.aws.region}")
         rep.add("WARN" if drifts else "OK", "drift",
-                "; ".join(drifts) if drifts else tr('관리 키가 release values 와 일치', 'Management key matches release values'))
+                "; ".join(drifts) if drifts else tr('관리 키가 release values 와 일치', 'Managed keys match release values'))
 
         # 5b. executor-inflight HPA 전제 — Pods 메트릭이 렌더됐는데 adapter 가
         #     서빙하지 못하면 <unknown> 이 된다. 부분 미보고는 HPA 가 감쇠
@@ -889,7 +889,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
                             tr('pods 메트릭 {0} 시리즈 서빙 중', 'Serving pods metric {0} series', len(items)))
                 else:
                     rep.add("WARN", "hpa-metrics",
-                            tr('메트릭 API는 있으나 시리즈 0 — collector k8sattributes/워커 시리즈 미도착', 'There is a metrics API, but series 0 — collector k8sattributes/Walker series not arrived'))
+                            tr('메트릭 API는 있으나 시리즈 0 — collector k8sattributes/워커 시리즈 미도착', 'Metrics API exists but has 0 series — collector k8sattributes/worker series not arriving yet'))
     else:
         rep.add("WARN", "drift",
                 tr('helm get values 실패 — 태그/CIDR/HPA drift 미검증: {0}', 'helm get values failed — tag/CIDR/HPA drift not verified: {0}', r.stderr.strip()[:150]))

@@ -160,7 +160,7 @@ def ensure(cfg, repo_root: Path, admin_role_arn: str = "",
                 AssumeRolePolicyDocument=TRUST,
                 Description="llm-gateway LiteLLM pricing catalog fetch proxy")
             iam.get_waiter("role_exists").wait(RoleName=name)
-            print(tr('pricing_lambda: role 생성 {0} (전파 대기)', 'pricing_lambda: Create role {0} (wait for propagation)', name), file=sys.stderr)
+            print(tr('pricing_lambda: role 생성 {0} (전파 대기)', 'pricing_lambda: created role {0} (waiting for propagation)', name), file=sys.stderr)
             import time
             time.sleep(10)   # role→lambda 전파 — ops 스크립트와 같은 10s
         had_policies = {p["PolicyArn"] for p in

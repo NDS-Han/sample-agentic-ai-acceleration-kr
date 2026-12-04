@@ -151,7 +151,7 @@ def push_images(cfg: GatewayConfig, outputs: dict, repo_root: Path) -> None:
         except (subprocess.TimeoutExpired, FileNotFoundError) as exc:
             raise SystemExit(tr('ecr describe-images 실행 실패: {0}', 'Failed to run ecr describe-images: {0}', exc))
         if chk.returncode == 0:
-            print(tr('ⓘ {0} — 이미 존재 (immutable repo) — push 건너뜀. 내용이 바뀌었으면 images.tag 를 올리세요', 'ⓘ {0} — Already exists (immutable repo) — Skip push. If the content has changed, upload images.tag', image), file=sys.stderr)
+            print(tr('ⓘ {0} — 이미 존재 (immutable repo) — push 건너뜀. 내용이 바뀌었으면 images.tag 를 올리세요', 'ⓘ {0} — already exists (immutable repo) — push skipped. If the content changed, bump images.tag', image), file=sys.stderr)
             continue
         try:
             p = subprocess.run(["docker", "push", image],
@@ -193,7 +193,7 @@ def wait_services(cfg: GatewayConfig, outputs: dict) -> None:
     if r.returncode != 0:
         # 타임아웃이 곧 실패는 아니다 — 느린 롤아웃이 뒤에서 완료될 수 있어
         # 아래 describe 로 실제 상태를 확인하고 판정한다
-        print(tr('⚠ services-stable 대기 시간 초과 — 배포 상태를 직접 확인합니다', '⚠ services-stable wait timeout — directly check the status of your deployment'),
+        print(tr('⚠ services-stable 대기 시간 초과 — 배포 상태를 직접 확인합니다', '⚠ services-stable wait timed out — checking deployment status directly'),
               file=sys.stderr)
     # circuit-breaker 롤백도 'stable' 로 보고된다 — primary 배포의
     # rolloutState 를 봐야 실패 배포를 성공으로 오인하지 않는다
@@ -358,7 +358,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
         human_bi = _human_declared_chat_agent(repo_root / ENV_DIR)
         if human_bi:
             if existing.get("agentcore_runtime_arn"):
-                print(tr('ⓘ enable_chat_agent=true 가 env tfvars 에 선언돼 있어 agentcore_runtime_arn 주입을 유지합니다', 'ⓘ enable_chat_agent=true is declared in env tfvars to maintain agentcore_runtime_arn injection.'),
+                print(tr('ⓘ enable_chat_agent=true 가 env tfvars 에 선언돼 있어 agentcore_runtime_arn 주입을 유지합니다', 'ⓘ enable_chat_agent=true is declared in env tfvars, so agentcore_runtime_arn injection is kept'),
                       file=sys.stderr)
         else:
             bi_prev_arn = existing.pop("agentcore_runtime_arn", "") or ""
@@ -385,7 +385,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
             # 못 하면 보수적으로 빼서 '이름만 있는 유령 주입'을 막는다.
             st = pricinglambda.status(cfg.aws.region, cfg.env)
             if st.get("function") not in ("미배포", "Failed"):
-                print(tr('⚠ pricing Lambda 보장 실패했지만 함수 존재/상태 불명 — 기존 주입을 유지합니다', '⚠ pricing Lambda guarantee fails but function exists/state unknown — preserves existing injection'), file=sys.stderr)
+                print(tr('⚠ pricing Lambda 보장 실패했지만 함수 존재/상태 불명 — 기존 주입을 유지합니다', "⚠ pricing Lambda ensure failed and the function's existence/state is unknown — keeping the existing injection"), file=sys.stderr)
             else:
                 existing.pop("litellm_pricing_lambda", None)
                 print(tr('⚠ pricing Lambda 보장 실패 — LITELLM_PRICING_LAMBDA 없이 진행합니다 (단가 조회는 503 graceful-off)', '⚠ Pricing Lambda guarantee failed — proceed without LITELLM_PRICING_LAMBDA (unit price inquiry is 503 graceful-off)'), file=sys.stderr)
@@ -419,7 +419,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
                  sname, "--region", cfg.aws.region, "--output", "json"],
                 capture_output=True, text=True, timeout=30)
         except (subprocess.TimeoutExpired, FileNotFoundError) as exc:
-            print(tr('⚠ {0} 삭제유예 확인 실패({1}) — plan 이 해당 시크릿 생성에서 멈출 수 있습니다', '⚠ {0} Deletion confirmation failed ({1}) — plan may stop at creating the secret', sname, exc), file=sys.stderr)
+            print(tr('⚠ {0} 삭제유예 확인 실패({1}) — plan 이 해당 시크릿 생성에서 멈출 수 있습니다', '⚠ {0}: failed to check pending-deletion state ({1}) — plan may stop at creating that secret', sname, exc), file=sys.stderr)
             continue
         if chk.returncode == 0:
             try:
@@ -519,7 +519,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
         existing.update(discovered)
         _save_extra_vars(gen_dir, existing)
         ecs_render.render(cfg, gen_dir, extra_vars=existing)
-        print(tr('동적 값 발견 — task-def env 반영을 위해 재적용...', 'Dynamic value discovery — reapply to reflect task-def env...'), file=sys.stderr)
+        print(tr('동적 값 발견 — task-def env 반영을 위해 재적용...', 'Dynamic values found — re-applying to update the task-def env...'), file=sys.stderr)
         outputs = terraform_apply(cfg, gen_dir, repo_root, bootstrap=False)
 
     wait_services(cfg, outputs)

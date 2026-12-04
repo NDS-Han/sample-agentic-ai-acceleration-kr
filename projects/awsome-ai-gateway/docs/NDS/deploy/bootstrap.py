@@ -56,7 +56,7 @@ def _run(argv: list[str], *, cwd: Path | None = None, env: dict | None = None,
         r = subprocess.run([str(a) for a in argv], cwd=cwd, env=env,
                            capture_output=capture, text=True)
     except FileNotFoundError:
-        raise SystemExit(tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0} Command not found — Need to check installation/PATH', argv[0]))
+        raise SystemExit(tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0}: command not found — check installation/PATH', argv[0]))
     if r.returncode != 0:
         if capture:
             print(r.stdout)
@@ -73,7 +73,7 @@ def _quiet(argv: list[str], *, input: str | None = None,
         return subprocess.run([str(a) for a in argv], capture_output=True,
                               text=True, input=input, timeout=timeout)
     except FileNotFoundError:
-        raise SystemExit(tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0} Command not found — Need to check installation/PATH', argv[0]))
+        raise SystemExit(tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0}: command not found — check installation/PATH', argv[0]))
     except subprocess.TimeoutExpired:
         raise SystemExit(tr('{0} 응답 없음({1}s) — 네트워크/자격증명 확인 필요', '{0} No response ({1}s) — Network/credential verification required', argv[0], timeout))
 
@@ -393,9 +393,9 @@ def scaffold_eks_env(cfg: GatewayConfig, repo_root: Path, region: str) -> Path:
         if src.exists():
             vals_dst.write_text(
                 _sanitize_copied_values(src.read_text(), region))
-            print(tr('ⓘ env values 도 {0} 에서 복사했습니다: {1}\n  dev 의 OIDC(enabled/issuerUrl)는 중화했습니다 — 신 env 의 Cognito 는 terraform output 이 apply 시 주입합니다.\n  adminBootstrap.emails 를 실제 운영자 이메일로 바꾸세요 — 그대로 두면 admin@example.com 사용자가 생성됩니다.', "ⓘ env values were also copied from {0}: {1}\n  dev's OIDC(enabled/issuerUrl) has been neutralized — new env's Cognito injects terraform output when applying.\n  Replace adminBootstrap.emails with your actual admin email — leaving it as is will create the user admin@example.com.", src.name, vals_dst.name),
+            print(tr('ⓘ env values 도 {0} 에서 복사했습니다: {1}\n  dev 의 OIDC(enabled/issuerUrl)는 중화했습니다 — 신 env 의 Cognito 는 terraform output 이 apply 시 주입합니다.\n  adminBootstrap.emails 를 실제 운영자 이메일로 바꾸세요 — 그대로 두면 admin@example.com 사용자가 생성됩니다.', "ⓘ env values were also copied from {0}: {1}\n  dev's OIDC (enabled/issuerUrl) has been neutralized — for the new env, apply injects Cognito settings from terraform output.\n  Replace adminBootstrap.emails with your real admin email — if left as is, the user admin@example.com is created.", src.name, vals_dst.name),
                   file=sys.stderr)
-    raise SystemExit(tr('{0} 생성 — tfvars 검토 후 bootstrap 재실행', 'Generate {0} — review tfvars and rerun bootstrap', target))
+    raise SystemExit(tr('{0} 생성 — tfvars 검토 후 bootstrap 재실행', 'Created {0} — review tfvars and re-run bootstrap', target))
 
 
 # ── 2. tfstate ────────────────────────────────────────────────────────────────
@@ -545,7 +545,7 @@ def env_apply(env_dir_path: Path, gen_dir: Path,
             missing = need - pinned
             if missing:
                 raise SystemExit(
-                    tr('ALB 알람이 state 에 있지만 {0} 이 없고 수동 고정({1})도 없습니다 — 이 apply 가 알람을 삭제합니다. 먼저 `deploy apply` 를 실행해 ALB dimension 을 발견·기록하거나, 수동 경로라면 env terraform.tfvars 에 alb_lb_dimensions/alb_target_groups 를 고정한 뒤 bootstrap 을 재실행하세요', 'The ALB alarm is in state, but there is no {0} and there is no manual fixation ({1}) — this apply clears the alarm. First, run `deploy apply` to discover and record the ALB dimension, or if you take the manual route, fix alb_lb_dimensions/alb_target_groups in env terraform.tfvars and rerun bootstrap.', alb_dims, ', '.join(sorted(missing))))
+                    tr('ALB 알람이 state 에 있지만 {0} 이 없고 수동 고정({1})도 없습니다 — 이 apply 가 알람을 삭제합니다. 먼저 `deploy apply` 를 실행해 ALB dimension 을 발견·기록하거나, 수동 경로라면 env terraform.tfvars 에 alb_lb_dimensions/alb_target_groups 를 고정한 뒤 bootstrap 을 재실행하세요', 'The ALB alarms are in state, but there is no {0} and no manual pin ({1}) — this apply deletes the alarms. First run `deploy apply` to discover and record the ALB dimensions, or on the manual path pin alb_lb_dimensions/alb_target_groups in env terraform.tfvars, then re-run bootstrap.', alb_dims, ', '.join(sorted(missing))))
     # plan → saved plan → apply: 첫 배포가 수백 리소스를 -auto-approve 로
     # 바로 만들던 계약이었다 — plan 출력이 터미널에 그대로 보이게 하고,
     # 검토된 plan 파일을 그대로 적용해 plan↔apply 사이 drift 도 막는다.
@@ -616,7 +616,7 @@ def seed_secrets(cfg: GatewayConfig, repo_root: Path, outs: dict) -> list[str]:
         try:
             if json.loads(r.stdout or "{}").get("DeletedDate"):
                 raise SystemExit(
-                    tr('secrets {0} — 삭제 예약 상태입니다. `aws secretsmanager restore-secret --secret-id {1}` 로 복구하거나, 삭제 완료(기본 7일, --force-delete-without-recovery 즉시) 후 재실행하세요', 'secrets {0} — Reserved for deletion. Recover with `aws secretsmanager restore-secret --secret-id {1}` or rerun after deletion is complete (default 7 days, --force-delete-without-recovery immediately)', name, name))
+                    tr('secrets {0} — 삭제 예약 상태입니다. `aws secretsmanager restore-secret --secret-id {1}` 로 복구하거나, 삭제 완료(기본 7일, --force-delete-without-recovery 즉시) 후 재실행하세요', 'secrets {0} — scheduled for deletion. Restore it with `aws secretsmanager restore-secret --secret-id {1}` or re-run after deletion completes (default 7 days, immediately with --force-delete-without-recovery)', name, name))
         except json.JSONDecodeError:
             pass
         return True
@@ -634,7 +634,7 @@ def seed_secrets(cfg: GatewayConfig, repo_root: Path, outs: dict) -> list[str]:
         })
         _aws_json_file(["secretsmanager", "create-secret"], region,
                        {"Name": app, "SecretString": app_secret})
-        notes.append(tr('secrets {0} — 생성 (랜덤 4키)', 'secrets {0} — Generate (4 random keys)', app))
+        notes.append(tr('secrets {0} — 생성 (랜덤 4키)', 'secrets {0} — created (4 random keys)', app))
 
     redis = f"{prefix}{cfg.env}/redis"
     if exists(redis):
@@ -663,7 +663,7 @@ def seed_secrets(cfg: GatewayConfig, repo_root: Path, outs: dict) -> list[str]:
         try:
             if json.loads(d.stdout or "{}").get("DeletedDate"):
                 raise SystemExit(
-                    tr('secrets {0} — 삭제 예약 상태입니다. restore-secret 으로 복구하거나 삭제 완료 후 재실행하세요', 'secrets {0} — Reserved for deletion. Recover with restore-secret or re-run after deletion is complete.', db))
+                    tr('secrets {0} — 삭제 예약 상태입니다. restore-secret 으로 복구하거나 삭제 완료 후 재실행하세요', 'secrets {0} — scheduled for deletion. Restore it with restore-secret or re-run after deletion completes.', db))
         except json.JSONDecodeError:
             pass
     r = _quiet(
@@ -671,7 +671,7 @@ def seed_secrets(cfg: GatewayConfig, repo_root: Path, outs: dict) -> list[str]:
          "--query", "SecretString", "--region", region, "--output", "text"])
     if r.returncode != 0:
         raise SystemExit(
-            tr('secrets {0} 가 없습니다 — terraform env apply 가 만들어야 하는 시크릿입니다. env apply 결과를 확인하십시오 (절대 수동 create 하지 말 것 — master_password 를 잃는다)', 'There is no secrets {0} — these are the secrets that terraform env apply should create. Check the results of env apply (never do manual create — you lose master_password )', db))
+            tr('secrets {0} 가 없습니다 — terraform env apply 가 만들어야 하는 시크릿입니다. env apply 결과를 확인하십시오 (절대 수동 create 하지 말 것 — master_password 를 잃는다)', 'secrets {0} not found — terraform env apply should have created it. Check the env apply result (never create it manually — that loses master_password)', db))
     try:
         keys = set(json.loads(r.stdout or "null").keys())
     except (json.JSONDecodeError, AttributeError):
@@ -682,7 +682,7 @@ def seed_secrets(cfg: GatewayConfig, repo_root: Path, outs: dict) -> list[str]:
             tr('secrets {0} 에 password 키가 없습니다({1}) — terraform apply 로 복구하십시오 (put-secret-value 로 손대지 말 것)', 'password key missing in secrets {0} ({1}) — recover with terraform apply (do not touch with put-secret-value)', db, sorted(keys)))
     # master_password 는 더 이상 /db 안에 들어있지 않다 — migration 은 values 의
     # masterPasswordRemoteKey(RDS 관리형 시크릿 rds!cluster-<uuid>)로 직접 읽는다.
-    notes.append(tr('secrets {0} — terraform 관리본 확인 (password)', 'secrets {0} — Check terraform management copy (password)', db))
+    notes.append(tr('secrets {0} — terraform 관리본 확인 (password)', 'secrets {0} — terraform-managed secret verified (password)', db))
     return notes
 
 
@@ -750,7 +750,7 @@ def push_images_eks(cfg: GatewayConfig, outs: dict, repo_root: Path,
                  f"llm-gateway/{repo}", "--image-ids", f"imageTag={tag}",
                  "--region", reg_region, "--output", "json"], timeout=30)
             if chk.returncode == 0:
-                print(tr('ⓘ {0} — 이미 존재 (immutable repo) — push 건너뜀. 내용이 바뀌었으면 images.tag 를 올리세요', 'ⓘ {0} — Already exists (immutable repo) — Skip push. If the content has changed, upload images.tag', image), file=sys.stderr)
+                print(tr('ⓘ {0} — 이미 존재 (immutable repo) — push 건너뜀. 내용이 바뀌었으면 images.tag 를 올리세요', 'ⓘ {0} — already exists (immutable repo) — push skipped. If the content changed, bump images.tag', image), file=sys.stderr)
                 return
         _run(["docker", "build", "--platform", "linux/amd64",
               "-t", image, str(repo_root / ctx)], cwd=repo_root)
@@ -830,7 +830,7 @@ def onboard_admin(cfg: GatewayConfig, repo_root: Path, outs: dict,
             except yaml.YAMLError:
                 pass
     if not emails:
-        notes.append(tr('adminApi.adminBootstrap.emails 가 env values 에 없습니다 — Cognito 사용자는 수동 생성 (ops 8-Y)', 'adminApi.adminBootstrap.emails is not in env values — Cognito users create it manually (ops 8-Y)'))
+        notes.append(tr('adminApi.adminBootstrap.emails 가 env values 에 없습니다 — Cognito 사용자는 수동 생성 (ops 8-Y)', 'adminApi.adminBootstrap.emails is not in env values — create Cognito users manually (ops 8-Y)'))
         return notes
     email = emails[0]
     if email.rsplit("@", 1)[-1].lower() == "example.com":
@@ -852,7 +852,7 @@ def onboard_admin(cfg: GatewayConfig, repo_root: Path, outs: dict,
                 {"Name": "email_verified", "Value": "true"}],
             "TemporaryPassword": temp_pw,
             "MessageAction": "SUPPRESS"})
-        notes.append(tr('cognito 사용자 생성: {0} — 임시 비밀번호(1회 표시, 첫 로그인 시 변경 강제): {1}', 'Create cognito user: {0} — Temporary password (shown once, forced to change on first login): {1}', email, temp_pw))
+        notes.append(tr('cognito 사용자 생성: {0} — 임시 비밀번호(1회 표시, 첫 로그인 시 변경 강제): {1}', 'Created cognito user: {0} — temporary password (shown once, must be changed at first login): {1}', email, temp_pw))
     else:
         notes.append(tr('cognito 사용자 {0} — 이미 존재 (생성 생략)', 'cognito user {0} — already exists (skip creation)', email))
     teams = _cognito_team_groups(pool, region)
@@ -903,7 +903,7 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
         from questionary import Choice
     except ImportError:
         raise SystemExit(
-            tr('questionary 가 없습니다 — `pip install -r docs/NDS/deploy/requirements.txt` 또는 docs/NDS/.venv 생성 후 사용하십시오.', 'There is no questionary — use `pip install -r docs/NDS/deploy/requirements.txt` or after creating docs/NDS/.venv.'))
+            tr('questionary 가 없습니다 — `pip install -r docs/NDS/deploy/requirements.txt` 또는 docs/NDS/.venv 생성 후 사용하십시오.', 'questionary is not installed — run `pip install -r docs/NDS/deploy/requirements.txt` or create docs/NDS/.venv first.'))
 
     def ask(*a, **k):
         v = questionary.text(*a, **k).ask()
@@ -956,7 +956,7 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
             # 아무것도 기록하지 않는다 — 실제로 쓰이는 값은 env terraform.tfvars
             # 나 variables.tf 의 기본 azs(ap-northeast-2a/c 핀)라 "리전 처음 두
             # AZ" 가 아니다. 다른 리전 배포면 scaffold 후 직접 고쳐야 한다.
-            print(tr('  ⚠ AZ 2개 미만 — azs 를 기록하지 않습니다. env tfvars/variables.tf 기본값(ap-northeast-2a/c)이 그대로 쓰입니다 — {0} 가 아니라면 scaffold 후 azs 를 수정하세요', '  ⚠ Less than 2 AZs — Do not log azs. env tfvars/variables.tf The default value (ap-northeast-2a/c) is used — if it is not {0}, modify azs after scaffold', cfg.aws.region))
+            print(tr('  ⚠ AZ 2개 미만 — azs 를 기록하지 않습니다. env tfvars/variables.tf 기본값(ap-northeast-2a/c)이 그대로 쓰입니다 — {0} 가 아니라면 scaffold 후 azs 를 수정하세요', '  ⚠ Fewer than 2 AZs — azs not recorded. The env tfvars/variables.tf default (ap-northeast-2a/c) is used — if that is not {0}, fix azs after scaffold', cfg.aws.region))
         else:
             out["infra"]["azs"] = pick
 
@@ -988,7 +988,7 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
         out["infra"]["cognito_groups"] = groups
 
     # ── ④ bedrock 허용 모델 + web-search
-    print(tr('\n■ 4/4 — Bedrock 허용 모델 + Web Search', '\n■ 4/4 — Bedrock Accepted Model + Web Search'))
+    print(tr('\n■ 4/4 — Bedrock 허용 모델 + Web Search', '\n■ 4/4 — Bedrock allowed models + Web Search'))
     default_desc = (tr("모듈 최신 기본", "latest module defaults") if eks else tr("models_profile 매핑", "models_profile mapping"))
     mode = questionary.select(
         "  bedrock_allowed_model_arns",

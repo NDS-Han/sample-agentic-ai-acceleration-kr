@@ -138,7 +138,7 @@ def _addon_defaults(k8s_version: str, region: str,
         # 기본값을 못 찾은 애드온을 비운 채 tfvars 를 쓰면 variables.tf 의
         # 낡은 핀이 그대로 적용돼 버전 skew 가 생긴다 — fail-closed.
         raise UpgradeError(
-            tr('{0} 호환 애드온 기본 버전 조회 실패: {1} — describe-addon-versions 결과를 확인하세요', '{0} Failed to look up compatible addon base version: {1} — Check the describe-addon-versions results', k8s_version, ', '.join(missing)))
+            tr('{0} 호환 애드온 기본 버전 조회 실패: {1} — describe-addon-versions 결과를 확인하세요', '{0}: failed to look up default compatible addon versions: {1} — check the describe-addon-versions output', k8s_version, ', '.join(missing)))
     out: dict[str, str] = {}
     for key, default in defaults.items():
         cur = (current or {}).get(key, "")
@@ -152,7 +152,7 @@ def _addon_defaults(k8s_version: str, region: str,
             out[key] = default  # 기본값이 더 새 버전 = 호환 방향으로 전진
             continue
         raise UpgradeError(
-            tr('{0}: 현재 {1} 는 k8s {2} 호환 목록에 없고 기본값 {3} 보다 높습니다 — 애드온 다운그레이드 여부를 수동으로 판단해 eks_addon_versions 를 직접 선언하세요', '{0}: Currently {1} is not in the k8s {2} compatibility list and is higher than the default {3} — manually determine whether to downgrade an addon and declare eks_addon_versions yourself', key, cur, k8s_version, default))
+            tr('{0}: 현재 {1} 는 k8s {2} 호환 목록에 없고 기본값 {3} 보다 높습니다 — 애드온 다운그레이드 여부를 수동으로 판단해 eks_addon_versions 를 직접 선언하세요', '{0}: current version {1} is not in the k8s {2} compatibility list and is newer than the default {3} — decide manually whether to downgrade the addon and set eks_addon_versions explicitly', key, cur, k8s_version, default))
     return out
 
 
@@ -196,7 +196,7 @@ def _write_version_tfvars(env_dir: Path, version: str,
     p = env_dir / "terraform.tfvars"
     if not p.exists():
         raise UpgradeError(
-            tr('{0} 가 없습니다 — access_entries 등 env 선언이 들어있는 파일인데 부재 상태로 버전 키만 쓰면 나머지가 기본값으로 초기화됩니다. 이 env 의 terraform.tfvars 를 먼저 복원하세요', '{0} is missing — This is a file containing env declarations such as access_entries, but if you only write the version key without it, the rest will be initialized to default values. Restore terraform.tfvars of this env first', p))
+            tr('{0} 가 없습니다 — access_entries 등 env 선언이 들어있는 파일인데 부재 상태로 버전 키만 쓰면 나머지가 기본값으로 초기화됩니다. 이 env 의 terraform.tfvars 를 먼저 복원하세요', "{0} is missing — this file holds env declarations such as access_entries; writing only the version key without it would reset everything else to defaults. Restore this env's terraform.tfvars first", p))
     text = p.read_text()
     # 스칼라: 들여쓰기·말줄 개행 유무 모두 흡수
     text = re.sub(r"(?m)^\s*eks_cluster_version\s*=.*\n?", "", text)
@@ -330,7 +330,7 @@ def _verify_context(context: str, cluster: str) -> None:
     수 있다)."""
     got = _kube_context_cluster(context)
     if not got:
-        print(tr('⚠ kubectl context 의 클러스터를 판독하지 못했습니다 — 파드 재생성 대상이 맞는지 직접 확인하세요', '⚠ Failed to read cluster for kubectl context — check yourself to see if you are targeting the correct pod re-creation.'), file=sys.stderr)
+        print(tr('⚠ kubectl context 의 클러스터를 판독하지 못했습니다 — 파드 재생성 대상이 맞는지 직접 확인하세요', '⚠ Could not read the cluster from the kubectl context — verify yourself that pods will be recreated on the intended cluster'), file=sys.stderr)
         return
     if got != cluster:
         raise UpgradeError(
@@ -356,7 +356,7 @@ def _recreate_pods(context: str) -> None:
     if not workloads:
         # 목록 조회 실패 시에도 최소한 전체 재시작은 시도 — 대기 없이는
         # skew 검증이 안 되므로 조회 실패 자체를 표면화한다.
-        print(tr('⚠ 워크로드 목록 조회 실패 — 재시작만 하고 개별 대기는 건너뜁니다', '⚠ Workload list lookup failure — just restart and skip individual waits'),
+        print(tr('⚠ 워크로드 목록 조회 실패 — 재시작만 하고 개별 대기는 건너뜁니다', '⚠ Failed to list workloads — restarting without per-workload waits'),
               file=sys.stderr)
         _run(["kubectl", "rollout", "restart", "deployment", "--all-namespaces",
               *ctx])
@@ -373,7 +373,7 @@ def _recreate_pods(context: str) -> None:
                         "--timeout=10m", *ctx], timeout=640)
         if r.returncode != 0:
             raise UpgradeError(
-                tr('rollout 대기 실패: {0}/{1} — {2}. 파드 재생성이 끝나지 않았습니다 — 해결 후 재실행하면 남은 단계를 이어서 진행합니다', 'Rollout wait failure: {0}/{1} — {2}. Pod re-creation is not finished — re-run after fix will continue with remaining steps', ns, kind_name, (r.stderr or r.stdout or '').strip()[:200]))
+                tr('rollout 대기 실패: {0}/{1} — {2}. 파드 재생성이 끝나지 않았습니다 — 해결 후 재실행하면 남은 단계를 이어서 진행합니다', 'Rollout wait failed: {0}/{1} — {2}. Pod recreation did not finish — fix the issue and re-run to continue with the remaining steps', ns, kind_name, (r.stderr or r.stdout or '').strip()[:200]))
 
 
 def _addon_matches(cluster: str, region: str, want: dict[str, str]) -> bool:
@@ -430,7 +430,7 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
         addon_plan = {v: _addon_defaults(v, cfg.aws.region, addon_current)
                       for v in hops}
     print(tr('업그레이드 계획: {0} → {1} (클러스터 {2}, {3} 홉)', 'Upgrade plan: {0} → {1} (cluster {2}, {3} hops)', live_v, ' → '.join(hops), cluster, len(hops)))
-    print(tr('  각 홉: tfvars 기록 → plan 범위 검사 → terraform apply -target=module.eks → ACTIVE 대기 → 워크로드 재생성(kubelet 갱신)', '  Each hop: log tfvars → check plan bounds → terraform apply -target=module.eks → wait for ACTIVE → recreate workload (refresh kubelet)'))
+    print(tr('  각 홉: tfvars 기록 → plan 범위 검사 → terraform apply -target=module.eks → ACTIVE 대기 → 워크로드 재생성(kubelet 갱신)', '  Each hop: write tfvars → check plan scope → terraform apply -target=module.eks → wait for ACTIVE → recreate workloads (refresh kubelet)'))
     for v in hops:
         print(f"  {v}: "
               + ", ".join(f"{k}={a}" for k, a in addon_plan[v].items()))
@@ -441,7 +441,7 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
     # 미리 차단한다.
     _verify_context(context, cluster)
     if not yes:
-        ans = input(tr('위 절차로 진행합니다 — 홉마다 컨트롤플레인 업그레이드(10~20분)와 전체 워크로드 재생성이 발생합니다. 계속? [y/N] ', 'Proceed as above — each hop will result in a control plane upgrade (10-20 minutes) and full workload regeneration. continue? [y/n] '))
+        ans = input(tr('위 절차로 진행합니다 — 홉마다 컨트롤플레인 업그레이드(10~20분)와 전체 워크로드 재생성이 발생합니다. 계속? [y/N] ', 'Proceeding as above — each hop upgrades the control plane (10-20 minutes) and recreates all workloads. Continue? [y/N] '))
         if ans.strip().lower() not in {"y", "yes", "예", "ㅇ"}:
             print(tr('중단', 'Aborted'))
             return 1
@@ -471,14 +471,14 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
             # No changes 인데 버전도 안 올라가 있으면 다른 tfvars 가 버전
             # 키를 덮어쓴 것 — apply 해도 wait 만 허비한다.
             raise UpgradeError(
-                tr('plan 이 비어 있는데 클러스터는 아직 {0} 가 아닙니다 — *.auto.tfvars/-var-file 이 eks_cluster_version 을 덮어쓰는지 확인하세요', 'plan is empty and the cluster is not yet {0} — make sure *.auto.tfvars/-var-file overwrites eks_cluster_version', v))
+                tr('plan 이 비어 있는데 클러스터는 아직 {0} 가 아닙니다 — *.auto.tfvars/-var-file 이 eks_cluster_version 을 덮어쓰는지 확인하세요', 'plan is empty but the cluster is not {0} yet — check whether *.auto.tfvars/-var-file overrides eks_cluster_version', v))
         if changes:
             try:
                 _run(["terraform", "apply", "-input=false", str(plan_file)],
                      cwd=env_dir)
             except SystemExit:
                 raise SystemExit(
-                    tr('홉 {0} terraform apply 실패 — terraform.tfvars 는 {1} 를 기록 중입니다. 원인 해결 후 재실행하면 라이브 버전 기준으로 재개됩니다', 'Hop {0} terraform apply failed — terraform.tfvars is recording {1} If you rerun after resolving the cause, it will resume based on the live version.', v, v))
+                    tr('홉 {0} terraform apply 실패 — terraform.tfvars 는 {1} 를 기록 중입니다. 원인 해결 후 재실행하면 라이브 버전 기준으로 재개됩니다', 'Hop {0} terraform apply failed — terraform.tfvars now records {1}. Fix the cause and re-run; it resumes from the live version.', v, v))
         plan_file.unlink(missing_ok=True)
         _wait_version(cluster, v, cfg.aws.region)
         _recreate_pods(context)

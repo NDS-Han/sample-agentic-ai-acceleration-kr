@@ -429,7 +429,7 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
                 notes.append(
                     tr('images.tags 에 없는 {0} 는 images.tag({1})를 따릅니다 — 기존 태그와 다르면 바뀝니다.', '{0} not in images.tags follows images.tag({1}) — it is replaced if it is different from an existing tag.', uncovered, cfg.images.tag))
         else:
-            notes.append(tr('images.tag 가 서비스 전체에 적용됩니다 — 기존 배포가 서비스별 태그를 달리 쓰고 있었다면 첫 apply 에서 전부 이 태그로 통일됩니다.', 'images.tag is applied to the entire service — if the existing deployment used different tags for each service, all will be unified to this tag on the first apply.'))
+            notes.append(tr('images.tag 가 서비스 전체에 적용됩니다 — 기존 배포가 서비스별 태그를 달리 쓰고 있었다면 첫 apply 에서 전부 이 태그로 통일됩니다.', 'images.tag applies to all services — if the existing deployment used different tags per service, the first apply unifies them all to this tag.'))
     if cfg.domain.name:
         if cfg.domain.hosts:
             # 선언 누락 키는 파생 호스트로 채워진다 — 어느 키가 파생값인지 명시해
@@ -462,7 +462,7 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
     if cfg.oidc.enabled and cfg.oidc.client_secret:
         # 차트 adminUi env 범위는 value: 만 렌더하고 secretKeyRef 를 못 만든다 —
         # confidential client 는 템플릿 추가가 필요 (chart values.yaml 주석 §OIDC 참조)
-        notes.append(tr('oidc.client_secret: eks 경로에서는 렌더되지 않습니다 — 차트 권장은 secret 없는 public client + PKCE 입니다. confidential client 가 필요하면 env values 의 시크릿 경로로 주입하세요.', 'oidc.client_secret: Not rendered on eks path — recommended chart is public client + PKCE without secret. If you need a confidential client, inject it into the secret path of env values.'))
+        notes.append(tr('oidc.client_secret: eks 경로에서는 렌더되지 않습니다 — 차트 권장은 secret 없는 public client + PKCE 입니다. confidential client 가 필요하면 env values 의 시크릿 경로로 주입하세요.', 'oidc.client_secret: not rendered on the eks path — the chart recommends a public client + PKCE without a secret. If you need a confidential client, inject it via the secret path in env values.'))
     return notes
 
 
@@ -545,7 +545,7 @@ def render_tfvars(cfg: GatewayConfig, env_dir: Path | None = None) -> str:
                 print(tr('⚠ env tfvars 의 application_namespace={0} — managed overlay 가 deploy.namespace={1} 로 덮어씁니다. 단 module.eks 는 managed target 이 아니라 update 경로(deploy apply)는 Fargate profile/IRSA 를 수렴하지 않습니다 — 신 ns 의 파드가 스케줄되려면 env terraform apply 가 필요합니다', '⚠ application_namespace={0} in env tfvars — managed overlay overwrites deploy.namespace={1}. However, module.eks is not a managed target and the update path (deploy apply) does not converge on Fargate profile/IRSA — env terraform apply is required for pods of new ns to be scheduled', _m_val, cfg.deploy.namespace),
                       file=sys.stderr)
             elif not _m_val and cfg.deploy.namespace != "llm-gateway":
-                print(tr('ⓘ deploy.namespace={0} — module.eks 는 managed target 이 아니므로, 기존 env 에서는 env terraform apply 가 Fargate profile/IRSA 에 반영해야 합니다', 'ⓘ deploy.namespace={0} — module.eks is not a managed target, so in existing env, env terraform apply must be reflected in Fargate profile/IRSA', cfg.deploy.namespace),
+                print(tr('ⓘ deploy.namespace={0} — module.eks 는 managed target 이 아니므로, 기존 env 에서는 env terraform apply 가 Fargate profile/IRSA 에 반영해야 합니다', 'ⓘ deploy.namespace={0} — module.eks is not a managed target, so for an existing env the Fargate profile/IRSA must be updated with env terraform apply', cfg.deploy.namespace),
                       file=sys.stderr)
         except OSError:
             pass
@@ -585,7 +585,7 @@ def render_tfvars(cfg: GatewayConfig, env_dir: Path | None = None) -> str:
         if env_dir and re.search(
                 r'(?m)^\s*cognito_saml_providers\s*=',
                 "\n".join(_env_tfvars_texts(env_dir))):
-            print(tr('⚠ env tfvars 의 cognito_saml_providers — managed overlay 의 infra.cognito_saml 선언이 덮어씁니다 (정본은 gateway.yaml)', '⚠ cognito_saml_providers in env tfvars — overwritten by the infra.cognito_saml declaration in managed overlay (original gateway.yaml)'),
+            print(tr('⚠ env tfvars 의 cognito_saml_providers — managed overlay 의 infra.cognito_saml 선언이 덮어씁니다 (정본은 gateway.yaml)', '⚠ cognito_saml_providers in env tfvars — overridden by the infra.cognito_saml declaration in the managed overlay (gateway.yaml is the source of truth)'),
                   file=sys.stderr)
         lines.append("cognito_saml_providers = "
                      + json.dumps(saml_email.providers(inf), indent=2))
@@ -854,6 +854,6 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
         notes.append(
             tr('bi_insight: managed overlay 가 module.agentcore_runtime 을 프로비저닝하고, apply 가 AgentCore Runtime 을 멱등 생성해 ARN 을 admin-api env 로 주입합니다 (provision_agentcore_chatagent.py — web_search 와 동일 패턴). chat_reader DB 비밀번호는 in-cluster pod 가 자동 동기화합니다. Runtime 리전은 ECR 과 같아야 합니다 — CHAT_AGENT_REGION 을 배포 리전과 정렬하십시오.', 'bi_insight: managed overlay provisions module.agentcore_runtime, apply idempotently creates AgentCore Runtime and injects the ARN into admin-api env (provision_agentcore_chatagent.py — same pattern as web_search). The chat_reader DB password is automatically synchronized by the in-cluster pod. Runtime region must be the same as ECR — align CHAT_AGENT_REGION with your deployment region.'))
     if not env_vals:
-        notes.append(tr('env overlay(values-eks-fargate-{0}.yaml)를 못 찾았습니다 — 차트 기본값 + 이 오버레이만으로 배포됩니다. 기존 배포를 업데이트하는 거라면 env 값이 빠져 의도와 달라질 수 있습니다. 특히 시크릿은 이 오버레이가 공급하지 않습니다 — chart 는 externalSecrets.enabled(ESO) 또는 .Values.secrets 중 하나가 반드시 필요하며, 둘 다 없으면 migration Job과 전 pod가 Secret 참조 실패로 뜨지 못합니다.', 'env overlay(values-eks-fargate-{0}.yaml) not found — chart default + deployed with only this overlay. If you are updating an existing deployment, the env value may be missing, which may be different from what you intended. In particular, secrets are not supplied by this overlay — the chart requires either externalSecrets.enabled (ESO) or .Values.secrets, without both, the migration job and previous pods will fail with a Secret reference failure.', cfg.env))
+        notes.append(tr('env overlay(values-eks-fargate-{0}.yaml)를 못 찾았습니다 — 차트 기본값 + 이 오버레이만으로 배포됩니다. 기존 배포를 업데이트하는 거라면 env 값이 빠져 의도와 달라질 수 있습니다. 특히 시크릿은 이 오버레이가 공급하지 않습니다 — chart 는 externalSecrets.enabled(ESO) 또는 .Values.secrets 중 하나가 반드시 필요하며, 둘 다 없으면 migration Job과 전 pod가 Secret 참조 실패로 뜨지 못합니다.', 'env overlay (values-eks-fargate-{0}.yaml) not found — deploying with chart defaults + this overlay only. If you are updating an existing deployment, env values will be missing and the result may differ from what you intend. In particular, this overlay does not supply secrets — the chart needs either externalSecrets.enabled (ESO) or .Values.secrets; if neither is set, the migration Job and all pods fail to start because the Secret reference fails.', cfg.env))
     return {"files": [values_path, deploy_path, tfvars_path, out_dir / "observability.env"], "notes": notes,
             "env_dir": meta["env_dir"]}

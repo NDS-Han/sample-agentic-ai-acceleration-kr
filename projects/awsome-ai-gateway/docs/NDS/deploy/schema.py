@@ -449,7 +449,7 @@ class GatewayConfig:
         """검증은 통과하지만 운영상 주의가 필요한 조합."""
         w: list[str] = []
         if self.deploy.target != "compose" and self.network.ports != PortsConfig():
-            w.append(tr('network.ports 는 compose 전용입니다 — eks/ecs 배포에서는 무시됩니다', 'network.ports is for compose only — ignored in eks/ecs distributions'))
+            w.append(tr('network.ports 는 compose 전용입니다 — eks/ecs 배포에서는 무시됩니다', 'network.ports is for compose only — ignored for eks/ecs deployments'))
         elif self.deploy.target == "compose":
             p = self.network.ports
             if self.domain.mode == "none":
@@ -459,7 +459,7 @@ class GatewayConfig:
                 if (p.gateway, p.admin_api, p.admin_ui) != (8000, 8080, 3000):
                     w.append(tr('domain 부착 compose 에서는 ports.gateway/admin_api/admin_ui 가 적용되지 않습니다 — http/https 를 사용하세요', 'ports.gateway/admin_api/admin_ui does not apply to domain-attached compose — use http/https'))
                 if p.https != 443:
-                    w.append(tr('ports.https ≠ 443 — Caddy 자동 HTTPS 의 인증서 발급과 HTTP→HTTPS 리다이렉트는 공개 443 을 기대합니다. 프록시/NAT 앞단이 아니면 인증서 발급·리다이렉트가 깨집니다', 'ports.https ≠ 443 — Caddy expects automatic HTTPS certificate issuance and HTTP→HTTPS redirects to be public 443 . If it is not in front of proxy/NAT, certificate issuance and redirect will be broken.'))
+                    w.append(tr('ports.https ≠ 443 — Caddy 자동 HTTPS 의 인증서 발급과 HTTP→HTTPS 리다이렉트는 공개 443 을 기대합니다. 프록시/NAT 앞단이 아니면 인증서 발급·리다이렉트가 깨집니다', 'ports.https ≠ 443 — Caddy automatic HTTPS (certificate issuance and HTTP→HTTPS redirect) expects public port 443. Unless a proxy/NAT sits in front, certificate issuance and redirects will break.'))
             # observability 스택은 127.0.0.1 호스트 바인드를 유지한다 — caddy 의
             # 0.0.0.0 바인드와 겹치면 compose up 이 실패
             if self.features.observability:
@@ -568,7 +568,7 @@ class GatewayConfig:
                 w.append(
                     tr('infra.cognito_saml 선언 + oidc.groups_claim={0!r} — SAML attribute 의 그룹은 custom:groups 클레임에 실립니다. attribute-mode 로 쓰려면 oidc.groups_claim: custom:groups 를 설정하세요 (setup-adfs-sso.py 가 함께 설정합니다). 풀 그룹 멤버십(AICM 모델)만 쓸 거라면 이 경고는 무시해도 됩니다.', 'infra.cognito_saml declaration + oidc.groups_claim={0!r} — The groups of the SAML attribute are listed in the custom:groups claim. To use attribute-mode, set oidc.groups_claim: custom:groups (set together by setup-adfs-sso.py). If you will only be using full group membership (AICM model), you can ignore this warning.', effective_claim))
         if al.emails:
-            w.append(tr('SNS email 구독은 apply 후 각 주소로 confirmation 메일이 가며, 수신자가 confirm 해야 발송이 시작됩니다 (자동화 불가).', 'For SNS email subscriptions, a confirmation email is sent to each address after application, and delivery begins only when the recipient confirms (automation is not possible).'))
+            w.append(tr('SNS email 구독은 apply 후 각 주소로 confirmation 메일이 가며, 수신자가 confirm 해야 발송이 시작됩니다 (자동화 불가).', 'For SNS email subscriptions, a confirmation email is sent to each address after apply, and delivery begins only when the recipient confirms (cannot be automated).'))
         if self.features.aicm_adfs_provider and self.deploy.target != "eks":
             # validate 가 거부하지만 warnings() 를 단독 호출하는 테스트/도구가
             # 있으므로 오해를 막는 안내를 남긴다.
@@ -585,9 +585,9 @@ class GatewayConfig:
         if self.features.web_search:
             w.append(tr('web_search 는 AgentCore(us-east-1) 의존 — apply 가 자동 프로비저닝합니다(boto3 + us-east-1 agentcore/IAM 권한 필요). 과금은 ~$7/1,000 queries, idle ≈ $0 입니다.', 'web_search relies on AgentCore (us-east-1) — apply auto-provisions it (requires boto3 + us-east-1 agentcore/IAM permissions). Charging is ~$7/1,000 queries, idle ≈ $0.'))
         if self.features.bi_insight and self.deploy.target in ("eks", "ecs"):
-            w.append(tr('bi_insight 는 AgentCore Runtime(ap-northeast-2 기본, CHAT_AGENT_REGION 으로 변경) 의존 — apply 가 module.agentcore_runtime(+irsa/task-role)을 만들고 provision_agentcore_chatagent.py 로 Runtime 을 멱등 생성합니다(boto3 agentcore 권한 + ECR 이미지 필요 — 없으면 docker/finch 빌드를 시도합니다). chat_reader DB 비밀번호도 프로비저너가 동기화하고, 스키마 임베딩 시드만 수동 단계입니다 (docs/NDS/op-guide/chat-agent.md).', 'bi_insight depends on AgentCore Runtime (ap-northeast-2 default, change to CHAT_AGENT_REGION ) — apply creates module.agentcore_runtime (+irsa/task-role) and provision_agentcore_chatagent.py creates the Runtime idempotently (requires boto3 agentcore permission + ECR image — if not present, tries docker/finch build). The chat_reader DB password is also synchronized by the provisioner, and only the schema embedding seed is a manual step (docs/NDS/op-guide/chat-agent.md).'))
+            w.append(tr('bi_insight 는 AgentCore Runtime(ap-northeast-2 기본, CHAT_AGENT_REGION 으로 변경) 의존 — apply 가 module.agentcore_runtime(+irsa/task-role)을 만들고 provision_agentcore_chatagent.py 로 Runtime 을 멱등 생성합니다(boto3 agentcore 권한 + ECR 이미지 필요 — 없으면 docker/finch 빌드를 시도합니다). chat_reader DB 비밀번호도 프로비저너가 동기화하고, 스키마 임베딩 시드만 수동 단계입니다 (docs/NDS/op-guide/chat-agent.md).', 'bi_insight depends on AgentCore Runtime (default ap-northeast-2, override with CHAT_AGENT_REGION) — apply creates module.agentcore_runtime (+irsa/task-role) and provision_agentcore_chatagent.py creates the Runtime idempotently (requires boto3 agentcore permission + ECR image — if not present, tries docker/finch build). The chat_reader DB password is also synchronized by the provisioner, and only the schema embedding seed is a manual step (docs/NDS/op-guide/chat-agent.md).'))
         if self.deploy.target == "eks":
-            w.append(tr('size_tier 는 eks 경로에서 문서용입니다 — 컴퓨트 크기는 deploy.capacity_tier(밴드)와 deploy.sizing(개별 키)이 정하고, 미선언 시 env values 가 그대로 유지됩니다.', 'size_tier is for documents in the eks path — the compute size is determined by deploy.capacity_tier (band) and deploy.sizing (individual key), and env values are retained when undeclared.'))
+            w.append(tr('size_tier 는 eks 경로에서 문서용입니다 — 컴퓨트 크기는 deploy.capacity_tier(밴드)와 deploy.sizing(개별 키)이 정하고, 미선언 시 env values 가 그대로 유지됩니다.', 'On the eks path size_tier is documentation only — compute size comes from deploy.capacity_tier (band) and deploy.sizing (individual keys); if they are not declared, env values stay as they are.'))
         if self.deploy.target == "eks" and not self.images.registry:
             w.append(tr('images.registry 비어 있음 — apply 시 계정 기본 ECR 로 추론합니다.', 'images.registry empty — When applying, the account default ECR is inferred.'))
         if self.deploy.target == "eks" and self.deploy.sizing:
@@ -634,7 +634,7 @@ class GatewayConfig:
             if (_b and _b["floor_capacity"] < _b["ceiling_capacity"]
                     and _b["steady"] > _b["floor_capacity"]):
                 w.append(
-                    tr('정상 pool 수요 {0}개가 Aurora 최소 용량(min_acu ≈ {1}conn)을 넘습니다 — 저부하/cold-start 구간에서 pool_timeout 큐잉이 생길 수 있습니다. infra.db.min_acu 를 올리세요.', 'Normal pool demand {0} exceeds Aurora minimum capacity (min_acu ≈ {1}conn) — pool_timeout queuing may occur in low load/cold-start sections. Upload infra.db.min_acu.', _b['steady'], _b['floor_capacity']))
+                    tr('정상 pool 수요 {0}개가 Aurora 최소 용량(min_acu ≈ {1}conn)을 넘습니다 — 저부하/cold-start 구간에서 pool_timeout 큐잉이 생길 수 있습니다. infra.db.min_acu 를 올리세요.', 'Normal pool demand {0} exceeds Aurora minimum capacity (min_acu ≈ {1}conn) — pool_timeout queuing may occur during low-load/cold-start periods. Raise infra.db.min_acu.', _b['steady'], _b['floor_capacity']))
         if self.deploy.target not in IMPLEMENTED_TARGETS:
             w.append(tr('deploy.target={0} 의 렌더러는 아직 구현 전입니다 (validate 만 지원).', 'The renderer for deploy.target={0} is not yet implemented (only validate is supported).', self.deploy.target))
         return w
@@ -645,7 +645,7 @@ class GatewayConfig:
         if trusted_provider is not None:
             field = "infra.cognito_saml_trusted_email_provider"
             if self.deploy.target != "eks":
-                e.append(tr('{0} 는 EKS 배포에서 사용할 수 있습니다.', '{0} is available in EKS deployments.', field))
+                e.append(tr('{0} 는 EKS 배포에서 사용할 수 있습니다.', '{0} is only available for EKS deployments.', field))
             if not isinstance(trusted_provider, str):
                 e.append(tr('{0} 는 SAML IdP 이름 또는 비활성화용 빈 문자열이어야 합니다.', '{0} must be the SAML IdP name or an empty string for disabling.', field))
             elif trusted_provider:
@@ -653,7 +653,7 @@ class GatewayConfig:
                 if spec is None:
                     e.append(tr('{0} 에 infra.cognito_saml 에 선언한 IdP 이름을 지정하세요.', 'Specify the IdP name declared in infra.cognito_saml in {0}.', field))
                 elif "email_verified" in spec["attribute_mapping"]:
-                    e.append(tr('{0} 로 검증할 IdP에는 email_verified 매핑을 중복 선언할 수 없습니다.', 'The email_verified mapping cannot be repeatedly declared for the IdP to be verified with {0}.', field))
+                    e.append(tr('{0} 로 검증할 IdP에는 email_verified 매핑을 중복 선언할 수 없습니다.', 'An IdP trusted via {0} must not also declare an email_verified mapping.', field))
         if not self.env:
             e.append(tr('env 는 필수입니다 (예: acme-small).', 'env is required (e.g. acme-small).'))
         elif not _ENV_RE.fullmatch(self.env):
@@ -673,7 +673,7 @@ class GatewayConfig:
             # 빈 release 면 ALB 발견의 instance 라벨 필터(!= release)가 전부
             # 통과해 같은 ns 의 외부 ingress ALB 에까지 알람을 단다.
             if not self.deploy.release.strip():
-                e.append(tr('deploy.release 가 비어 있습니다 — eks 의 ingress/ALB 발견이 release 라벨로 우리 차트만 골라내는 키라 비어 있으면 안 됩니다.', "deploy.release is empty — it shouldn't be empty because eks's ingress/ALB discovery is the key that only picks out our charts with the release label."))
+                e.append(tr('deploy.release 가 비어 있습니다 — eks 의 ingress/ALB 발견이 release 라벨로 우리 차트만 골라내는 키라 비어 있으면 안 됩니다.', 'deploy.release is empty — it must not be empty: eks ingress/ALB discovery uses the release label to select only our chart.'))
             if not self.deploy.namespace.strip():
                 e.append(tr('deploy.namespace 가 비어 있습니다 — eks 배포의 kubectl/helm 범위를 정하는 키입니다.', 'deploy.namespace is empty — This is the key that scopes kubectl/helm for the eks deployment.'))
         # 이 값들은 tfvars/backend.hcl/helm args 에 f-string 으로 직접 박힌다 —
@@ -691,12 +691,12 @@ class GatewayConfig:
             e.append(tr("deploy.tfstate_table '{0}' 이 DynamoDB 테이블명 형식(3~255자)이 아닙니다.", "deploy.tfstate_table '{0}' is not in DynamoDB table name format (3 to 255 characters).", self.deploy.tfstate_table))
         al = self.features.alerting
         if self.deploy.target == "compose" and (al.enabled or al.emails or al.log_shipping):
-            e.append(tr('features.alerting 은 compose 전용이 아닙니다 — CloudWatch/SNS 는 ecs|eks 배포에서만 생성됩니다.', 'features.alerting is not compose-specific — CloudWatch/SNS is only created on ecs|eks distributions.'))
+            e.append(tr('features.alerting 은 compose 전용이 아닙니다 — CloudWatch/SNS 는 ecs|eks 배포에서만 생성됩니다.', 'features.alerting is not for compose — CloudWatch/SNS is only created for ecs|eks deployments.'))
         if al.emails and not al.enabled:
             e.append(tr('features.alerting.emails 는 enabled=true 일 때만 유효합니다 — email 구독은 SNS topic 이 있어야 붙습니다.', 'features.alerting.emails is only valid when enabled=true — email subscriptions require an SNS topic.'))
         for em in al.emails:
             if not _EMAIL_RE.fullmatch(em):
-                e.append(tr("features.alerting.emails '{0}' — 이메일 형식이 아닙니다 (오타가 있으면 apply 중간에 SNS 구독 생성이 실패합니다).", "features.alerting.emails '{0}' — Email is not formatted (typo will cause SNS subscription creation to fail mid-apply).", em))
+                e.append(tr("features.alerting.emails '{0}' — 이메일 형식이 아닙니다 (오타가 있으면 apply 중간에 SNS 구독 생성이 실패합니다).", "features.alerting.emails '{0}' — not a valid email address (a typo makes SNS subscription creation fail mid-apply).", em))
         # case-variant/중복 주소는 toset(for_each) 에 별개 구독으로 남아
         # 같은 메일박스에 알림·confirm 이 중복 도착한다 — 정규화+dedupe.
         al.emails = list(dict.fromkeys(em.lower() for em in al.emails))
@@ -774,7 +774,7 @@ class GatewayConfig:
                 or cache.num_clusters is not None or cache.num_node_groups is not None
                 or cache.replicas_per_node_group is not None):
             if self.deploy.target != "ecs":
-                e.append(tr('infra.db/infra.cache 는 ecs 경로에서만 적용됩니다 (deploy.target={0}) — eks 는 env tfvars 소유.', 'infra.db/infra.cache applies only to ecs paths (deploy.target={0}) — eks owns env tfvars.', self.deploy.target))
+                e.append(tr('infra.db/infra.cache 는 ecs 경로에서만 적용됩니다 (deploy.target={0}) — eks 는 env tfvars 소유.', 'infra.db/infra.cache apply only on the ecs path (deploy.target={0}) — on eks they are owned by env tfvars.', self.deploy.target))
         if self.network.mode not in NETWORK_MODES:
             e.append(tr('network.mode 는 {0} 중 하나여야 합니다.', 'network.mode must be one of {0}.', NETWORK_MODES))
         if self.domain.mode not in DOMAIN_MODES:
@@ -864,7 +864,7 @@ class GatewayConfig:
                     e.append(f"deploy.sizing.{_svc}: min_count({_mn}) > "
                              f"max_count({_mx})")
                 elif _mx and _d > _mx:
-                    e.append(tr('deploy.sizing.{0}: desired_count({1}) > max_count({2}) — 오토스케일 상한 밖의 desired 는 스케일링이 되돌립니다', 'deploy.sizing.{0}: desired_count({1}) > max_count({2}) — desired outside the autoscale upper limit will revert scaling', _svc, _d, _mx))
+                    e.append(tr('deploy.sizing.{0}: desired_count({1}) > max_count({2}) — 오토스케일 상한 밖의 desired 는 스케일링이 되돌립니다', 'deploy.sizing.{0}: desired_count({1}) > max_count({2}) — autoscaling pulls a desired count above the max back down', _svc, _d, _mx))
         if self.deploy.capacity_tier:
             # 밴드 전개는 target 마다: eks → pod min/max, ecs → task desired/max.
             # compose 는 단일호스트 — 밴드를 적용할 복제본 축이 없어 거부한다.
@@ -1191,7 +1191,7 @@ def _parse_cognito_saml(v: Any, errors: list[str]) -> dict[str, dict]:
         if isinstance(xml, str) and not xml.strip():
             xml = None
         if bool(url) == bool(xml):
-            errors.append(tr('{0} — metadata_url 과 metadata_xml 은 정확히 하나만 지정해야 합니다', '{0} — metadata_url and metadata_xml must specify exactly one', path))
+            errors.append(tr('{0} — metadata_url 과 metadata_xml 은 정확히 하나만 지정해야 합니다', '{0} — specify exactly one of metadata_url and metadata_xml', path))
             continue
         if url is not None and not isinstance(url, str):
             errors.append(tr('{0}.metadata_url 은 문자열이어야 합니다: {1!r}', '{0}.metadata_url must be a string: {1!r}', path, url))
@@ -1207,7 +1207,7 @@ def _parse_cognito_saml(v: Any, errors: list[str]) -> dict[str, dict]:
         am_ok = True
         for ck, sv in am.items():
             if not isinstance(ck, str) or not isinstance(sv, str) or not ck or not sv:
-                errors.append(tr('{0}.attribute_mapping — 키/값은 비어있지 않은 문자열: {1!r}={2!r}', '{0}.attribute_mapping — Key/value are non-empty strings: {1!r}={2!r}', path, ck, sv))
+                errors.append(tr('{0}.attribute_mapping — 키/값은 비어있지 않은 문자열: {1!r}={2!r}', '{0}.attribute_mapping — keys and values must be non-empty strings: {1!r}={2!r}', path, ck, sv))
                 am_ok = False
                 continue
             am_out[ck] = sv
@@ -1290,7 +1290,7 @@ _INFRA_KEYS = frozenset(("azs", "vpc_cidr", "cognito_domain_suffix", "db", "cach
 def from_dict(raw: dict) -> GatewayConfig:
     errors: list[str] = []
     if not isinstance(raw, dict):
-        raise SchemaError(tr('gateway.yaml 최상위는 mapping 이어야 합니다.', 'The top level gateway.yaml should be mapping .'))
+        raise SchemaError(tr('gateway.yaml 최상위는 mapping 이어야 합니다.', 'The top level of gateway.yaml must be a mapping.'))
     version = raw.get("version", SCHEMA_VERSION)
     # 1.0 == 1 이 True 라 float/string "1" 도 통과한다 — 타입까지 본다.
     if not isinstance(version, int) or isinstance(version, bool) \
@@ -1586,7 +1586,7 @@ def subnet_cidrs(vpc_cidr: str, n: int) -> dict[str, list[str]]:
         outside = []
     if outside:
         raise SchemaError(
-            tr('파생 서브넷이 vpc_cidr({0}) 범위 밖입니다: {1} — infra.vpc_cidr 을 /16 이상으로 넓히거나 env terraform.tfvars 에 subnet CIDR 을 직접 선언하세요', 'Derived subnet is outside vpc_cidr({0}) range: {1} — widen infra.vpc_cidr beyond /16 or declare subnet CIDR directly in env terraform.tfvars', vpc_cidr, outside))
+            tr('파생 서브넷이 vpc_cidr({0}) 범위 밖입니다: {1} — infra.vpc_cidr 을 /16 이상으로 넓히거나 env terraform.tfvars 에 subnet CIDR 을 직접 선언하세요', 'Derived subnet is outside the vpc_cidr({0}) range: {1} — widen infra.vpc_cidr to /16 or larger, or declare the subnet CIDRs directly in env terraform.tfvars', vpc_cidr, outside))
     return out
 
 

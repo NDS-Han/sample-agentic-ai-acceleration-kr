@@ -146,7 +146,7 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
     host_m = re.search(r"^gateway\.([^\s{]+)\s*\{", caddy, re.M)
     if host_m:
         domain = {"mode": "route53-acm", "name": host_m.group(1).strip()}
-        notes.append(tr('domain 은 Caddyfile 에서 추론 — compose 는 자동 TLS 라 route53-acm 은 의미상 매핑입니다(zone_id 는 비워둠).', 'domain is inferred from Caddyfile — compose is automatic TLS, route53-acm is semantic mapping (zone_id is left blank).'))
+        notes.append(tr('domain 은 Caddyfile 에서 추론 — compose 는 자동 TLS 라 route53-acm 은 의미상 매핑입니다(zone_id 는 비워둠).', 'domain is inferred from Caddyfile — compose uses automatic TLS, so route53-acm is the closest semantic mapping (zone_id left blank).'))
     elif re.search(r"^:(\d+)\s*\{", caddy, re.M):
         domain = {"mode": "none"}
     else:
@@ -206,7 +206,7 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
         if unknown is not None:
             unknown.add("features.service_keys")
         notes.append(
-            tr('SERVICE_KEYS_ENABLED 를 못 읽었습니다 — false 기록. 앱 기본은 false(구 이미지에서 env 없이 켜져 있던 배포라면 true 로 바로잡고 환경에 env 를 명시하세요)', 'Failed to read SERVICE_KEYS_ENABLED — log false. The app default is false (if the deployment was turned on without env in the old image, set it to true and specify env in the environment)'))
+            tr('SERVICE_KEYS_ENABLED 를 못 읽었습니다 — false 기록. 앱 기본은 false(구 이미지에서 env 없이 켜져 있던 배포라면 true 로 바로잡고 환경에 env 를 명시하세요)', 'Could not read SERVICE_KEYS_ENABLED — recorded false. The app default is false (if the old image had it enabled without the env var, change it to true and set the env var explicitly)'))
     features = {
         "notifications": notif,
         "bi_insight": bool(env.get("AGENTCORE_RUNTIME_ARN")
@@ -268,7 +268,7 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
     # 기존 DB 데이터와 VK 가 이어지지 않는다. 채택 절차에 반드시 안내해야 한다.
     if out_dir.resolve().name != env_name or "gen" not in out_dir.resolve().parts:
         notes.append(
-            tr("⚠️ 수작업 배포를 채택하면 새 프로젝트(llm-gateway-{0})와 새 볼륨으로 뜹니다 — 기존 DB 데이터·시크릿이 이어지지 않습니다. 채택 전에 ① 기존 .env 를 deployment/gen/{1}/.env 로 복사하고 ② 기존 볼륨(<old-project>_pgdata)을 옮기거나 DB 덤프로 이관하세요 (docs/NDS/op-guide/runbooks/update.md '수작업 compose 온보딩' 절).", "⚠️ If you choose manual deployment, a new project (llm-gateway-{0}) and a new volume will appear — existing DB data/secrets will not be carried over. Before adoption, ① copy the existing .env to deployment/gen/{1}/.env and ② move the existing volume (<old-project>_pgdata) or migrate it to a DB dump (docs/NDS/op-guide/runbooks/update.md 'Manual compose onboarding' section).", env_name, env_name))
+            tr("⚠️ 수작업 배포를 채택하면 새 프로젝트(llm-gateway-{0})와 새 볼륨으로 뜹니다 — 기존 DB 데이터·시크릿이 이어지지 않습니다. 채택 전에 ① 기존 .env 를 deployment/gen/{1}/.env 로 복사하고 ② 기존 볼륨(<old-project>_pgdata)을 옮기거나 DB 덤프로 이관하세요 (docs/NDS/op-guide/runbooks/update.md '수작업 compose 온보딩' 절).", "⚠️ Adopting a manually deployed stack brings it up as a new project (llm-gateway-{0}) with a new volume — existing DB data/secrets are not carried over. Before adopting, ① copy the existing .env to deployment/gen/{1}/.env and ② move the existing volume (<old-project>_pgdata) or migrate via a DB dump (docs/NDS/op-guide/runbooks/update.md 'Manual compose onboarding' section).", env_name, env_name))
 
     doc = {
         "version": 1,
@@ -301,7 +301,7 @@ def _sp(argv: list[str], *, cwd: Path | None = None, timeout: int = 60,
         return subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
                               timeout=timeout)
     except FileNotFoundError:
-        raise CaptureError(tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0} Command not found — Need to check installation/PATH', tool or argv[0]))
+        raise CaptureError(tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0}: command not found — check installation/PATH', tool or argv[0]))
     except subprocess.TimeoutExpired:
         raise CaptureError(tr('{0} 응답 없음({1}s) — 네트워크/자격 확인 필요', '{0} No response ({1}s) — Network/credentials verification required', tool or argv[0], timeout))
 
@@ -414,7 +414,7 @@ def capture_ecs(env_dir: Path, region: str,
         # task def env 에서 오는 기능키 전부 "못 읽음"이다 — false 로 두면
         # 채택 apply 가 켜진 기능을 끈다. 특히 body_logging=false 는
         # Firehose/S3 managed 리소스 destroy 라 반드시 unknown 표기.
-        notes.append(tr('service_keys/bi_insight/pricing_lambda/web_search/body_logging/dev_login 은 읽기 실패로 false 기록 — 실제 값은 ECS 콘솔/task def 에서 확인하세요', 'service_keys/bi_insight/pricing_lambda/web_search/body_logging/dev_login logs false due to read failure — check the actual value in ECS console/task def'))
+        notes.append(tr('service_keys/bi_insight/pricing_lambda/web_search/body_logging/dev_login 은 읽기 실패로 false 기록 — 실제 값은 ECS 콘솔/task def 에서 확인하세요', 'service_keys/bi_insight/pricing_lambda/web_search/body_logging/dev_login recorded as false because they could not be read — check the real values in the ECS console/task def'))
         if unknown is not None:
             # provider 도 미독 — 'mock' 기본값이 실측으로 기록돼 채택 시
             # ses/smtp 발송 경로를 조용히 mock 으로 바꾼다
@@ -466,7 +466,7 @@ def capture_ecs(env_dir: Path, region: str,
             image_tag = next(iter(tag_by_svc.values()))
         diverged = {k: t for k, t in tag_by_svc.items() if t != image_tag}
         if diverged:
-            notes.append(tr('⚠ 서비스별 이미지 태그가 다릅니다: {0} — ecs 스키마는 단일 images.tag 라 gateway-proxy 기준으로 기록했습니다. 채택 apply 시 나머지 태그가 통일됩니다', '⚠ Different service-specific image tags: {0} — The ecs schema recorded a single images.tag per gateway-proxy. Upon adoption, the remaining tags will be unified.', tag_by_svc))
+            notes.append(tr('⚠ 서비스별 이미지 태그가 다릅니다: {0} — ecs 스키마는 단일 images.tag 라 gateway-proxy 기준으로 기록했습니다. 채택 apply 시 나머지 태그가 통일됩니다', '⚠ Image tags differ per service: {0} — the ecs schema has a single images.tag, so the gateway-proxy tag was recorded. Applying after adoption unifies the other tags.', tag_by_svc))
         # 라이브 오토스케일 상한 — 캡처가 버리면 render 가 desired×factor 로
         # 재계산해 수동으로 올려둔 max_count 가 내려간다.
         if sizing and cluster:
@@ -566,7 +566,7 @@ def capture_ecs(env_dir: Path, region: str,
                     if replicas_live == 0:
                         # 스키마/모듈 최소가 1 — 라이브 0 을 표현 못 하므로
                         # 1 로 기록하되 upsize 임을 알린다
-                        notes.append(tr('cache cluster 의 샤드당 replica 가 0 입니다 — 스키마 최소 1 로 기록했으니 채택 시 노드가 늘어납니다', 'The number of replicas per shard in the cache cluster is 0 — the schema is recorded as a minimum of 1, so the number of nodes will increase when adopted.'))
+                        notes.append(tr('cache cluster 의 샤드당 replica 가 0 입니다 — 스키마 최소 1 로 기록했으니 채택 시 노드가 늘어납니다', 'The cache cluster has 0 replicas per shard — recorded as the schema minimum of 1, so adopting it adds nodes.'))
                     infra_doc["cache"] = {
                         "mode": "cluster", "node_type": node_type,
                         "num_node_groups": len(node_groups) or 1,
@@ -636,7 +636,7 @@ def capture_ecs(env_dir: Path, region: str,
         if unknown is not None:
             unknown.add("network.mode")
     if not allowed_cidrs:
-        notes.append(tr('allowed_cidrs 를 ALB SG 에서 못 읽었습니다 — 키를 생략합니다 (빈 리스트로 쓰면 apply 가 ALB 인그레스 규칙을 전부 지웁니다). 0.0.0.0/0 외 제한이 있거나 IPv6/PrefixList 규칙이면 수동 입력', 'allowed_cidrs was not read from the ALB SG — omit the key (if written as an empty list, apply will clear all ALB ingress rules). If there is a limit other than 0.0.0.0/0 or an IPv6/PrefixList rule, enter manually'))
+        notes.append(tr('allowed_cidrs 를 ALB SG 에서 못 읽었습니다 — 키를 생략합니다 (빈 리스트로 쓰면 apply 가 ALB 인그레스 규칙을 전부 지웁니다). 0.0.0.0/0 외 제한이 있거나 IPv6/PrefixList 규칙이면 수동 입력', 'Could not read allowed_cidrs from the ALB SG — the key is omitted (writing an empty list would make apply remove all ALB ingress rules). If access is restricted beyond 0.0.0.0/0 or uses IPv6/PrefixList rules, enter it manually'))
 
     tfstate: dict = {}
     bc = _tf_backend(env_dir)
@@ -654,7 +654,7 @@ def capture_ecs(env_dir: Path, region: str,
         infra_doc["cognito_groups"] = [str(g) for g in tv["cognito_groups"]]
     models_profile = str(tv.get("models_profile") or "global")
     if not tv.get("models_profile"):
-        notes.append(tr("clients.models_profile 을 tfvars 에서 못 읽어 'global' 로 둡니다 — regional/다른 프로필이면 채택 전 수정하세요", "clients.models_profile cannot be read by tfvars, so leave it as 'global' — If it is regional/another profile, modify it before adoption."))
+        notes.append(tr("clients.models_profile 을 tfvars 에서 못 읽어 'global' 로 둡니다 — regional/다른 프로필이면 채택 전 수정하세요", "Could not read clients.models_profile from tfvars, so it is set to 'global' — if it is regional/another profile, fix it before adopting."))
 
     # render 가 무조건 다시 쓰는 보안/권한 키 — 캡처가 버리면 채택 apply 가
     # fail-closed/lockout 을 일으킨다 (allowed_iam_roles=[] → CLI VK 전면 403,
@@ -747,7 +747,7 @@ def capture_ecs(env_dir: Path, region: str,
         if unknown is not None:
             unknown.add("features.service_keys")
         notes.append(
-            tr('SERVICE_KEYS_ENABLED 를 못 읽었습니다 — false 기록. 앱 기본은 false(구 task def/이미지에서 env 없이 켜져 있던 배포라면 true 로 바로잡고 env 를 명시하세요)', 'Failed to read SERVICE_KEYS_ENABLED — log false. The app default is false (if the deployment was turned on without env in the old task def/image, set it to true and specify env)'))
+            tr('SERVICE_KEYS_ENABLED 를 못 읽었습니다 — false 기록. 앱 기본은 false(구 task def/이미지에서 env 없이 켜져 있던 배포라면 true 로 바로잡고 env 를 명시하세요)', 'Could not read SERVICE_KEYS_ENABLED — recorded false. The app default is false (if the old task def/image had it enabled without the env var, change it to true and set the env var explicitly)'))
     if infra_doc:
         doc["infra"] = infra_doc
     if oidc:
@@ -1247,7 +1247,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     admin_internal = (net_mode == "public"
                       and (ui_scheme == "internal" or api_scheme == "internal"))
     if admin_internal:
-        notes.append(tr('admin Ingress 만 scheme=internal — network.admin_internal=true 로 캡처', 'Capture only admin Ingress with scheme=internal — network.admin_internal=true'))
+        notes.append(tr('admin Ingress 만 scheme=internal — network.admin_internal=true 로 캡처', 'Only the admin Ingress has scheme=internal — captured as network.admin_internal=true'))
 
     # ── images — per-service 태그가 다르면 images.tags 맵으로 기록한다 ───────
     #    (US-19 같은 멀티태그 릴리스 — 단일 images.tag 로는 표현 불가)
@@ -1298,7 +1298,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         if live_tag and declared and live_tag != declared:
             notes.append(tr('⚠ {0} 라이브 이미지 태그 {1} ≠ helm values {2} — 수동 set image 또는 stale release. 라이브 값으로 캡처', '⚠ {0} live image tag {1} ≠ helm values {2} — Manual set image or stale release. Capture with live values', svc, live_tag, declared))
         elif live_tag and not declared and app_version and live_tag != app_version:
-            notes.append(tr('⚠ {0} 라이브 이미지 태그 {1} ≠ 차트 appVersion {2} 폴백 — 수동 set image 추정. 라이브 값으로 캡처', '⚠ {0} Live image tag {1} ≠ Chart appVersion {2} Fallback — Manual set image estimation. Capture with live values', svc, live_tag, app_version))
+            notes.append(tr('⚠ {0} 라이브 이미지 태그 {1} ≠ 차트 appVersion {2} 폴백 — 수동 set image 추정. 라이브 값으로 캡처', '⚠ {0} live image tag {1} ≠ chart appVersion fallback {2} — probably a manual set image. Captured the live value', svc, live_tag, app_version))
         # 캡처는 현재 상태 기준 — 라이브 > values 명시 > 차트 폴백 순.
         # migration 은 hook Job(deployment 에 없음) + 독립 버전 라인(headNNNN)
         # 이라 appVersion 폴백을 하면 존재하지 않는 migration 태그가 고정돼
@@ -1373,7 +1373,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     if genv.get("FIREHOSE_STREAM_NAME"):
         features["body_logging"] = True
     else:
-        notes.append(tr('body_logging 미감지(FIREHOSE_STREAM_NAME 없음) — 키를 생략했습니다. 켜려면 features.body_logging: true', 'body_logging not detected (no FIREHOSE_STREAM_NAME) — Key omitted. To turn on features.body_logging: true'))
+        notes.append(tr('body_logging 미감지(FIREHOSE_STREAM_NAME 없음) — 키를 생략했습니다. 켜려면 features.body_logging: true', 'body_logging not detected (no FIREHOSE_STREAM_NAME) — key omitted. To enable it, set features.body_logging: true'))
 
     # alerting — log_shipping 은 helm values(관측 네임스페이스 라우터)에서,
     # enabled/emails 는 terraform output·env tfvars 에서 아래 블록이 채운다.
@@ -1525,7 +1525,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         if re.search(r'(?m)^\s*cognito_saml_providers\s*=', _raw_tf):
             notes.append(tr('infra.cognito_saml — tfvars 에 SAML IdP 선언이 있지만 중첩 맵이라 자동 역변환을 지원하지 않습니다. 캡처본 채택 전 infra.cognito_saml 을 수동으로 옮기세요 — 빠지면 다음 apply 가 IdP 삭제를 계획해 범위 가드가 중단됩니다.', 'infra.cognito_saml — There is a SAML IdP declaration in tfvars, but it is a nested map and is not supported for automatic reverse conversion. Move infra.cognito_saml manually before adopting the capture — otherwise the next apply will plan IdP deletion and the scope guard will abort.'))
         if "urn:awsome-ai-gateway:cognito:email-verified" in _raw_tf:
-            notes.append(tr('infra.cognito_saml_trusted_email_provider — SAML 이메일 검증 (Inbound Federation) 매핑이 tfvars 에 있지만 어느 IdP 이름으로 선언됐는지는 역변환할 수 없습니다. 캡처본 채택 전 선언을 수동으로 복원하세요 — 빠지면 다음 apply 가 email_verified 매핑을 벗겨 검증이 풀리고 로그인마다 false 로 리셋됩니다.', 'infra.cognito_saml_trusted_email_provider — SAML Email Verification (Inbound Federation) mapping exists in tfvars, but it cannot be reversed to which IdP name it is declared. Manually restore the pre-capture declaration — if missing, the next apply strips the email_verified mapping, which frees up the verification and resets it to false on each login.'))
+            notes.append(tr('infra.cognito_saml_trusted_email_provider — SAML 이메일 검증 (Inbound Federation) 매핑이 tfvars 에 있지만 어느 IdP 이름으로 선언됐는지는 역변환할 수 없습니다. 캡처본 채택 전 선언을 수동으로 복원하세요 — 빠지면 다음 apply 가 email_verified 매핑을 벗겨 검증이 풀리고 로그인마다 false 로 리셋됩니다.', 'infra.cognito_saml_trusted_email_provider — a SAML email verification (Inbound Federation) mapping exists in tfvars, but the IdP name it was declared for cannot be reverse-derived. Restore the declaration manually before adopting the capture — otherwise the next apply strips the email_verified mapping, verification is lost and it resets to false on every login.'))
         if infra:
             notes.append(tr('infra.{0} 를 tfvars 에서 복원했습니다', 'infra.{0} was restored from tfvars', ', '.join(infra)))
 
@@ -1578,7 +1578,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     if str(eso).lower() == "true":
         notes.append(tr('시크릿 경로: externalSecrets(ESO) 사용 중 — 채택 후 apply 도 이 전제가 유지돼야 합니다 (env values 가 공급)', 'Secret path: using externalSecrets (ESO) — after adoption, apply must also maintain this premise (supplied by env values)'))
     elif inline_secrets:
-        notes.append(tr('시크릿 경로: chart .Values.secrets 인라인 — env values 파일이 공급 중인지 확인하세요 (values 파일은 git 에 올리지 말 것)', "Secret path: chart .Values.secrets inline — make sure you are serving the env values file (don't upload the values file to git)"))
+        notes.append(tr('시크릿 경로: chart .Values.secrets 인라인 — env values 파일이 공급 중인지 확인하세요 (values 파일은 git 에 올리지 말 것)', 'Secret path: chart .Values.secrets inline — make sure the env values file supplies them (do not commit the values file to git)'))
     else:
         notes.append(tr('⚠️ 시크릿 공급 경로를 helm values 에서 못 읽었습니다 — externalSecrets/.Values.secrets 둘 다 비어 있으면 채택 후 apply 시 migration Job과 pod 가 기동하지 못합니다', '⚠️ The secret supply path was not read from helm values — if externalSecrets/.Values.secrets are both empty, the migration Job and pod will not start when applying after adoption.'))
 
@@ -1592,7 +1592,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     # 꺼둔 HPA 를 다시 켠다. 고정 replica 는 스키마가 표현 못 하므로 notes 만.
     asg_enabled = asc.get("enabled")
     if asg_enabled is False:
-        notes.append(tr('gatewayProxy.autoscaling.enabled=false — 고정 replica 운영으로 간주하고 sizing 을 기록하지 않습니다 (스키마에 HPA off 표현이 없습니다 — env values 가 소유)', 'gatewayProxy.autoscaling.enabled=false — Consider static replica operation and do not record sizing (there is no HPA off expression in the schema — env values are owned)'))
+        notes.append(tr('gatewayProxy.autoscaling.enabled=false — 고정 replica 운영으로 간주하고 sizing 을 기록하지 않습니다 (스키마에 HPA off 표현이 없습니다 — env values 가 소유)', 'gatewayProxy.autoscaling.enabled=false — treated as a fixed-replica setup, so sizing is not recorded (the schema cannot express HPA off — env values own it)'))
     else:
         for src, dst in (("minReplicas", "min_replicas"),
                          ("maxReplicas", "max_replicas")):
@@ -1651,11 +1651,11 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         if capacity_tier:
             notes.append(tr('라이브 용량이 capacity_tier={0!r} 밴드와 일치합니다 — 밴드 키로 기록했습니다', 'Live capacity matches capacity_tier={0!r} band — recorded with band key', capacity_tier))
         else:
-            notes.append(tr('라이브 HPA/redis pool 을 deploy.sizing 으로 기록했습니다 — 밴드와 일치하면 capacity_tier 로 바꿔도 됩니다', 'I logged a live HPA/redis pool with deploy.sizing — you can replace it with capacity_tier if it matches your band'))
+            notes.append(tr('라이브 HPA/redis pool 을 deploy.sizing 으로 기록했습니다 — 밴드와 일치하면 capacity_tier 로 바꿔도 됩니다', 'Recorded the live HPA/redis pool in deploy.sizing — if it matches a band, you can switch to capacity_tier'))
     else:
         notes.append(tr('⚠ autoscaling/redis.poolSize 를 helm values 에서 못 읽었습니다', '⚠ autoscaling/redis.poolSize could not be read from helm values.'))
 
-    notes.append(tr('size_tier 는 eks=t3 으로 둡니다 — eks 에서는 문서용 키라 라이브 신호가 없어 의도적으로 역산하지 않습니다 (스펙은 HPA/requests 참조)', 'Let size_tier be eks=t3 — eks is a document key, so there is no live signal, so it is intentionally not inverted (see HPA/requests for specs)'))
+    notes.append(tr('size_tier 는 eks=t3 으로 둡니다 — eks 에서는 문서용 키라 라이브 신호가 없어 의도적으로 역산하지 않습니다 (스펙은 HPA/requests 참조)', 'size_tier is set to t3 for eks — on eks it is a documentation-only key with no live signal, so it is intentionally not reverse-derived (see HPA/requests for specs)'))
 
     # allowedAwsAccounts 가 계정 경계(VK 발급 대상 role 의 계정 고정)를 잡는
     # 보안 키다 — 캡처가 버리면 다음 apply 가 제한을 풀어 타 계정 role 도 허용된다.

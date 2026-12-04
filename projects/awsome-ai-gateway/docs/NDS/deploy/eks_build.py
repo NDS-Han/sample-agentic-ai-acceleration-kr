@@ -171,7 +171,7 @@ def _push_set(cfg: GatewayConfig, region: str, tag: str,
             print(tr('  ⏭ {0} — ECR 에 이미 있음(태그 동일 = 코드 동일) — 빌드 생략, 핀만 갱신', '  ⏭ {0} — Already in ECR (same tag = same code) — Skip build, update only pins', image), file=sys.stderr)
             continue
         if have is None:
-            raise SystemExit(tr('ECR 조회 실패 — {0}:{1} 존재 여부를 알 수 없어 멈춥니다(덮어쓰기 방지)', 'ECR lookup failed — {0}:{1} exists unknown and stops (overwrite prevention)', repo, tag))
+            raise SystemExit(tr('ECR 조회 실패 — {0}:{1} 존재 여부를 알 수 없어 멈춥니다(덮어쓰기 방지)', 'ECR lookup failed — cannot tell whether {0}:{1} exists, stopping (to avoid overwriting)', repo, tag))
         print(f"  🔨 {image} — {want[helm_key]}", file=sys.stderr)
         # cold 빌드(npm install 없음 상태)는 5분을 넘길 수 있다 — admin-ui
         # 캐시 적중도 ~2분이라 git 조회와 같은 타임아웃을 쓰면 스푸리어스 실패.
@@ -288,7 +288,7 @@ def build_and_pin(cfg: GatewayConfig, repo_root: Path, config_path: Path,
         if have is False:
             want[helm_key] = tr("핀=HEAD인데 ECR 에 이미지 없음", "pin=HEAD but image is missing in ECR")
         elif have is None:
-            print(tr('⚠ {0}:{1} ECR 조회 실패 — 존재 여부를 확인할 수 없어 그대로 진행합니다(없으면 ImagePullBackOff)', '⚠ {0}:{1} ECR lookup failed — Existence cannot be checked, so proceed as is (If not, ImagePullBackOff)', repo, tag),
+            print(tr('⚠ {0}:{1} ECR 조회 실패 — 존재 여부를 확인할 수 없어 그대로 진행합니다(없으면 ImagePullBackOff)', '⚠ {0}:{1} ECR lookup failed — cannot check whether it exists, proceeding anyway (if missing: ImagePullBackOff)', repo, tag),
                   file=sys.stderr)
     want = propagate_shared(want)  # ensure 가 adminApi 를 늦게 넣은 경우 추종
 
@@ -308,7 +308,7 @@ def build_and_pin(cfg: GatewayConfig, repo_root: Path, config_path: Path,
     # 오염시킨다 — gateway.yaml 처럼 무시된 정본이 관례라 미리 알린다.
     if _q(["git", "ls-files", "--error-unmatch", config_path.name],
           cwd=config_path.parent).returncode == 0:
-        print(tr('⚠ {0} 는 git 추적 파일입니다 — 핀 갱신이 커밋된 파일을 변경합니다', '⚠ {0} is a git trace file — pin updates change committed files', config_path), file=sys.stderr)
+        print(tr('⚠ {0} 는 git 추적 파일입니다 — 핀 갱신이 커밋된 파일을 변경합니다', '⚠ {0} is a git-tracked file — pin updates change committed files', config_path), file=sys.stderr)
 
     updates = {k: tag for k in want}
     from .cli import _atomic_write

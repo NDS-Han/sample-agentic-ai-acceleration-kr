@@ -108,7 +108,7 @@ def ensure_gateway_url(env_name: str, repo_root: Path,
     m = re.search(r"^AGENTCORE_GATEWAY_URL=(\S+)", r.stdout, re.M)
     url = _norm_mcp(m.group(1)) if m else ""
     if not url:
-        print(tr('⚠ web_search 프로비저닝 출력에서 URL 을 못 읽었습니다 — 플래그만 켜진 채로 진행합니다', '⚠ URL not read from web_search provisioning output — just proceed with flag turned on'), file=sys.stderr)
+        print(tr('⚠ web_search 프로비저닝 출력에서 URL 을 못 읽었습니다 — 플래그만 켜진 채로 진행합니다', '⚠ Could not read the URL from web_search provisioning output — continuing with only the flag enabled'), file=sys.stderr)
     return url
 
 
