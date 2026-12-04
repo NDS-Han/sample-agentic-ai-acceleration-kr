@@ -513,6 +513,21 @@ def test_tr_pairs_preserve_whitespace_and_format_placeholders():
     assert bad == []
 
 
+_RICH_TAG = re.compile(
+    r"\[/?(?:bold|dim|red|green|yellow|cyan|magenta|blue|white|italic|underline)[^\]]*\]")
+
+
+def test_tr_pairs_preserve_rich_markup():
+    """Rich 태그 집합과 '문장 맨 앞 태그' 여부가 한↔영에서 같아야 한다."""
+    bad = []
+    for path, line, ko, en in _tr_pairs():
+        if Counter(_RICH_TAG.findall(ko)) != Counter(_RICH_TAG.findall(en)):
+            bad.append(f"{path}:{line}: tags ko={_RICH_TAG.findall(ko)} en={_RICH_TAG.findall(en)}")
+        elif bool(_RICH_TAG.match(ko.lstrip())) != bool(_RICH_TAG.match(en.lstrip())):
+            bad.append(f"{path}:{line}: leading tag moved: {en[:60]!r}")
+    assert bad == []
+
+
 def test_tr_english_has_no_invisible_formatting_chars():
     invisible = re.compile(r"[\u200b-\u200f\u2060\ufeff]")
     bad = [f"{path}:{line}: {invisible.findall(en)!r}"
@@ -921,6 +936,7 @@ def test_programmatic_main_en_without_argv_flag_shows_english_tier_label(
     from deploy import cli
 
     monkeypatch.setattr(sys, "argv", ["deploy"])  # 프로세스 argv 에는 --en 없음
+    monkeypatch.delenv("DEPLOY_LANG", raising=False)
     cfg_path = _write_config(tmp_path / "gateway.yaml", _compose_doc())
     rc, text = _run_cli_en(["validate", "--config", str(cfg_path)], capsys)
     assert rc == 0
@@ -929,6 +945,10 @@ def test_programmatic_main_en_without_argv_flag_shows_english_tier_label(
     assert "~50 users" in text
     assert not HANGUL.search(text)
     # 같은 프로세스에서 한국어로 다시 실행하면 한국어 라벨
-    rc = cli.main(["validate", "--config", str(cfg_path)])
+    try:
+        rc = cli.main(["validate", "--config", str(cfg_path)])
+    finally:
+        from deploy import i18n
+        i18n.set_language("ko")
     out = capsys.readouterr().out
     assert rc == 0 and "평가 — 단일 EC2" in out

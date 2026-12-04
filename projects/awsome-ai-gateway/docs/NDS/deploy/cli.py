@@ -1047,7 +1047,7 @@ def cmd_apply(args) -> int:
         return 0 if rep.worst != "HIGH" else 1
 
     if cfg.deploy.target != "compose":
-        console.print(tr('[red]deploy.target={0} 의 apply 는 아직 구현 전입니다.', 'apply of [red]deploy.target={0} has not yet been implemented.', cfg.deploy.target))
+        console.print(tr('[red]deploy.target={0} 의 apply 는 아직 구현 전입니다.', '[red]apply for deploy.target={0} is not implemented yet.', cfg.deploy.target))
         return 1
 
     import subprocess
