@@ -219,6 +219,22 @@ class UsageByAppResponse(BaseModel):
     apps: list[UsageByAppItem]
 
 
+class UsageByUserAppItem(BaseModel):
+    user_id: str
+    email: str | None = None
+    is_active: bool
+    client: str
+    used_usd: Decimal
+    call_count: int = 0
+    limit_usd: Decimal | None = None
+
+
+class UsageByUserAppResponse(BaseModel):
+    period: str
+    generated_at: str
+    items: list[UsageByUserAppItem]
+
+
 class TeamUserBudgetSummaryPage(BaseModel):
     period: str
     team_id: str

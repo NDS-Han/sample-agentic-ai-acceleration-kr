@@ -68,6 +68,7 @@ MIRROR_SPECS: tuple[MirrorSpec, ...] = (
     # spec 행은 계약과 수를 맞추기 위해 유지한다.
     MirrorSpec("GET", "/admin/budgets/summary", "budgets:read", RL_READ),
     MirrorSpec("GET", "/admin/budgets/usage-by-app", "budgets:read", RL_READ),
+    MirrorSpec("GET", "/admin/budgets/usage-by-user-app", "budgets:read", RL_READ),
     MirrorSpec("POST", "/admin/service-tokens/rotate", "tokens:rotate", RL_WRITE),
     MirrorSpec("GET", "/admin/service-tokens", "tokens:read", RL_READ),
     MirrorSpec("GET", "/admin/models", "models:read", RL_READ),

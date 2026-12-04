@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -457,6 +458,69 @@ async def get_usage_by_app(
                 ws_queries=int(r.ws_queries or 0),
                 ws_cost_usd=r.ws_cost,
                 ws_untracked=int(r.ws_untracked or 0),
+            )
+            for r in rows
+        ],
+    )
+
+
+@router.get("/usage-by-user-app", response_model=UsageByUserAppResponse)
+async def get_usage_by_user_app(
+    request: Request,
+    period: str = Query(description="YYYY-MM"),
+    user: CurrentUser = Depends(require_admin_or_team_leader),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """사용자별×앱별 사용량+한도 — AICM 요청(2026-12). 집계는 usage-by-app 과 같은 정의,
+    limit 은 budget_configs(user,client) 와 app-group cap 의 min() — enforcement 와 동일."""
+    from app.services import usage_reads, usage_rollup as ur
+    from app.models.budget import BudgetConfig, BudgetScope, UserAppGroupBudget
+    from sqlalchemy import select
+
+    dr = ur.month_range(period)
+    teams = None
+    if user.role == UserRole.TEAM_LEADER:
+        from app.services.analytics_service import _leader_allowed_team_ids
+        allowed = await _leader_allowed_team_ids(user, session)
+        if not allowed:
+            raise ForbiddenError("Team leader has no team assigned — cannot scope usage by user app")
+        teams = tuple(sorted(allowed))
+    rows = await usage_reads.user_client_share(
+        session, ur.RollupScope(start=dr.start, end=dr.end, teams=teams, billable_only=True)
+    )
+    user_ids = sorted({r.user_id for r in rows})
+    # per-(user,client) cap — 활성 최신 effective_from 우선
+    cfg_cap: dict = {}
+    if user_ids:
+        cfgs = (await session.execute(
+            select(BudgetConfig).where(
+                BudgetConfig.scope == BudgetScope.USER,
+                BudgetConfig.scope_id.in_(user_ids),
+                BudgetConfig.is_active.is_(True),
+                BudgetConfig.client.isnot(None),
+            ).order_by(BudgetConfig.effective_from.desc())
+        )).scalars().all()
+        for c in cfgs:
+            cfg_cap.setdefault((c.scope_id, c.client), c.max_budget_usd)
+        grp_cap: dict = {}
+        grps = (await session.execute(
+            select(UserAppGroupBudget).where(UserAppGroupBudget.user_id.in_(user_ids))
+        )).scalars().all()
+        for g in grps:
+            grp_cap[(g.user_id, g.app_group)] = g.max_budget_usd
+
+    def _limit(uid, client):
+        caps = [v for v in (cfg_cap.get((uid, client)), grp_cap.get((uid, client))) if v is not None]
+        return min(caps) if caps else None
+
+    return UsageByUserAppResponse(
+        period=period,
+        generated_at=datetime.now(timezone.utc).isoformat(),
+        items=[
+            UsageByUserAppItem(
+                user_id=str(r.user_id), email=r.email, is_active=bool(r.is_active),
+                client=r.client, used_usd=r.cost_usd, call_count=int(r.call_count or 0),
+                limit_usd=_limit(r.user_id, r.client),
             )
             for r in rows
         ],

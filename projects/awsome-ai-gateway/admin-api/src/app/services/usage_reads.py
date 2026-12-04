@@ -171,6 +171,24 @@ async def client_share(session: AsyncSession, scope: ur.RollupScope):
     return (await ur.execute(session, scope, _CLIENT_SHARE_SELECT)).all()
 
 
+# user×client share — AICM 요청: 사용자별·앱별 사용량 (usage-by-user-app).
+# 집계 정의는 client_share 와 동일(billable 모델 비용 합, 상태 무관).
+_USER_CLIENT_SHARE_SELECT = """
+SELECT u.id AS user_id, COALESCE(u.saml_email, u.email) AS email,
+       u.is_active AS is_active, x.client AS client,
+       COALESCE(sum(x.c), 0) AS cost_usd,
+       COALESCE(sum(x.rq), 0)::bigint AS call_count
+FROM x
+JOIN auth.users u ON u.id = x.user_id
+GROUP BY u.id, u.email, u.saml_email, u.is_active, x.client
+ORDER BY u.id, x.client
+"""
+
+
+async def user_client_share(session: AsyncSession, scope: ur.RollupScope):
+    return (await ur.execute(session, scope, _USER_CLIENT_SHARE_SELECT)).all()
+
+
 _TOP_USERS_SELECT = f"""
 SELECT u.id AS user_id, u.display_name AS name, COALESCE(u.saml_email, u.email) AS email,
        u.team_id, tm.name AS team_name,
