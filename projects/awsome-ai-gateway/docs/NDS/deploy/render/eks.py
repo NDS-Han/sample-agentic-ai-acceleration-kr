@@ -24,6 +24,7 @@ from pathlib import Path
 
 from .. import saml_email, schema
 from ..schema import GatewayConfig
+from ..i18n import tr
 
 
 # PyYAML 은 ``00991142`` 같은 선행 0 숫자열을 str 로 보고 무인용 덤프한다 —
@@ -317,8 +318,7 @@ def desired_values(cfg: GatewayConfig) -> dict:
         issuer_parts = schema.parse_cognito_user_pool_issuer(cfg.oidc.issuer_url)
         if issuer_parts is None:
             raise ValueError(
-                "features.aicm_adfs_provider 렌더에는 유효한 Cognito user-pool "
-                "issuer 가 필요합니다 — schema 검증을 통과한 gateway.yaml 인지 확인하세요")
+                tr('features.aicm_adfs_provider 렌더에는 유효한 Cognito user-pool issuer 가 필요합니다 — schema 검증을 통과한 gateway.yaml 인지 확인하세요', 'Features.aicm_adfs_provider render requires a valid Cognito user-pool issuer — make sure your gateway.yaml passes schema validation'))
         issuer_region, issuer_pool = issuer_parts
         # Cognito sync 도 같은 pool 을 쓴다. env overlay 의 stale/다른 pool 값이
         # helm 병합으로 남지 않도록 schema 가 검증한 issuer 의 값을 gen 레이어에
@@ -427,11 +427,9 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
             uncovered = sorted(set(TAGGED_SERVICES) - set(cfg.images.tags))
             if uncovered:
                 notes.append(
-                    f"images.tags 에 없는 {uncovered} 는 images.tag"
-                    f"({cfg.images.tag})를 따릅니다 — 기존 태그와 다르면 바뀝니다.")
+                    tr('images.tags 에 없는 {0} 는 images.tag({1})를 따릅니다 — 기존 태그와 다르면 바뀝니다.', '{0} not in images.tags follows images.tag({1}) — it is replaced if it is different from an existing tag.', uncovered, cfg.images.tag))
         else:
-            notes.append("images.tag 가 서비스 전체에 적용됩니다 — 기존 배포가 서비스별 "
-                         "태그를 달리 쓰고 있었다면 첫 apply 에서 전부 이 태그로 통일됩니다.")
+            notes.append(tr('images.tag 가 서비스 전체에 적용됩니다 — 기존 배포가 서비스별 태그를 달리 쓰고 있었다면 첫 apply 에서 전부 이 태그로 통일됩니다.', 'images.tag is applied to the entire service — if the existing deployment used different tags for each service, all will be unified to this tag on the first apply.'))
     if cfg.domain.name:
         if cfg.domain.hosts:
             # 선언 누락 키는 파생 호스트로 채워진다 — 어느 키가 파생값인지 명시해
@@ -446,36 +444,23 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
                 note += f" 미선언 키는 파생 호스트로 채워집니다: {', '.join(fallbacks)}"
             notes.append(note)
         else:
-            notes.append(f"ingress host 를 gateway./admin./admin-api.{cfg.domain.name} "
-                         "네이밍으로 씁니다 — 기존 host(gateway-dev.* 등)와 다르면 "
-                         "URL 이 바뀌므로 클라이언트 재안내가 필요합니다.")
+            notes.append(tr('ingress host 를 gateway./admin./admin-api.{0} 네이밍으로 씁니다 — 기존 host(gateway-dev.* 등)와 다르면 URL 이 바뀌므로 클라이언트 재안내가 필요합니다.', 'Use the ingress host name gateway./admin./admin-api.{0} — If it is different from the existing host (gateway-dev.*, etc.), the URL will change and the client will need to be re-guided.', cfg.domain.name))
     if not cfg.domain.name and cfg.domain.mode != "none":
-        notes.append("domain.name 이 없어 ingress host 는 기존 values 를 유지합니다.")
+        notes.append(tr('domain.name 이 없어 ingress host 는 기존 values 를 유지합니다.', 'Since there is no domain.name, the ingress host maintains its existing values.'))
     if not cfg.aws.allowed_roles:
-        notes.append("aws.allowed_roles 가 비어 있습니다 — ALLOWED_IAM_ROLES 를 "
-                     "주입하지 않아 CLI(STS) VK 발급이 전부 403 거부됩니다 "
-                     "(fail-closed). gateway-cli 로그인이 필요하면 aws.allowed_roles 를 "
-                     "선언하세요.")
+        notes.append(tr('aws.allowed_roles 가 비어 있습니다 — ALLOWED_IAM_ROLES 를 주입하지 않아 CLI(STS) VK 발급이 전부 403 거부됩니다 (fail-closed). gateway-cli 로그인이 필요하면 aws.allowed_roles 를 선언하세요.', 'aws.allowed_roles is empty — ALLOWED_IAM_ROLES is not injected, so all CLI(STS) VK issuances are 403 denied (fail-closed). If gateway-cli login is required, declare aws.allowed_roles.'))
     if cfg.features.notifications.provider == "internal_api":
-        notes.append("notifications.provider=internal_api — internalApi.url 에 "
-                     f"{cfg.features.notifications.internal_api_url} 를 렌더했습니다.")
+        notes.append(tr('notifications.provider=internal_api — internalApi.url 에 {0} 를 렌더했습니다.', 'notifications.provider=internal_api — Rendered {0} in internalApi.url.', cfg.features.notifications.internal_api_url))
     if cfg.network.admin_internal:
-        notes.append("admin_internal: admin-ui/admin-api Ingress 만 scheme=internal 로 "
-                     "내립니다 — S2S VPN 등 관리자망→VPC 경로가 선행돼야 합니다.")
+        notes.append(tr('admin_internal: admin-ui/admin-api Ingress 만 scheme=internal 로 내립니다 — S2S VPN 등 관리자망→VPC 경로가 선행돼야 합니다.', 'admin_internal: Only admin-ui/admin-api Ingress is set to scheme=internal — The admin network → VPC route, such as S2S VPN, must be preceded.'))
     if cfg.features.web_search:
-        notes.append("web_search: apply 시 AgentCore Gateway(us-east-1)를 멱등 "
-                     "프로비저닝하고 AGENTCORE_GATEWAY_URL 을 --set 합니다 — "
-                     "boto3 와 us-east-1 agentcore/IAM 권한이 필요합니다.")
+        notes.append(tr('web_search: apply 시 AgentCore Gateway(us-east-1)를 멱등 프로비저닝하고 AGENTCORE_GATEWAY_URL 을 --set 합니다 — boto3 와 us-east-1 agentcore/IAM 권한이 필요합니다.', 'When web_search: apply, provision an AgentCore Gateway (us-east-1) idempotently and --set AGENTCORE_GATEWAY_URL — requires boto3 and us-east-1 agentcore/IAM permissions.'))
     if cfg.oidc.enabled and cfg.features.dev_login:
-        notes.append("dev_login 은 OIDC 배선 중엔 무시됩니다 — admin-api 가 "
-                     "issuer 설정 시 dev. 토큰을 거부합니다(DEV_LOGIN_ENABLED=false "
-                     "로 수렴).")
+        notes.append(tr('dev_login 은 OIDC 배선 중엔 무시됩니다 — admin-api 가 issuer 설정 시 dev. 토큰을 거부합니다(DEV_LOGIN_ENABLED=false 로 수렴).', 'dev_login is ignored during OIDC wiring — when admin-api sets issuer, dev. Reject the token (converges to DEV_LOGIN_ENABLED=false ).'))
     if cfg.oidc.enabled and cfg.oidc.client_secret:
         # 차트 adminUi env 범위는 value: 만 렌더하고 secretKeyRef 를 못 만든다 —
         # confidential client 는 템플릿 추가가 필요 (chart values.yaml 주석 §OIDC 참조)
-        notes.append("oidc.client_secret: eks 경로에서는 렌더되지 않습니다 — 차트 권장은 "
-                     "secret 없는 public client + PKCE 입니다. confidential client 가 "
-                     "필요하면 env values 의 시크릿 경로로 주입하세요.")
+        notes.append(tr('oidc.client_secret: eks 경로에서는 렌더되지 않습니다 — 차트 권장은 secret 없는 public client + PKCE 입니다. confidential client 가 필요하면 env values 의 시크릿 경로로 주입하세요.', 'oidc.client_secret: Not rendered on eks path — recommended chart is public client + PKCE without secret. If you need a confidential client, inject it into the secret path of env values.'))
     return notes
 
 
@@ -555,17 +540,10 @@ def render_tfvars(cfg: GatewayConfig, env_dir: Path | None = None) -> str:
                               _et)
             _m_val = _all[-1] if _all else None
             if _m_val and _m_val != cfg.deploy.namespace:
-                print(f"⚠ env tfvars 의 application_namespace="
-                      f"{_m_val} — managed overlay 가 deploy.namespace="
-                      f"{cfg.deploy.namespace} 로 덮어씁니다. 단 module.eks 는 "
-                      f"managed target 이 아니라 update 경로(deploy apply)는 "
-                      f"Fargate profile/IRSA 를 수렴하지 않습니다 — 신 ns 의 "
-                      f"파드가 스케줄되려면 env terraform apply 가 필요합니다",
+                print(tr('⚠ env tfvars 의 application_namespace={0} — managed overlay 가 deploy.namespace={1} 로 덮어씁니다. 단 module.eks 는 managed target 이 아니라 update 경로(deploy apply)는 Fargate profile/IRSA 를 수렴하지 않습니다 — 신 ns 의 파드가 스케줄되려면 env terraform apply 가 필요합니다', '⚠ application_namespace={0} in env tfvars — managed overlay overwrites deploy.namespace={1}. However, module.eks is not a managed target and the update path (deploy apply) does not converge on Fargate profile/IRSA — env terraform apply is required for pods of new ns to be scheduled', _m_val, cfg.deploy.namespace),
                       file=sys.stderr)
             elif not _m_val and cfg.deploy.namespace != "llm-gateway":
-                print(f"ⓘ deploy.namespace={cfg.deploy.namespace} — module.eks 는 "
-                      "managed target 이 아니므로, 기존 env 에서는 env terraform "
-                      "apply 가 Fargate profile/IRSA 에 반영해야 합니다",
+                print(tr('ⓘ deploy.namespace={0} — module.eks 는 managed target 이 아니므로, 기존 env 에서는 env terraform apply 가 Fargate profile/IRSA 에 반영해야 합니다', 'ⓘ deploy.namespace={0} — module.eks is not a managed target, so in existing env, env terraform apply must be reflected in Fargate profile/IRSA', cfg.deploy.namespace),
                       file=sys.stderr)
         except OSError:
             pass
@@ -585,10 +563,7 @@ def render_tfvars(cfg: GatewayConfig, env_dir: Path | None = None) -> str:
         # module.vpc/module.aurora 는 managed target 이 아니다 — update 경로
         # (deploy apply)의 targeted plan 은 이 키들을 평가하지 않으므로 선언이
         # 조용히 무시된다. 수렴은 bootstrap/env terraform 의 전체 apply 뿐.
-        print("ⓘ infra.vpc_cidr/azs 선언 — managed overlay 에 싣지만 "
-              "module.vpc/aurora 는 managed target 이 아니라 deploy apply 는 "
-              "수렴하지 않습니다(기존 인프라 파괴 방지). 반영은 env terraform "
-              "apply 또는 재-bootstrap 이 필요합니다", file=sys.stderr)
+        print(tr('ⓘ infra.vpc_cidr/azs 선언 — managed overlay 에 싣지만 module.vpc/aurora 는 managed target 이 아니라 deploy apply 는 수렴하지 않습니다(기존 인프라 파괴 방지). 반영은 env terraform apply 또는 재-bootstrap 이 필요합니다', 'ⓘ infra.vpc_cidr/azs declaration — It is loaded in managed overlay, but module.vpc/aurora is not a managed target, so deploy apply does not converge (prevents destruction of existing infrastructure). Reflection requires env terraform apply or re-bootstrap'), file=sys.stderr)
     if inf.cognito_domain_suffix:
         lines.append(f'cognito_domain_suffix = "{inf.cognito_domain_suffix}"')
     if inf.cognito_groups:
@@ -608,8 +583,7 @@ def render_tfvars(cfg: GatewayConfig, env_dir: Path | None = None) -> str:
         if env_dir and re.search(
                 r'(?m)^\s*cognito_saml_providers\s*=',
                 "\n".join(_env_tfvars_texts(env_dir))):
-            print("⚠ env tfvars 의 cognito_saml_providers — managed overlay 의 "
-                  "infra.cognito_saml 선언이 덮어씁니다 (정본은 gateway.yaml)",
+            print(tr('⚠ env tfvars 의 cognito_saml_providers — managed overlay 의 infra.cognito_saml 선언이 덮어씁니다 (정본은 gateway.yaml)', '⚠ cognito_saml_providers in env tfvars — overwritten by the infra.cognito_saml declaration in managed overlay (original gateway.yaml)'),
                   file=sys.stderr)
         lines.append("cognito_saml_providers = "
                      + json.dumps(saml_email.providers(inf), indent=2))
@@ -742,8 +716,7 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
         # 실 리포지터리엔 항상 있어야 하므로 노트로 표면화한다(9차 리뷰).
         chart_vals = {}
         extra_notes.append(
-            f"chart values({_chart_path})를 찾지 못했습니다 — autoscaling 기본값 "
-            "레이어 없이 env+gen 합성만 검증했습니다. repo_root 주입을 확인하세요.")
+            tr('chart values({0})를 찾지 못했습니다 — autoscaling 기본값 레이어 없이 env+gen 합성만 검증했습니다. repo_root 주입을 확인하세요.', 'Chart values \u200b\u200b({0}) not found — only verified env+gen composition without autoscaling default value layer. Check repo_root injection.', _chart_path))
 
     chart_asg = _dmap(_dmap(chart_vals.get("gatewayProxy")).get("autoscaling"))
     gen_asg = _dmap(gen_asg)
@@ -765,26 +738,20 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
                 continue
             if not _is_int(v):
                 raise ValueError(
-                    f"gatewayProxy.autoscaling: {name} 는 "
-                    f"정수여야 합니다 ({name}={v!r})")
+                    tr('gatewayProxy.autoscaling: {0} 는 정수여야 합니다 ({1}={2!r})', 'gatewayProxy.autoscaling: {0} must be an integer ({1}={2!r})', name, name, v))
         if mn is not None and int(mn) < 1:
             # CPU 기반 HPA 의 최솟값 — scale-to-zero 는 이 HPA 가 아니므로
             # 0/음수는 apply 단계 거절이다(10차 리뷰).
             raise ValueError(
-                f"gatewayProxy.autoscaling: minReplicas 는 1 이상이어야 합니다 "
-                f"(min={mn})")
+                tr('gatewayProxy.autoscaling: minReplicas 는 1 이상이어야 합니다 (min={0})', 'gatewayProxy.autoscaling: minReplicas must be greater than or equal to 1 (min={0})', mn))
         if mx is not None and int(mx) < 1:
             # max 단독 선언(minReplicas: null 오버레이로 chart 기본 min 삭제)도
             # 렌더에서 잡는다 — apply 단계의 HPA 거절과 같은 구멍(12차 리뷰).
             raise ValueError(
-                f"gatewayProxy.autoscaling: maxReplicas 는 1 이상이어야 합니다 "
-                f"(max={mx})")
+                tr('gatewayProxy.autoscaling: maxReplicas 는 1 이상이어야 합니다 (max={0})', 'gatewayProxy.autoscaling: maxReplicas must be greater than or equal to 1 (max={0})', mx))
         if mn is not None and mx is not None and int(mn) > int(mx):
             raise ValueError(
-                f"gatewayProxy.autoscaling: minReplicas({mn}) > "
-                f"maxReplicas({mx}) — deploy.sizing/capacity_tier 와 "
-                f"{env_vals.name if env_vals else 'chart 기본값'} 기본값의 "
-                "합성 결과입니다. min 과 max 를 함께 선언하세요")
+                tr('gatewayProxy.autoscaling: minReplicas({0}) > maxReplicas({1}) — deploy.sizing/capacity_tier 와 {2} 기본값의 합성 결과입니다. min 과 max 를 함께 선언하세요', 'gatewayProxy.autoscaling: minReplicas({0}) > maxReplicas({1}) — The result of a composite of deploy.sizing/capacity_tier and the default value of {2}. Declare min and max together', mn, mx, env_vals.name if env_vals else 'chart 기본값'))
 
     # executorInflightTarget 은 워커당 풀(BEDROCK_THREAD_POOL_SIZE)의
     # ~70% 가정값 — sizing 으로 풀을 바꾸는데 env values 의 타깃이 낡은
@@ -806,19 +773,14 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
     )
     if gen_pool and not target_declared:
         print(
-            f"ⓘ sizing.bedrock_thread_pool_size={gen_pool} 인데 "
-            "executorInflightTarget 선언이 없습니다 — executor-inflight "
-            "HPA 는 옵트인이라 파생하지 않습니다. 켜려면 env overlay 에 "
-            "executorInflightTarget 을 선언하세요(파생값이 정정합니다)",
+            tr('ⓘ sizing.bedrock_thread_pool_size={0} 인데 executorInflightTarget 선언이 없습니다 — executor-inflight HPA 는 옵트인이라 파생하지 않습니다. 켜려면 env overlay 에 executorInflightTarget 을 선언하세요(파생값이 정정합니다)', 'ⓘ sizing.bedrock_thread_pool_size={0} but there is no executorInflightTarget declaration — executor-inflight HPA is opt-in, so it is not derived. To turn it on, declare executorInflightTarget in env overlay (derived value will correct)', gen_pool),
             file=sys.stderr)
     if gen_pool and target_declared:
         try:
             derived = max(1, round(int(gen_pool) * 0.7))
         except (TypeError, ValueError) as e:
             raise ValueError(
-                f"sizing.gateway-proxy.bedrock_thread_pool_size="
-                f"{gen_pool!r} — 정수여야 executorInflightTarget 을 "
-                "파생할 수 있습니다") from e
+                tr('sizing.gateway-proxy.bedrock_thread_pool_size={0!r} — 정수여야 executorInflightTarget 을 파생할 수 있습니다', 'sizing.gateway-proxy.bedrock_thread_pool_size={0!r} — Must be an integer to derive executorInflightTarget', gen_pool)) from e
         if env_vals:
             env_target = env_asg.get("executorInflightTarget")
             try:
@@ -827,17 +789,11 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
             except (TypeError, ValueError):
                 env_target_num = None
                 print(
-                    f"⚠ {env_vals.name} 의 executorInflightTarget="
-                    f"{env_target!r} 는 수치가 아닙니다 — gen 파생값이 "
-                    "이깁니다",
+                    tr('⚠ {0} 의 executorInflightTarget={1!r} 는 수치가 아닙니다 — gen 파생값이 이깁니다', '⚠ executorInflightTarget={1!r} in {0} is not numeric — the gen derivative wins', env_vals.name, env_target),
                     file=sys.stderr)
             if env_target_num is not None and env_target_num != derived:
                 print(
-                    f"⚠ sizing.bedrock_thread_pool_size={gen_pool} → "
-                    f"파생 executorInflightTarget={derived} 인데 "
-                    f"{env_vals.name} 에 {env_target} 선언 — gen 값이 이긴다. "
-                    "의도된 수동 타깃이면 env 값을 파생값과 맞추거나 sizing "
-                    "선언을 지우세요",
+                    tr('⚠ sizing.bedrock_thread_pool_size={0} → 파생 executorInflightTarget={1} 인데 {2} 에 {3} 선언 — gen 값이 이긴다. 의도된 수동 타깃이면 env 값을 파생값과 맞추거나 sizing 선언을 지우세요', '⚠ sizing.bedrock_thread_pool_size={0} → Derived executorInflightTarget={1} but declared {3} in {2} — gen value wins. If this is an intended manual target, match the env value to the derived value or remove the sizing declaration.', gen_pool, derived, env_vals.name, env_target),
                     file=sys.stderr)
         gen["gatewayProxy"].setdefault("autoscaling", {})[
             "executorInflightTarget"] = derived
@@ -850,7 +806,7 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
         _layered = _deep_merge(_deep_merge(chart_vals, env_doc), gen)
         _msg = eks_db_budget_warning(
             eks_db_budget(cfg, _layered),
-            f"chart+{env_vals.name if env_vals else '(env overlay 없음)'}+gen 병합값")
+            tr('chart+{0}+gen 병합값', 'chart+{0}+gen merged value', env_vals.name if env_vals else '(env overlay 없음)'))
         if _msg:
             extra_notes.append(f"⚠ {_msg}")
 
@@ -867,11 +823,7 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
     (out_dir / "observability.env").write_text("\n".join(_obs_lines) + "\n")
     if _oa.enabled:
         extra_notes.append(
-            "observability.alerting 켜짐 — Alertmanager 는 helm 차트가 아니라 "
-            "observability install(install-eks.sh ensure_observability 또는 "
-            "deployment/observability/kube-prometheus-stack/install.sh)로 반영됩니다. "
-            f"Slack Secret: {_oa.slack_secret_name or 'alertmanager-slack-' + cfg.env} "
-            "(ns observability, key api_url) — docs/NDS/op-guide/monitoring/observability.md §10")
+            tr('observability.alerting 켜짐 — Alertmanager 는 helm 차트가 아니라 observability install(install-eks.sh ensure_observability 또는 deployment/observability/kube-prometheus-stack/install.sh)로 반영됩니다. Slack Secret: {0} (ns observability, key api_url) — docs/NDS/op-guide/monitoring/observability.md §10', 'observability.alerting is on — Alertmanager is reflected by observability install (install-eks.sh ensure_observability or deployment/observability/kube-prometheus-stack/install.sh) rather than the helm chart. Slack Secret: {0} (ns observability, key api_url) — docs/NDS/op-guide/monitoring/observability.md §10', _oa.slack_secret_name or 'alertmanager-slack-' + cfg.env))
 
     values_path = out_dir / "values.yaml"
     values_path.write_text(
@@ -895,24 +847,11 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
     notes = feature_notes(cfg) + extra_notes
     if cfg.features.body_logging:
         notes.append(
-            "body_logging: 인프라(Firehose/S3/IRSA)는 terraform 소유입니다 — "
-            "`deploy apply` 가 output 누락/선언 drift 를 감지하면 managed "
-            "overlay(-var-file)로 좁힌 plan 을 범위 검증해 module.body_logging·"
-            "module.irsa 변경만 적용하고 output 을 pod env 로 주입합니다.")
+            tr('body_logging: 인프라(Firehose/S3/IRSA)는 terraform 소유입니다 — `deploy apply` 가 output 누락/선언 drift 를 감지하면 managed overlay(-var-file)로 좁힌 plan 을 범위 검증해 module.body_logging·module.irsa 변경만 적용하고 output 을 pod env 로 주입합니다.', 'body_logging: Infrastructure (Firehose/S3/IRSA) is owned by terraform — when `deploy apply` detects output missing/declaration drift, it scope-validates the plan narrowed by managed overlay(-var-file) to apply only the module.body_logging·module.irsa changes and injects output into pod env.'))
     if cfg.features.bi_insight:
         notes.append(
-            "bi_insight: managed overlay 가 module.agentcore_runtime 을 "
-            "프로비저닝하고, apply 가 AgentCore Runtime 을 멱등 생성해 ARN 을 "
-            "admin-api env 로 주입합니다 (provision_agentcore_chatagent.py — "
-            "web_search 와 동일 패턴). chat_reader DB 비밀번호는 in-cluster "
-            "pod 가 자동 동기화합니다. Runtime 리전은 ECR 과 같아야 합니다 — "
-            "CHAT_AGENT_REGION 을 배포 리전과 정렬하십시오.")
+            tr('bi_insight: managed overlay 가 module.agentcore_runtime 을 프로비저닝하고, apply 가 AgentCore Runtime 을 멱등 생성해 ARN 을 admin-api env 로 주입합니다 (provision_agentcore_chatagent.py — web_search 와 동일 패턴). chat_reader DB 비밀번호는 in-cluster pod 가 자동 동기화합니다. Runtime 리전은 ECR 과 같아야 합니다 — CHAT_AGENT_REGION 을 배포 리전과 정렬하십시오.', 'bi_insight: managed overlay provisions module.agentcore_runtime, apply idempotently creates AgentCore Runtime and injects the ARN into admin-api env (provision_agentcore_chatagent.py — same pattern as web_search). The chat_reader DB password is automatically synchronized by the in-cluster pod. Runtime region must be the same as ECR — align CHAT_AGENT_REGION with your deployment region.'))
     if not env_vals:
-        notes.append(f"env overlay(values-eks-fargate-{cfg.env}.yaml)를 못 찾았습니다 — "
-                     "차트 기본값 + 이 오버레이만으로 배포됩니다. 기존 배포를 업데이트하는 "
-                     "거라면 env 값이 빠져 의도와 달라질 수 있습니다. 특히 시크릿은 "
-                     "이 오버레이가 공급하지 않습니다 — chart 는 externalSecrets.enabled(ESO) "
-                     "또는 .Values.secrets 중 하나가 반드시 필요하며, 둘 다 없으면 "
-                     "migration Job과 전 pod가 Secret 참조 실패로 뜨지 못합니다.")
+        notes.append(tr('env overlay(values-eks-fargate-{0}.yaml)를 못 찾았습니다 — 차트 기본값 + 이 오버레이만으로 배포됩니다. 기존 배포를 업데이트하는 거라면 env 값이 빠져 의도와 달라질 수 있습니다. 특히 시크릿은 이 오버레이가 공급하지 않습니다 — chart 는 externalSecrets.enabled(ESO) 또는 .Values.secrets 중 하나가 반드시 필요하며, 둘 다 없으면 migration Job과 전 pod가 Secret 참조 실패로 뜨지 못합니다.', 'env overlay(values-eks-fargate-{0}.yaml) not found — chart default + deployed with only this overlay. If you are updating an existing deployment, the env value may be missing, which may be different from what you intended. In particular, secrets are not supplied by this overlay — the chart requires either externalSecrets.enabled (ESO) or .Values.secrets, without both, the migration job and previous pods will fail with a Secret reference failure.', cfg.env))
     return {"files": [values_path, deploy_path, tfvars_path, out_dir / "observability.env"], "notes": notes,
             "env_dir": meta["env_dir"]}

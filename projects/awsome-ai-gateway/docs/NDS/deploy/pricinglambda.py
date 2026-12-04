@@ -22,6 +22,7 @@ import json
 import sys
 import zipfile
 from pathlib import Path
+from .i18n import tr
 
 LAMBDA_SRC = "litellm-pricing-lambda/lambda_function.py"
 RUNTIME = "python3.12"
@@ -74,7 +75,7 @@ def _zip(src: Path) -> bytes:
 def status(region: str, env: str, admin_role_name: str = "") -> dict:
     """읽기 전용 상태 — plan/preview 에서도 안전.
     boto3 미설치 머신에서도 preview 가 죽지 않게 import 실패를 삼킨다."""
-    fn, role, invoke = "미배포", "미생성", "미부여"
+    fn, role, invoke = (tr("미배포", "not deployed"), tr("미생성", "not created"), tr("미부여", "not granted"))
     try:
         lam, iam, _ = _clients(region)
     except Exception:
@@ -89,17 +90,17 @@ def status(region: str, env: str, admin_role_name: str = "") -> dict:
         # 오판하면 소비자(ecs_apply)가 살아 있는 함수의 주입을 지운다.
         code = str((getattr(e, "response", None) or {})
                    .get("Error", {}).get("Code") or "")
-        fn = "미배포" if "ResourceNotFound" in code else "조회 실패"
+        fn = tr("미배포", "not deployed") if "ResourceNotFound" in code else tr("조회 실패", "lookup failed")
     try:
         iam.get_role(RoleName=fn_name(env))
-        role = "존재"
+        role = tr("존재", "present")
     except Exception:
         pass
     if admin_role_name:
         try:
             iam.get_role_policy(RoleName=admin_role_name,
                                 PolicyName=INVOKE_POLICY)
-            invoke = "부여됨"
+            invoke = tr("부여됨", "granted")
         except Exception:
             pass
     return {"function": fn, "role": role, "invoke": invoke}
@@ -115,7 +116,7 @@ def ensure(cfg, repo_root: Path, admin_role_arn: str = "",
     name = fn_name(cfg.env)
     src = repo_root / LAMBDA_SRC
     if not src.exists():
-        print(f"⚠ pricing_lambda 소스 없음: {src}", file=sys.stderr)
+        print(tr('⚠ pricing_lambda 소스 없음: {0}', '⚠ No pricing_lambda source: {0}', src), file=sys.stderr)
         return ""
     try:
         lam, iam, sts = _clients(region)
@@ -132,10 +133,7 @@ def ensure(cfg, repo_root: Path, admin_role_arn: str = "",
             if _OWNED_MARK not in (_role.get("Description") or ""):
                 # 마커 없는 같은 이름 role 은 다른 배포/작업 소유일 수 있다 —
                 # trust 를 덮어쓰면 그 워크로드의 AssumeRole 이 죽는다.
-                print(f"⚠ pricing_lambda: role {name} 은 이 도구 소유로 "
-                      "표시돼 있지 않습니다 — trust/policy 변경을 건너뜁니다. "
-                      "의도한 채택이면 role Description 에 'llm-gateway' 를 "
-                      "포함시키거나 role 을 삭제하세요", file=sys.stderr)
+                print(tr("⚠ pricing_lambda: role {0} 은 이 도구 소유로 표시돼 있지 않습니다 — trust/policy 변경을 건너뜁니다. 의도한 채택이면 role Description 에 'llm-gateway' 를 포함시키거나 role 을 삭제하세요", "⚠ pricing_lambda: role {0} is not marked as owned by this tool — skipping the trust/policy change. If this is your intended adoption, please include 'llm-gateway' in the role Description or delete the role.", name), file=sys.stderr)
                 return ""
             # trust 도 수렴한다 — 외부에서 만든 같은 이름 role 이나 손상된
             # trust 를 영구히 두지 않는다.
@@ -146,7 +144,7 @@ def ensure(cfg, repo_root: Path, admin_role_arn: str = "",
                 AssumeRolePolicyDocument=TRUST,
                 Description="llm-gateway LiteLLM pricing catalog fetch proxy")
             iam.get_waiter("role_exists").wait(RoleName=name)
-            print(f"pricing_lambda: role 생성 {name} (전파 대기)", file=sys.stderr)
+            print(tr('pricing_lambda: role 생성 {0} (전파 대기)', 'pricing_lambda: Create role {0} (wait for propagation)', name), file=sys.stderr)
             import time
             time.sleep(10)   # role→lambda 전파 — ops 스크립트와 같은 10s
         had_policies = {p["PolicyArn"] for p in
@@ -160,9 +158,7 @@ def ensure(cfg, repo_root: Path, admin_role_arn: str = "",
         try:
             _fn = lam.get_function(FunctionName=name)["Configuration"]
             if _OWNED_MARK not in (_fn.get("Description") or ""):
-                print(f"⚠ pricing_lambda: 함수 {name} 은 외부 소유로 보여 "
-                      "코드/설정 갱신을 건너뜁니다 (Description 에 "
-                      "'llm-gateway' 없음)", file=sys.stderr)
+                print(tr("⚠ pricing_lambda: 함수 {0} 은 외부 소유로 보여 코드/설정 갱신을 건너뜁니다 (Description 에 'llm-gateway' 없음)", "⚠ pricing_lambda: Function {0} appears to be externally owned, so code/configuration update will be skipped (no 'llm-gateway' in Description)", name), file=sys.stderr)
                 return ""
             lam.update_function_code(FunctionName=name, ZipFile=zipb)
             lam.get_waiter("function_updated").wait(FunctionName=name)
@@ -183,9 +179,7 @@ def ensure(cfg, repo_root: Path, admin_role_arn: str = "",
 
         # ③ admin-api role 에 invoke 인라인 정책 (eks — ecs 는 모듈 소유)
         if attach_invoke and not admin_role_arn:
-            print("⚠ pricing_lambda: admin_api_role_arn output 없음 — invoke "
-                  "정책 미부여로 함수만 배포됩니다 (admin-api invoke 는 "
-                  "AccessDenied)", file=sys.stderr)
+            print(tr('⚠ pricing_lambda: admin_api_role_arn output 없음 — invoke 정책 미부여로 함수만 배포됩니다 (admin-api invoke 는 AccessDenied)', '⚠ pricing_lambda: No admin_api_role_arn output — Only the function is deployed because the invoke policy is not granted (admin-api invoke is AccessDenied)'), file=sys.stderr)
         if attach_invoke and admin_role_arn:
             admin_name = admin_role_arn.rsplit("/", 1)[-1]
             iam.put_role_policy(
@@ -198,12 +192,10 @@ def ensure(cfg, repo_root: Path, admin_role_arn: str = "",
                         "Resource": f"arn:aws:lambda:{region}:{acct}"
                                     f":function:{name}"}],
                 }))
-        print(f"pricing_lambda: {name} 준비됨", file=sys.stderr)
+        print(tr('pricing_lambda: {0} 준비됨', 'pricing_lambda: {0} ready', name), file=sys.stderr)
         return name
     except Exception as exc:  # graceful-off — 배포 중단 금지 (websearch 규약)
-        print(f"⚠ pricing_lambda 프로비저닝 실패 — {exc}. "
-              "LITELLM_PRICING_LAMBDA 미주입으로 진행하면 litellm 소스는 "
-              "비활성 상태가 됩니다", file=sys.stderr)
+        print(tr('⚠ pricing_lambda 프로비저닝 실패 — {0}. LITELLM_PRICING_LAMBDA 미주입으로 진행하면 litellm 소스는 비활성 상태가 됩니다', '⚠ pricing_lambda provisioning failed — {0}. If LITELLM_PRICING_LAMBDA is not injected, the litellm source will be inactive.', exc), file=sys.stderr)
         return ""
 
 
@@ -215,8 +207,7 @@ def teardown(cfg, admin_role_arn: str = "", detach_invoke: bool = True) -> bool:
     try:
         lam, iam, _ = _clients(region)
     except Exception as exc:
-        print(f"⚠ pricing_lambda teardown 실패 — {exc} "
-              f"(수동: Lambda {name} / role {name} 삭제)", file=sys.stderr)
+        print(tr('⚠ pricing_lambda teardown 실패 — {0} (수동: Lambda {1} / role {2} 삭제)', '⚠ pricing_lambda teardown failed — {0} (manually: delete Lambda {1} / role {2})', exc, name, name), file=sys.stderr)
         return False
 
     def _step(label: str, fn) -> None:
@@ -236,28 +227,26 @@ def teardown(cfg, admin_role_arn: str = "", detach_invoke: bool = True) -> bool:
                     "NoSuchEntity", "ResourceNotFoundException",
                     "ResourceNotFound"):
                 ok = False
-                print(f"⚠ pricing_lambda teardown {label} 실패 — {exc}",
+                print(tr('⚠ pricing_lambda teardown {0} 실패 — {1}', '⚠ pricing_lambda teardown {0} failed — {1}', label, exc),
                       file=sys.stderr)
 
     if detach_invoke and admin_role_arn:
-        _step("invoke 정책", lambda: iam.delete_role_policy(
+        _step(tr('invoke 정책', 'invoke policy'), lambda: iam.delete_role_policy(
             RoleName=admin_role_arn.rsplit("/", 1)[-1],
             PolicyName=INVOKE_POLICY))
     def _delete_fn():
         _fn = lam.get_function(FunctionName=name)["Configuration"]
         if _OWNED_MARK not in (_fn.get("Description") or ""):
-            print(f"⚠ pricing_lambda: 함수 {name} 은 외부 소유로 보여 "
-                  "삭제하지 않습니다", file=sys.stderr)
+            print(tr('⚠ pricing_lambda: 함수 {0} 은 외부 소유로 보여 삭제하지 않습니다', '⚠ pricing_lambda: function {0} is not deleted because it appears to be externally owned', name), file=sys.stderr)
             return
         lam.delete_function(FunctionName=name)
-    _step("함수", _delete_fn)
+    _step(tr('함수', 'function'), _delete_fn)
 
     def _delete_role():
         _role = iam.get_role(RoleName=name)["Role"]
         if _OWNED_MARK not in (_role.get("Description") or ""):
             # 마커 없는 role 의 인라인 정책/본체를 지우면 다른 배포가 죽는다.
-            print(f"⚠ pricing_lambda: role {name} 은 외부 소유로 보여 "
-                  "삭제하지 않습니다 (Description 에 'llm-gateway' 없음)",
+            print(tr("⚠ pricing_lambda: role {0} 은 외부 소유로 보여 삭제하지 않습니다 (Description 에 'llm-gateway' 없음)", "⚠ pricing_lambda: role {0} is not deleted because it appears to be externally owned (no 'llm-gateway' in Description)", name),
                   file=sys.stderr)
             return
         try:
@@ -271,5 +260,5 @@ def teardown(cfg, admin_role_arn: str = "", detach_invoke: bool = True) -> bool:
         iam.delete_role(RoleName=name)
     _step("role", _delete_role)
     if ok:
-        print(f"pricing_lambda: {name} 제거 완료", file=sys.stderr)
+        print(tr('pricing_lambda: {0} 제거 완료', 'pricing_lambda: {0} removed', name), file=sys.stderr)
     return ok

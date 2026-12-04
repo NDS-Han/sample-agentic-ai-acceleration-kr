@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 from .schema import GatewayConfig
+from .i18n import tr
 
 ENV_DIR = Path("deployment/terraform/environments/gateway-ecs")
 
@@ -40,12 +41,12 @@ def _run(argv: list[str], *, cwd: Path | None = None, capture: bool = False) -> 
     try:
         r = subprocess.run([str(a) for a in argv], cwd=cwd, capture_output=capture, text=True)
     except FileNotFoundError:
-        raise SystemExit(f"{argv[0]} 명령을 못 찾았습니다 — 설치와 PATH 확인 필요")
+        raise SystemExit(tr('{0} 명령을 못 찾았습니다 — 설치와 PATH 확인 필요', 'Command {0} not found — needs installation and PATH check', argv[0]))
     if r.returncode != 0:
         if capture:
             print(r.stdout)
             print(r.stderr, file=sys.stderr)
-        raise SystemExit(f"명령 실패 ({r.returncode}): {' '.join(str(a) for a in argv)}")
+        raise SystemExit(tr('명령 실패 ({0}): {1}', 'Command failure ({0}): {1}', r.returncode, ' '.join(str(a) for a in argv)))
     return r
 
 
@@ -102,9 +103,9 @@ def push_images(cfg: GatewayConfig, outputs: dict, repo_root: Path) -> None:
     repos = outputs.get("ecr_repository_urls") or {}
     if not repos:
         if cfg.images.registry:
-            print("ⓘ 외부 image_registry 사용 — push 는 사용자가 수행해야 합니다", file=sys.stderr)
+            print(tr('ⓘ 외부 image_registry 사용 — push 는 사용자가 수행해야 합니다', 'ⓘ Use external image_registry — push must be done by user'), file=sys.stderr)
             return
-        print("ⓘ ECR repo 출력이 없습니다 — create_ecr_repos=false?", file=sys.stderr)
+        print(tr('ⓘ ECR repo 출력이 없습니다 — create_ecr_repos=false?', 'ⓘ No ECR repo output — create_ecr_repos=false?'), file=sys.stderr)
         return
 
     registry_host = next(iter(repos.values())).split("/")[0]
@@ -115,25 +116,24 @@ def push_images(cfg: GatewayConfig, outputs: dict, repo_root: Path) -> None:
                              "--region", cfg.aws.region],
                             capture_output=True, text=True, timeout=30)
         if pw.returncode != 0:
-            raise SystemExit(f"ECR 로그인 실패: {pw.stderr.strip()[:200]}")
+            raise SystemExit(tr('ECR 로그인 실패: {0}', 'ECR login failure: {0}', pw.stderr.strip()[:200]))
         login = subprocess.run(["docker", "login", "--username", "AWS",
                                 "--password-stdin", registry_host],
                                input=pw.stdout, capture_output=True,
                                text=True, timeout=30)
         if login.returncode != 0:
-            raise SystemExit(f"ECR 로그인 실패: {login.stderr.strip()[:200]}")
+            raise SystemExit(tr('ECR 로그인 실패: {0}', 'ECR login failure: {0}', login.stderr.strip()[:200]))
     except subprocess.TimeoutExpired as exc:
-        raise SystemExit(f"ECR 로그인 타임아웃: {exc}")
+        raise SystemExit(tr('ECR 로그인 타임아웃: {0}', 'ECR login timeout: {0}', exc))
     except FileNotFoundError as exc:
-        raise SystemExit(f"{exc.filename} 명령을 못 찾았습니다 — aws/docker 설치 필요")
+        raise SystemExit(tr('{0} 명령을 못 찾았습니다 — aws/docker 설치 필요', '{0} Command not found — aws/docker installation required', exc.filename))
 
     for name, ctx in BUILD_CONTEXTS.items():
         url = repos.get(name)
         if not url:
             # 부분 출력 = task-def 가 참조할 이미지가 없음 — push 후 배포가
             # pull 실패로 죽기 전에 여기서 멈춘다
-            raise SystemExit(f"ecr_repository_urls 에 '{name}' repo 가 없습니다 — "
-                             "terraform output 확인 필요")
+            raise SystemExit(tr("ecr_repository_urls 에 '{0}' repo 가 없습니다 — terraform output 확인 필요", "There is no repo '{0}' in ecr_repository_urls — Need to check terraform output", name))
         image = f"{url}:{cfg.images.tag}"
         # Fargate 는 x86_64 기본 — ARM 호스트(Apple Silicon/ARM CI)에서 빌드한
         # arm64 이미지는 push 는 되지만 exec-format 으로 죽는다
@@ -149,39 +149,37 @@ def push_images(cfg: GatewayConfig, outputs: dict, repo_root: Path) -> None:
                  "--region", cfg.aws.region, "--output", "json"],
                 capture_output=True, text=True, timeout=30)
         except (subprocess.TimeoutExpired, FileNotFoundError) as exc:
-            raise SystemExit(f"ecr describe-images 실행 실패: {exc}")
+            raise SystemExit(tr('ecr describe-images 실행 실패: {0}', 'Failed to run ecr describe-images: {0}', exc))
         if chk.returncode == 0:
-            print(f"ⓘ {image} — 이미 존재 (immutable repo) — push 건너뜀. "
-                  "내용이 바뀌었으면 images.tag 를 올리세요", file=sys.stderr)
+            print(tr('ⓘ {0} — 이미 존재 (immutable repo) — push 건너뜀. 내용이 바뀌었으면 images.tag 를 올리세요', 'ⓘ {0} — Already exists (immutable repo) — Skip push. If the content has changed, upload images.tag', image), file=sys.stderr)
             continue
         try:
             p = subprocess.run(["docker", "push", image],
                                capture_output=True, text=True)
         except FileNotFoundError:
-            raise SystemExit("docker 명령을 못 찾았습니다 — 설치와 PATH 확인 필요")
+            raise SystemExit(tr('docker 명령을 못 찾았습니다 — 설치와 PATH 확인 필요', 'Docker command not found — needs installation and PATH check'))
         if p.returncode != 0:
             # 조회 실패 후 push 에서 발견되는 AlreadyExists(동시 apply 레이스)
             # 는 성공으로 친다 — immutable repo 면 내용이 이미 확정돼 있다.
             if "AlreadyExists" in (p.stderr or ""):
-                print(f"ⓘ {image} — push 레이스로 이미 존재 — 건너뜀",
+                print(tr('ⓘ {0} — push 레이스로 이미 존재 — 건너뜀', 'ⓘ {0} — already exists as a push race — skipped', image),
                       file=sys.stderr)
                 continue
-            raise SystemExit(f"docker push 실패 ({image}): "
-                             f"{(p.stderr or p.stdout or '').strip()[:200]}")
+            raise SystemExit(tr('docker push 실패 ({0}): {1}', 'docker push failed ({0}): {1}', image, (p.stderr or p.stdout or '').strip()[:200]))
 
 
 def wait_services(cfg: GatewayConfig, outputs: dict) -> None:
     names = list((outputs.get("service_names") or {}).values())
     if not names:
-        print("⚠ service_names output 없음 — 안정화 대기/배포 검증을 건너뜁니다",
+        print(tr('⚠ service_names output 없음 — 안정화 대기/배포 검증을 건너뜁니다', '⚠ No service_names output — Skip waiting for stabilization/deployment verification'),
               file=sys.stderr)
         return
     cluster = outputs.get("ecs_cluster_name")
     if not cluster:
-        print("⚠ ecs_cluster_name output 없음 — 안정화 대기를 건너뜁니다",
+        print(tr('⚠ ecs_cluster_name output 없음 — 안정화 대기를 건너뜁니다', '⚠ No ecs_cluster_name output — Skip the stabilization wait'),
               file=sys.stderr)
         return
-    print("서비스 안정화 대기 중...", file=sys.stderr)
+    print(tr('서비스 안정화 대기 중...', 'Waiting for service to stabilize...'), file=sys.stderr)
     try:
         r = subprocess.run(["aws", "ecs", "wait", "services-stable", "--cluster",
                             cluster, "--services", *names,
@@ -191,11 +189,11 @@ def wait_services(cfg: GatewayConfig, outputs: dict) -> None:
         r = subprocess.CompletedProcess([], returncode=255, stdout="",
                                         stderr="waiter timeout")
     except FileNotFoundError:
-        raise SystemExit("aws CLI 를 찾을 수 없습니다 — ecs wait 실패")
+        raise SystemExit(tr('aws CLI 를 찾을 수 없습니다 — ecs wait 실패', 'aws CLI not found — ecs wait failed'))
     if r.returncode != 0:
         # 타임아웃이 곧 실패는 아니다 — 느린 롤아웃이 뒤에서 완료될 수 있어
         # 아래 describe 로 실제 상태를 확인하고 판정한다
-        print("⚠ services-stable 대기 시간 초과 — 배포 상태를 직접 확인합니다",
+        print(tr('⚠ services-stable 대기 시간 초과 — 배포 상태를 직접 확인합니다', '⚠ services-stable wait timeout — directly check the status of your deployment'),
               file=sys.stderr)
     # circuit-breaker 롤백도 'stable' 로 보고된다 — primary 배포의
     # rolloutState 를 봐야 실패 배포를 성공으로 오인하지 않는다
@@ -205,12 +203,11 @@ def wait_services(cfg: GatewayConfig, outputs: dict) -> None:
                             "--region", cfg.aws.region, "--output", "json"],
                            capture_output=True, text=True, timeout=60)
     except (subprocess.TimeoutExpired, FileNotFoundError) as exc:
-        print(f"⚠ describe-services 호출 실패({exc}) — 배포 상태 미확인",
+        print(tr('⚠ describe-services 호출 실패({0}) — 배포 상태 미확인', '⚠ describe-services call failed ({0}) — deployment status not confirmed', exc),
               file=sys.stderr)
         return
     if d.returncode != 0:
-        print(f"⚠ describe-services 실패 — 배포 상태 미확인: "
-              f"{d.stderr.strip()[:150]}", file=sys.stderr)
+        print(tr('⚠ describe-services 실패 — 배포 상태 미확인: {0}', '⚠ describe-services failed — Deployment status unknown: {0}', d.stderr.strip()[:150]), file=sys.stderr)
         return
     try:
         svcs = json.loads(d.stdout or "{}").get("services", [])
@@ -224,11 +221,9 @@ def wait_services(cfg: GatewayConfig, outputs: dict) -> None:
                      for dep in (s.get("deployments") or []))]
     if failed:
         raise SystemExit(
-            f"배포 실패(circuit-breaker 롤백) — {', '.join(failed)}. "
-            "task 로그/이미지 태그를 확인하고 다시 apply 하세요")
+            tr('배포 실패(circuit-breaker 롤백) — {0}. task 로그/이미지 태그를 확인하고 다시 apply 하세요', 'Deployment failure (circuit-breaker rollback) — {0}. Check the task log/image tag and apply again.', ', '.join(failed)))
     if r.returncode != 0:
-        print("ⓘ 배포가 아직 진행 중일 수 있습니다 — "
-              "`deploy doctor` 로 완료 여부를 확인하세요", file=sys.stderr)
+        print(tr('ⓘ 배포가 아직 진행 중일 수 있습니다 — `deploy doctor` 로 완료 여부를 확인하세요', 'ⓘ Deployment may still be in progress — check completion with `deploy doctor`'), file=sys.stderr)
 
 
 # ------------------------------------------------------------------------------
@@ -331,11 +326,9 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
             existing["agentcore_gateway_url"] = url
             _save_extra_vars(gen_dir, existing)
         elif existing.get("agentcore_gateway_url"):
-            print("⚠ 저장된 web_search URL 을 재검증하지 못했습니다 — 기존 값을 "
-                  "유지합니다 (일시적 조회 실패일 수 있음)", file=sys.stderr)
+            print(tr('⚠ 저장된 web_search URL 을 재검증하지 못했습니다 — 기존 값을 유지합니다 (일시적 조회 실패일 수 있음)', '⚠ Failed to revalidate saved web_search URL — keep existing value (maybe temporary lookup failure)'), file=sys.stderr)
         else:
-            print("⚠ web_search URL 을 얻지 못했습니다 — WEB_SEARCH_ENABLED 없이 "
-                  "진행합니다 (라우터가 검색을 건너뜀)", file=sys.stderr)
+            print(tr('⚠ web_search URL 을 얻지 못했습니다 — WEB_SEARCH_ENABLED 없이 진행합니다 (라우터가 검색을 건너뜀)', '⚠ Failed to get web_search URL — proceed without WEB_SEARCH_ENABLED (router skips search)'), file=sys.stderr)
     ws_popped = False
     ws_prev_url = ""
     if not cfg.features.web_search:
@@ -365,8 +358,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
         human_bi = _human_declared_chat_agent(repo_root / ENV_DIR)
         if human_bi:
             if existing.get("agentcore_runtime_arn"):
-                print("ⓘ enable_chat_agent=true 가 env tfvars 에 선언돼 있어 "
-                      "agentcore_runtime_arn 주입을 유지합니다",
+                print(tr('ⓘ enable_chat_agent=true 가 env tfvars 에 선언돼 있어 agentcore_runtime_arn 주입을 유지합니다', 'ⓘ enable_chat_agent=true is declared in env tfvars to maintain agentcore_runtime_arn injection.'),
                       file=sys.stderr)
         else:
             bi_prev_arn = existing.pop("agentcore_runtime_arn", "") or ""
@@ -392,13 +384,11 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
             # 함수가 실제로 남아 있으면 이름(결정적)을 유지한다. 상태 조회도
             # 못 하면 보수적으로 빼서 '이름만 있는 유령 주입'을 막는다.
             st = pricinglambda.status(cfg.aws.region, cfg.env)
-            if st.get("function") not in ("미배포", "Failed"):
-                print("⚠ pricing Lambda 보장 실패했지만 함수 존재/상태 불명 — "
-                      "기존 주입을 유지합니다", file=sys.stderr)
+            if st.get("function") not in ("미배포", "not deployed", "Failed"):
+                print(tr('⚠ pricing Lambda 보장 실패했지만 함수 존재/상태 불명 — 기존 주입을 유지합니다', '⚠ pricing Lambda guarantee fails but function exists/state unknown — preserves existing injection'), file=sys.stderr)
             else:
                 existing.pop("litellm_pricing_lambda", None)
-                print("⚠ pricing Lambda 보장 실패 — LITELLM_PRICING_LAMBDA 없이 "
-                      "진행합니다 (단가 조회는 503 graceful-off)", file=sys.stderr)
+                print(tr('⚠ pricing Lambda 보장 실패 — LITELLM_PRICING_LAMBDA 없이 진행합니다 (단가 조회는 503 graceful-off)', '⚠ Pricing Lambda guarantee failed — proceed without LITELLM_PRICING_LAMBDA (unit price inquiry is 503 graceful-off)'), file=sys.stderr)
     else:
         pricing_popped = bool(existing.pop("litellm_pricing_lambda", None))
     # extra-vars 저장은 아래 off-teardown 수렴 뒤 한 번 — 지금 저장하면
@@ -407,8 +397,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
     if cfg.features.alerting.enabled:
         # ecs 경로는 ALB 차원 자동 발견이 없다 — enable_alerting 은 SNS+Aurora/
         # ElastiCache 알람만 만들고 ALB 5xx/비정상타깃 알람은 생기지 않는다
-        print("ⓘ ecs alerting: ALB 5xx/타겟헬스 알람은 미지원입니다 — "
-              "SNS·Aurora·ElastiCache 알람만 생성됩니다", file=sys.stderr)
+        print(tr('ⓘ ecs alerting: ALB 5xx/타겟헬스 알람은 미지원입니다 — SNS·Aurora·ElastiCache 알람만 생성됩니다', 'ⓘ ecs alerting: ALB 5xx/Target Health alarms are not supported — only SNS·Aurora·ElastiCache alarms are generated.'), file=sys.stderr)
 
     ecs_render.render(cfg, gen_dir, extra_vars=existing)
 
@@ -430,8 +419,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
                  sname, "--region", cfg.aws.region, "--output", "json"],
                 capture_output=True, text=True, timeout=30)
         except (subprocess.TimeoutExpired, FileNotFoundError) as exc:
-            print(f"⚠ {sname} 삭제유예 확인 실패({exc}) — plan 이 해당 시크릿 "
-                  "생성에서 멈출 수 있습니다", file=sys.stderr)
+            print(tr('⚠ {0} 삭제유예 확인 실패({1}) — plan 이 해당 시크릿 생성에서 멈출 수 있습니다', '⚠ {0} Deletion confirmation failed ({1}) — plan may stop at creating the secret', sname, exc), file=sys.stderr)
             continue
         if chk.returncode == 0:
             try:
@@ -440,9 +428,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
                 meta = {}
             if meta.get("DeletedDate"):
                 raise SystemExit(
-                    f"{sname} 가 삭제 유예(7일) 상태입니다 — 재설치 전 "
-                    f"`aws secretsmanager restore-secret --secret-id {sname}` "
-                    "로 복원하거나 유예 종료를 기다리세요")
+                    tr('{0} 가 삭제 유예(7일) 상태입니다 — 재설치 전 `aws secretsmanager restore-secret --secret-id {1}` 로 복원하거나 유예 종료를 기다리세요', '{0} is in a deletion grace period (7 days) — restore it with `aws secretsmanager restore-secret --secret-id {1}` before reinstalling or wait for the grace period to end.', sname, sname))
 
     pre_module_name = ""
     if not cfg.features.bi_insight:
@@ -483,8 +469,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
                 # teardown 실패 — 추적키를 되살려 다음 apply 가 재시도하게
                 # 한다. 키가 지워진 채면 Runtime 이 영구 고아가 된다.
                 existing["agentcore_runtime_arn"] = bi_prev_arn
-                print("⚠ bi_insight teardown 실패 — 추적키를 보존해 다음 "
-                      "apply 에서 재시도합니다", file=sys.stderr)
+                print(tr('⚠ bi_insight teardown 실패 — 추적키를 보존해 다음 apply 에서 재시도합니다', '⚠ bi_insight teardown failed — keep the tracking key and retry in the next apply'), file=sys.stderr)
     if ws_popped:
         # 선언을 껐는데 AgentCore Gateway(us-east-1, 유료)는 프로비저너 소유라
         # terraform/env 수렴이 못 지운다 — bi_insight 와 같은 off-수렴으로
@@ -492,15 +477,13 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
         from . import websearch as _ws
         if not _ws.teardown(cfg.env, repo_root):
             existing["agentcore_gateway_url"] = ws_prev_url
-            print("⚠ web_search teardown 실패 — 추적키를 보존해 다음 "
-                  "apply 에서 재시도합니다", file=sys.stderr)
+            print(tr('⚠ web_search teardown 실패 — 추적키를 보존해 다음 apply 에서 재시도합니다', '⚠ web_search teardown failed — keep tracking key and retry next apply'), file=sys.stderr)
     if pricing_popped:
         # invoke 정책은 모듈 소유라 var-off 로 수렴 — Lambda+role 만 정리.
         from . import pricinglambda as _pl
         if not _pl.teardown(cfg, detach_invoke=False):
             existing["litellm_pricing_lambda"] = _pl.fn_name(cfg.env)
-            print("⚠ pricing Lambda teardown 실패 — 추적키를 보존해 다음 "
-                  "apply 에서 재시도합니다", file=sys.stderr)
+            print(tr('⚠ pricing Lambda teardown 실패 — 추적키를 보존해 다음 apply 에서 재시도합니다', '⚠ pricing Lambda teardown fails — keep the tracking key and retry on the next apply'), file=sys.stderr)
     # 추적키 저장은 수렴 후 단 한 번 — teardown 실패 복원분까지 포함해
     # 중간 abort 가 추적 증거를 지우는 창이 없다.
     _save_extra_vars(gen_dir, existing)
@@ -524,8 +507,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
             "ECS_REGION": cfg.aws.region,
         }, env_name=cfg.env, region=cfg.aws.region)
         if not runtime_arn:
-            print("⚠ bi_insight: Runtime ARN 을 얻지 못했습니다 — /chat 은 "
-                  "503 (미구성) 상태로 진행합니다", file=sys.stderr)
+            print(tr('⚠ bi_insight: Runtime ARN 을 얻지 못했습니다 — /chat 은 503 (미구성) 상태로 진행합니다', '⚠ bi_insight: Failed to get Runtime ARN — /chat goes with status 503 (Unconfigured)'), file=sys.stderr)
 
     # 동적 값(Runtime ARN·외부 URL)이 새로 발견되면 기록하고 task-def 반영을
     # 위해 한 번 더 apply — Runtime ARN 은 admin-api env 주입이라 필수 재적용.
@@ -537,7 +519,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, *, skip_push: bool
         existing.update(discovered)
         _save_extra_vars(gen_dir, existing)
         ecs_render.render(cfg, gen_dir, extra_vars=existing)
-        print("동적 값 발견 — task-def env 반영을 위해 재적용...", file=sys.stderr)
+        print(tr('동적 값 발견 — task-def env 반영을 위해 재적용...', 'Dynamic value discovery — reapply to reflect task-def env...'), file=sys.stderr)
         outputs = terraform_apply(cfg, gen_dir, repo_root, bootstrap=False)
 
     wait_services(cfg, outputs)

@@ -31,6 +31,7 @@ from .eks_apply import (_check_env_dir_declared, _kube_context_cluster,
                         _run, _run_quiet, _tf_init, _warn_stale_backend,
                         tf_outputs)
 from .schema import GatewayConfig
+from .i18n import tr
 
 # EKS 애드온명 → eks_addon_versions tfvar 키
 _ADDONS = {"coredns": "coredns", "kube-proxy": "kube_proxy",
@@ -47,7 +48,7 @@ class UpgradeError(Exception):
 def _minor(v) -> int:
     # 비문자열 거부 — float 1.30 을 str() 하면 "1.3" 으로 minor 가 왜곡된다.
     if not isinstance(v, str) or not (m := _VER_RE.fullmatch(v.strip())):
-        raise UpgradeError(f"버전 형식이 '1.<minor>' 가 아닙니다: {v!r}")
+        raise UpgradeError(tr("버전 형식이 '1.<minor>' 가 아닙니다: {0!r}", "Version format is not '1.<minor>': {0!r}", v))
     return int(m.group(1))
 
 
@@ -55,11 +56,10 @@ def _hops(live_minor: int, tgt_minor: int) -> list[int]:
     """라이브 → 목표의 홉 minor 목록 (한 칸씩). 다중 점프는 EKS 가 거부하고
     다운그레이드는 절차 자체가 다르므로 여기서 차단."""
     if tgt_minor == live_minor:
-        raise UpgradeError("목표 버전이 라이브와 같습니다 — 업그레이드 불필요")
+        raise UpgradeError(tr('목표 버전이 라이브와 같습니다 — 업그레이드 불필요', 'Target version is the same as live — no upgrade required'))
     if tgt_minor < live_minor:
         raise UpgradeError(
-            "다운그레이드는 지원하지 않습니다 — EKS minor 롤백은 7일 이내 "
-            "직전 minor 로만 가능하고 계획된 다운타임이 필요합니다")
+            tr('다운그레이드는 지원하지 않습니다 — EKS minor 롤백은 7일 이내 직전 minor 로만 가능하고 계획된 다운타임이 필요합니다', 'Downgrades are not supported — EKS minor rollbacks can only be done to the previous minor within 7 days and require planned downtime'))
     return list(range(live_minor + 1, tgt_minor + 1))
 
 
@@ -68,7 +68,7 @@ def _describe(cluster: str, region: str) -> dict:
         return (_aws_json(["eks", "describe-cluster", "--name", cluster],
                           region).get("cluster") or {})
     except Exception as e:
-        raise UpgradeError(f"describe-cluster 실패: {e}")
+        raise UpgradeError(tr('describe-cluster 실패: {0}', 'describe-cluster failed: {0}', e))
 
 
 def _addon_key(v: str) -> tuple[int, int, int, int] | None:
@@ -113,7 +113,7 @@ def _addon_defaults(k8s_version: str, region: str,
         try:
             r = _aws_json(argv, region)
         except Exception as e:
-            raise UpgradeError(f"describe-addon-versions 실패: {e}")
+            raise UpgradeError(tr('describe-addon-versions 실패: {0}', 'describe-addon-versions failed: {0}', e))
         for addon in r.get("addons") or []:
             name = addon.get("addonName")
             if name not in _ADDONS:
@@ -138,8 +138,7 @@ def _addon_defaults(k8s_version: str, region: str,
         # 기본값을 못 찾은 애드온을 비운 채 tfvars 를 쓰면 variables.tf 의
         # 낡은 핀이 그대로 적용돼 버전 skew 가 생긴다 — fail-closed.
         raise UpgradeError(
-            f"{k8s_version} 호환 애드온 기본 버전 조회 실패: "
-            f"{', '.join(missing)} — describe-addon-versions 결과를 확인하세요")
+            tr('{0} 호환 애드온 기본 버전 조회 실패: {1} — describe-addon-versions 결과를 확인하세요', '{0} Failed to look up compatible addon base version: {1} — Check the describe-addon-versions results', k8s_version, ', '.join(missing)))
     out: dict[str, str] = {}
     for key, default in defaults.items():
         cur = (current or {}).get(key, "")
@@ -153,9 +152,7 @@ def _addon_defaults(k8s_version: str, region: str,
             out[key] = default  # 기본값이 더 새 버전 = 호환 방향으로 전진
             continue
         raise UpgradeError(
-            f"{key}: 현재 {cur} 는 k8s {k8s_version} 호환 목록에 없고 기본값 "
-            f"{default} 보다 높습니다 — 애드온 다운그레이드 여부를 수동으로 "
-            "판단해 eks_addon_versions 를 직접 선언하세요")
+            tr('{0}: 현재 {1} 는 k8s {2} 호환 목록에 없고 기본값 {3} 보다 높습니다 — 애드온 다운그레이드 여부를 수동으로 판단해 eks_addon_versions 를 직접 선언하세요', '{0}: Currently {1} is not in the k8s {2} compatibility list and is higher than the default {3} — manually determine whether to downgrade an addon and declare eks_addon_versions yourself', key, cur, k8s_version, default))
     return out
 
 
@@ -184,7 +181,7 @@ def _strip_map_key(text: str, key: str) -> str:
                     end += 1
                 return text[:start] + text[end:]
         i += 1
-    raise UpgradeError(f"terraform.tfvars 의 {key} 블록이 닫히지 않습니다")
+    raise UpgradeError(tr('terraform.tfvars 의 {0} 블록이 닫히지 않습니다', 'Block {0} in terraform.tfvars is not closed', key))
 
 
 def _write_version_tfvars(env_dir: Path, version: str,
@@ -199,9 +196,7 @@ def _write_version_tfvars(env_dir: Path, version: str,
     p = env_dir / "terraform.tfvars"
     if not p.exists():
         raise UpgradeError(
-            f"{p} 가 없습니다 — access_entries 등 env 선언이 들어있는 파일인데 "
-            "부재 상태로 버전 키만 쓰면 나머지가 기본값으로 초기화됩니다. "
-            "이 env 의 terraform.tfvars 를 먼저 복원하세요")
+            tr('{0} 가 없습니다 — access_entries 등 env 선언이 들어있는 파일인데 부재 상태로 버전 키만 쓰면 나머지가 기본값으로 초기화됩니다. 이 env 의 terraform.tfvars 를 먼저 복원하세요', '{0} is missing — This is a file containing env declarations such as access_entries, but if you only write the version key without it, the rest will be initialized to default values. Restore terraform.tfvars of this env first', p))
     text = p.read_text()
     # 스칼라: 들여쓰기·말줄 개행 유무 모두 흡수
     text = re.sub(r"(?m)^\s*eks_cluster_version\s*=.*\n?", "", text)
@@ -260,13 +255,13 @@ def _inspect_upgrade_plan(env_dir: Path, plan_path: Path,
         change = rc_.get("change") or {}
         acts = change.get("actions") or []
         if rc_.get("previous_address") or change.get("importing"):
-            bad.append(f"{addr} — moved/import 변경은 검증 불가")
+            bad.append(tr('{0} — moved/import 변경은 검증 불가', '{0} — moved/import changes cannot be verified', addr))
             continue
         if not acts or acts == ["no-op"] or acts == ["read"]:
             continue
         in_scope = addr == "module.eks" or addr.startswith("module.eks.")
         if not in_scope:
-            bad.append(f"{addr} — target 모듈(module.eks) 밖")
+            bad.append(tr('{0} — target 모듈(module.eks) 밖', '{0} — Outside target module (module.eks)', addr))
             continue
         if any(a in ("delete", "replace", "forget") for a in acts):
             # time_sleep 은 버전 변경마다 항상 create+delete 로 갈리는
@@ -276,8 +271,7 @@ def _inspect_upgrade_plan(env_dir: Path, plan_path: Path,
             if ".time_sleep." in addr:
                 changes.append(addr)
                 continue
-            bad.append(f"{addr} — 파괴적 변경({'+'.join(acts)}) — "
-                       "terraform 단독 검토 필요")
+            bad.append(tr('{0} — 파괴적 변경({1}) — terraform 단독 검토 필요', '{0} — Destructive change ({1}) — Requires terraform-only review', addr, '+'.join(acts)))
             continue
         before = change.get("before") or {}
         after = change.get("after") or {}
@@ -298,7 +292,7 @@ def _wait_version(cluster: str, want: str, region: str,
         try:
             c = _describe(cluster, region)
         except UpgradeError as e:
-            print(f"  … describe-cluster 일시 실패 — {e}", file=sys.stderr)
+            print(tr('  … describe-cluster 일시 실패 — {0}', '… describe-cluster temporary failure — {0}', e), file=sys.stderr)
             time.sleep(30)
             continue
         v, st = str(c.get("version") or ""), str(c.get("status") or "")
@@ -306,10 +300,9 @@ def _wait_version(cluster: str, want: str, region: str,
         if v == want and st == "ACTIVE":
             return
         if st in ("FAILED", "DEGRADED"):
-            raise UpgradeError(f"클러스터 상태 {st} — 콘솔에서 업그레이드 실패 "
-                               "원인을 확인하세요")
+            raise UpgradeError(tr('클러스터 상태 {0} — 콘솔에서 업그레이드 실패 원인을 확인하세요', 'Cluster status {0} — Check the console to see why the upgrade failed', st))
         time.sleep(30)
-    raise UpgradeError(f"{timeout_s // 60}분 대기 후에도 {want} ACTIVE 미달성")
+    raise UpgradeError(tr('{0}분 대기 후에도 {1} ACTIVE 미달성', '{1} ACTIVE not achieved even after waiting {0} minutes', timeout_s // 60, want))
 
 
 def _insight_blockers(cluster: str, region: str) -> list[str]:
@@ -335,14 +328,11 @@ def _verify_context(context: str, cluster: str) -> None:
     수 있다)."""
     got = _kube_context_cluster(context)
     if not got:
-        print("⚠ kubectl context 의 클러스터를 판독하지 못했습니다 — "
-              "파드 재생성 대상이 맞는지 직접 확인하세요", file=sys.stderr)
+        print(tr('⚠ kubectl context 의 클러스터를 판독하지 못했습니다 — 파드 재생성 대상이 맞는지 직접 확인하세요', '⚠ Failed to read cluster for kubectl context — check yourself to see if you are targeting the correct pod re-creation.'), file=sys.stderr)
         return
     if got != cluster:
         raise UpgradeError(
-            f"kubectl context 는 '{got}' 를 가리키는데 업그레이드 대상은 "
-            f"'{cluster}' 입니다 — 다른 클러스터의 워크로드를 재시작하는 것을 "
-            "차단했습니다. --context 로 올바른 context 를 지정하세요")
+            tr("kubectl context 는 '{0}' 를 가리키는데 업그레이드 대상은 '{1}' 입니다 — 다른 클러스터의 워크로드를 재시작하는 것을 차단했습니다. --context 로 올바른 context 를 지정하세요", "kubectl context points to '{0}', but the upgrade target is '{1}' — blocking restarting workloads on other clusters. Specify the correct context with --context", got, cluster))
 
 
 def _recreate_pods(context: str) -> None:
@@ -364,7 +354,7 @@ def _recreate_pods(context: str) -> None:
     if not workloads:
         # 목록 조회 실패 시에도 최소한 전체 재시작은 시도 — 대기 없이는
         # skew 검증이 안 되므로 조회 실패 자체를 표면화한다.
-        print("⚠ 워크로드 목록 조회 실패 — 재시작만 하고 개별 대기는 건너뜁니다",
+        print(tr('⚠ 워크로드 목록 조회 실패 — 재시작만 하고 개별 대기는 건너뜁니다', '⚠ Workload list lookup failure — just restart and skip individual waits'),
               file=sys.stderr)
         _run(["kubectl", "rollout", "restart", "deployment", "--all-namespaces",
               *ctx])
@@ -381,10 +371,7 @@ def _recreate_pods(context: str) -> None:
                         "--timeout=10m", *ctx], timeout=640)
         if r.returncode != 0:
             raise UpgradeError(
-                f"rollout 대기 실패: {ns}/{kind_name} — "
-                f"{(r.stderr or r.stdout or '').strip()[:200]}. "
-                "파드 재생성이 끝나지 않았습니다 — 해결 후 재실행하면 "
-                "남은 단계를 이어서 진행합니다")
+                tr('rollout 대기 실패: {0}/{1} — {2}. 파드 재생성이 끝나지 않았습니다 — 해결 후 재실행하면 남은 단계를 이어서 진행합니다', 'Rollout wait failure: {0}/{1} — {2}. Pod re-creation is not finished — re-run after fix will continue with remaining steps', ns, kind_name, (r.stderr or r.stdout or '').strip()[:200]))
 
 
 def _addon_matches(cluster: str, region: str, want: dict[str, str]) -> bool:
@@ -399,31 +386,28 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
     _check_env_dir_declared(cfg, env_dir, hard=True)
     target = to or cfg.infra.eks_version or ""
     if not target:
-        raise SystemExit("목표 버전이 없습니다 — --to 1.<minor> 또는 gateway.yaml "
-                         "infra.eks_version 을 선언하세요")
+        raise SystemExit(tr('목표 버전이 없습니다 — --to 1.<minor> 또는 gateway.yaml infra.eks_version 을 선언하세요', 'No target version — declare --to 1.<minor> or gateway.yaml infra.eks_version'))
     tgt_minor = _minor(target)
     init = _tf_init(cfg, env_dir)
     if init.returncode != 0:
         _warn_stale_backend(cfg, env_dir)
-        raise SystemExit(f"terraform init 실패(rc={init.returncode})")
+        raise SystemExit(tr('terraform init 실패(rc={0})', 'terraform init failed (rc={0})', init.returncode))
     outs = tf_outputs(env_dir)
     cluster = str(outs.get("cluster_name") or "")
     if not cluster:
-        raise SystemExit("terraform output cluster_name 이 비어 있습니다 — "
-                         "env_dir/state 를 확인하세요")
+        raise SystemExit(tr('terraform output cluster_name 이 비어 있습니다 — env_dir/state 를 확인하세요', 'terraform output cluster_name is empty — check env_dir/state'))
     live = _describe(cluster, cfg.aws.region)
     live_v, st = str(live.get("version") or ""), str(live.get("status") or "")
     if not live_v:
-        raise UpgradeError("describe-cluster 응답에 version 이 없습니다")
+        raise UpgradeError(tr('describe-cluster 응답에 version 이 없습니다', 'version is missing in describe-cluster response'))
     live_minor = _minor(live_v)
     if st != "ACTIVE":
-        raise UpgradeError(f"클러스터 상태가 {st} 입니다 — ACTIVE 일 때만 "
-                           "업그레이드할 수 있습니다")
+        raise UpgradeError(tr('클러스터 상태가 {0} 입니다 — ACTIVE 일 때만 업그레이드할 수 있습니다', 'Cluster status is {0} — upgrade is only possible when ACTIVE', st))
     # insights 사전 점검 — ERROR insight 는 UpdateClusterVersion 을 차단한다.
     blockers = _insight_blockers(cluster, cfg.aws.region)
     if blockers:
         raise UpgradeError(
-            "EKS upgrade insight 에 ERROR 가 있습니다 — 해결 후 재시도:\n  "
+            tr('EKS upgrade insight 에 ERROR 가 있습니다 — 해결 후 재시도:\n  ', 'EKS upgrade insight contains ERROR — Resolve and retry:')
             + "\n  ".join(blockers[:5]))
 
     addon_current = _addon_current(cluster, cfg.aws.region)
@@ -434,41 +418,36 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
             _hops(live_minor, tgt_minor)  # 다운그레이드 거부 메시지 재사용
         want = _addon_defaults(target, cfg.aws.region, addon_current)
         if _addon_matches(cluster, cfg.aws.region, want):
-            print(f"이미 {live_v} + 애드온 정합 — 업그레이드 불필요")
+            print(tr('이미 {0} + 애드온 정합 — 업그레이드 불필요', 'Already {0} + add-on matching — no upgrade required', live_v))
             return 0
         hops = [target]
         addon_plan = {target: want}
-        print(f"클러스터는 이미 {live_v} 이지만 애드온이 기대값과 다릅니다 — "
-              "남은 수렴(애드온/파드 재생성)을 진행합니다")
+        print(tr('클러스터는 이미 {0} 이지만 애드온이 기대값과 다릅니다 — 남은 수렴(애드온/파드 재생성)을 진행합니다', 'Cluster is already {0} but addon is different from expected value — proceed with remaining convergence (addon/pod regeneration)', live_v))
     else:
         hops = [f"1.{m}" for m in _hops(live_minor, tgt_minor)]
         addon_plan = {v: _addon_defaults(v, cfg.aws.region, addon_current)
                       for v in hops}
-    print(f"업그레이드 계획: {live_v} → {' → '.join(hops)} "
-          f"(클러스터 {cluster}, {len(hops)} 홉)")
-    print("  각 홉: tfvars 기록 → plan 범위 검사 → terraform apply "
-          "-target=module.eks → ACTIVE 대기 → 워크로드 재생성(kubelet 갱신)")
+    print(tr('업그레이드 계획: {0} → {1} (클러스터 {2}, {3} 홉)', 'Upgrade plan: {0} → {1} (cluster {2}, {3} hops)', live_v, ' → '.join(hops), cluster, len(hops)))
+    print(tr('  각 홉: tfvars 기록 → plan 범위 검사 → terraform apply -target=module.eks → ACTIVE 대기 → 워크로드 재생성(kubelet 갱신)', 'Each hop: log tfvars → check plan bounds → terraform apply -target=module.eks → wait for ACTIVE → recreate workload (refresh kubelet)'))
     for v in hops:
         print(f"  {v}: "
               + ", ".join(f"{k}={a}" for k, a in addon_plan[v].items()))
     if plan:
-        print("plan 전용 — 변경 없음")
+        print(tr('plan 전용 — 변경 없음', 'plan only — no change'))
         return 0
     # 컨텍스트 검증은 확인 전에 — 승인한 뒤에 다른 클러스터를 재시작하는 걸
     # 미리 차단한다.
     _verify_context(context, cluster)
     if not yes:
-        ans = input("위 절차로 진행합니다 — 홉마다 컨트롤플레인 업그레이드"
-                    "(10~20분)와 전체 워크로드 재생성이 발생합니다. "
-                    "계속? [y/N] ")
-        if ans.strip().lower() != "y":
-            print("중단")
+        ans = input(tr('위 절차로 진행합니다 — 홉마다 컨트롤플레인 업그레이드(10~20분)와 전체 워크로드 재생성이 발생합니다. 계속? [y/N] ', 'Proceed as above — each hop will result in a control plane upgrade (10-20 minutes) and full workload regeneration. continue? [y/n]'))
+        if ans.strip().lower() not in {"y", "yes", "예", "ㅇ"}:
+            print(tr('중단', 'interruption'))
             return 1
 
     managed = gen_dir / "terraform.tfvars"
     var_args = [f"-var-file={managed}"] if managed.exists() else []
     for v in hops:
-        print(f"=== 홉 {v} ===", file=sys.stderr)
+        print(tr('=== 홉 {0} ===', '=== Hop {0} ===', v), file=sys.stderr)
         _write_version_tfvars(env_dir, v, addon_plan[v])
         plan_file = env_dir / f".upgrade-{v}.tfplan"
         p = _run_quiet(["terraform", "plan", "-out", str(plan_file),
@@ -476,40 +455,34 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
                        cwd=env_dir, timeout=600)
         if p.returncode != 0:
             raise SystemExit(
-                f"홉 {v} terraform plan 실패(rc={p.returncode}) — "
-                f"{(p.stderr or '').strip()[:300]}")
+                tr('홉 {0} terraform plan 실패(rc={1}) — {2}', 'Hop {0} terraform plan failed (rc={1}) — {2}', v, p.returncode, (p.stderr or '').strip()[:300]))
         bad, changes, bump = _inspect_upgrade_plan(env_dir, plan_file, v)
         for c in changes:
             print(f"  plan: {c}")
         if bad:
             raise UpgradeError(
-                "plan 범위 검사 실패 — 다음 변경은 업그레이드가 승인할 수 "
-                "없습니다:\n  " + "\n  ".join(bad[:8]) +
-                "\n해당 drift 를 먼저 해소한 뒤 재시도하세요")
+                tr('plan 범위 검사 실패 — 다음 변경은 업그레이드가 승인할 수 없습니다:\n  ', 'plan scope check failed — The following changes cannot be approved for upgrade:') + "\n  ".join(bad[:8]) +
+                tr('\n해당 drift 를 먼저 해소한 뒤 재시도하세요', 'Resolve the drift first and then try again.'))
         cur = _describe(cluster, cfg.aws.region)
         already = str(cur.get("version") or "") == v
         if not changes and not already:
             # No changes 인데 버전도 안 올라가 있으면 다른 tfvars 가 버전
             # 키를 덮어쓴 것 — apply 해도 wait 만 허비한다.
             raise UpgradeError(
-                f"plan 이 비어 있는데 클러스터는 아직 {v} 가 아닙니다 — "
-                "*.auto.tfvars/-var-file 이 eks_cluster_version 을 덮어쓰는지 "
-                "확인하세요")
+                tr('plan 이 비어 있는데 클러스터는 아직 {0} 가 아닙니다 — *.auto.tfvars/-var-file 이 eks_cluster_version 을 덮어쓰는지 확인하세요', 'plan is empty and the cluster is not yet {0} — make sure *.auto.tfvars/-var-file overwrites eks_cluster_version', v))
         if changes:
             try:
                 _run(["terraform", "apply", "-input=false", str(plan_file)],
                      cwd=env_dir)
             except SystemExit:
                 raise SystemExit(
-                    f"홉 {v} terraform apply 실패 — terraform.tfvars 는 {v} 를 "
-                    "기록 중입니다. 원인 해결 후 재실행하면 라이브 버전 기준으로 "
-                    "재개됩니다")
+                    tr('홉 {0} terraform apply 실패 — terraform.tfvars 는 {1} 를 기록 중입니다. 원인 해결 후 재실행하면 라이브 버전 기준으로 재개됩니다', 'Hop {0} terraform apply failed — terraform.tfvars is recording {1} If you rerun after resolving the cause, it will resume based on the live version.', v, v))
         plan_file.unlink(missing_ok=True)
         _wait_version(cluster, v, cfg.aws.region)
         _recreate_pods(context)
-        print(f"홉 {v} 완료", file=sys.stderr)
+        print(tr('홉 {0} 완료', 'Hop {0} complete', v), file=sys.stderr)
 
-    print(f"업그레이드 완료: {live_v} → {hops[-1]}")
+    print(tr('업그레이드 완료: {0} → {1}', 'Upgrade completed: {0} → {1}', live_v, hops[-1]))
     # 선언 파일의 기대 버전 갱신 — yaml 이 라이브를 반영하게
     _absorb_eks_version(cfg_path, hops[-1])
     return 0
@@ -530,8 +503,6 @@ def _absorb_eks_version(cfg_path: Path, version: str) -> None:
         body = _yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
         _atomic_write(cfg_path, _annotate_capture_yaml(body, doc))
         cfg_path.chmod(0o600)
-        print(f"gateway.yaml 의 infra.eks_version 을 {version} 으로 갱신했습니다 "
-              "(수작업 주석은 소실됩니다)")
+        print(tr('gateway.yaml 의 infra.eks_version 을 {0} 으로 갱신했습니다 (수작업 주석은 소실됩니다)', 'Updated infra.eks_version in gateway.yaml to {0} (manual comments will be lost)', version))
     except Exception as e:
-        print(f"ⓘ gateway.yaml 갱신 건너뜀({e}) — infra.eks_version 을 "
-              f"{version} 으로 직접 기록하세요", file=sys.stderr)
+        print(tr('ⓘ gateway.yaml 갱신 건너뜀({0}) — infra.eks_version 을 {1} 으로 직접 기록하세요', 'ⓘ Skip updating gateway.yaml ({0}) — Write infra.eks_version directly as {1}', e, version), file=sys.stderr)

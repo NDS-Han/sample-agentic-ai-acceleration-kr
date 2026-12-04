@@ -110,6 +110,10 @@ Claude Code, Cowork, Codex를 연결하는 NDS Gateway의 배포·운영 문서�
                      #   --plan: 홉 계획·애드온 버전만 출력
 ```
 
+화면 출력은 기본 한국어입니다. 영어로 보려면 `./deploy --en <command>`처럼
+명령 어디에나 `--en`을 붙이거나 `DEPLOY_LANG=en`을 설정하세요. 생성되는
+파일과 실행 명령은 언어 설정과 무관하게 동일합니다.
+
 `teardown`은 apply가 소유하는 것만 지웁니다 — compose는 컨테이너+네트워크
 (`--purge`로 볼륨=DB까지), ecs는 terraform이 만든 AWS 리소스 전부
 (deletion protection이 켜진 티어는 해제 후 삭제), eks는 helm release만 —

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from .i18n import tr
 
 
 @dataclass(frozen=True)
@@ -25,8 +26,8 @@ class TierPreset:
 TIERS: dict[str, TierPreset] = {
     "t0": TierPreset(
         name="t0",
-        label="평가 — 단일 EC2, 컨테이너 DB/캐시",
-        users="~50명 / 평가용",
+        label=tr('평가 — 단일 EC2, 컨테이너 DB/캐시', 'Evaluation — Single EC2, Container DB/Cache'),
+        users=tr('~50명 / 평가용', '~50 people / for evaluation'),
         backend="compose",
         db_mode="container",
         cache_mode="container",
@@ -36,8 +37,8 @@ TIERS: dict[str, TierPreset] = {
     ),
     "t1": TierPreset(
         name="t1",
-        label="소규모 — ECS Fargate, Serverless DB",
-        users="100~300명",
+        label=tr('소규모 — ECS Fargate, Serverless DB', 'Small — ECS Fargate, Serverless DB'),
+        users=tr('100~300명', '100~300 people'),
         backend="ecs",
         db_mode="rds-serverless",
         db_spec={"engine": "aurora-postgresql", "min_acu": 1.0, "max_acu": 4.0, "multi_az": False},
@@ -54,8 +55,8 @@ TIERS: dict[str, TierPreset] = {
         # render 가 읽는 값만 둬서 "정의된 것과 실제" 가 어긋나지 않게).
         # cost-recorder/notification 워커도 desired_count=1 고정이다 (스트림
         # consumer 중복 방지) — 이 둘은 t2 에서도 단일 장애점이다.
-        label="표준 — NAT/캐시/task Multi-AZ (DB는 serverless 단일 writer)",
-        users="300~1000명",
+        label=tr('표준 — NAT/캐시/task Multi-AZ (DB는 serverless 단일 writer)', 'Standard — NAT/cache/task Multi-AZ (DB is serverless single writer)'),
+        users=tr('300~1000명', '300~1000 people'),
         backend="ecs",
         db_mode="rds-serverless",
         db_spec={"engine": "aurora-postgresql", "min_acu": 1.0, "max_acu": 16.0},
@@ -71,8 +72,8 @@ TIERS: dict[str, TierPreset] = {
         # 문서용 수치이며 어떤 렌더러도 읽지 않는다. eks 의 실제 크기는
         # 차트 values/HPA/requests 가 결정한다.
         name="t3",
-        label="대규모 — EKS + cluster mode (현재 prod)",
-        users="1000명+",
+        label=tr('대규모 — EKS + cluster mode (현재 prod)', 'Large-scale — EKS + cluster mode (currently prod)'),
+        users=tr('1000명+', '1000+'),
         backend="eks",
         db_mode="rds-provisioned",
         db_spec={"instance_class": "db.r6g.large", "multi_az": True},
@@ -80,7 +81,7 @@ TIERS: dict[str, TierPreset] = {
         cache_spec={"node_type": "cache.t4g.medium", "cluster_mode": True, "replicas": 1},
         compute_spec={"hpa": True},
         ha="multi-az",
-        monthly_cost_usd="현재 prod 수준",
+        monthly_cost_usd=tr('현재 prod 수준', 'Current prod level'),
     ),
 }
 
@@ -480,11 +481,14 @@ def eks_db_budget_warning(b: dict, basis: str) -> str | None:
     parts = ", ".join(
         f"{svc} {s['pods']}pod×{s['procs']}×({s['pool']}+{s['overflow']})={s['conns']}"
         for svc, s in top)
-    return (f"DB 커넥션 worst-case {b['total']}개 ({basis}; {parts}, "
-            f"gateway hot pool {b['hot']}, migration {b['migration']}) 가 기준 "
-            f"{b['budget']}개를 넘습니다 — 기준은 Aurora Serverless v2 4 ACU "
-            f"max_connections {EKS_DB_MAX_CONNECTIONS} × RDS Proxy "
-            f"{int(EKS_DB_PROXY_PERCENT * 100)}% × {int(EKS_DB_TARGET_RATIO * 100)}% "
-            f"입니다. 더 큰 클러스터라면 그 max_connections 로 다시 계산하고, "
-            f"아니면 deploy.sizing 의 db_pool_size/db_max_overflow/max_replicas 를 "
-            f"낮추세요.")
+    return tr(
+        "DB 커넥션 worst-case {0}개 ({1}; {2}, gateway hot pool {3}, migration {4}) 가 기준 "
+        "{5}개를 넘습니다 — 기준은 Aurora Serverless v2 4 ACU max_connections {6} × RDS Proxy "
+        "{7}% × {8}% 입니다. 더 큰 클러스터라면 그 max_connections 로 다시 계산하고, "
+        "아니면 deploy.sizing 의 db_pool_size/db_max_overflow/max_replicas 를 낮추세요.",
+        "DB connection worst case {0} exceeds the {5} budget ({1}; {2}, gateway hot pool {3}, migration {4}). "
+        "The budget is Aurora Serverless v2 4 ACU max_connections {6} × RDS Proxy {7}% × {8}%. "
+        "For a larger cluster, recalculate with its max_connections; otherwise lower "
+        "db_pool_size/db_max_overflow/max_replicas in deploy.sizing.",
+        b['total'], basis, parts, b['hot'], b['migration'], b['budget'],
+        EKS_DB_MAX_CONNECTIONS, int(EKS_DB_PROXY_PERCENT * 100), int(EKS_DB_TARGET_RATIO * 100))

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+from .i18n import tr
 
 SCHEMA_VERSION = 1
 
@@ -448,21 +449,17 @@ class GatewayConfig:
         """검증은 통과하지만 운영상 주의가 필요한 조합."""
         w: list[str] = []
         if self.deploy.target != "compose" and self.network.ports != PortsConfig():
-            w.append("network.ports 는 compose 전용입니다 — eks/ecs 배포에서는 무시됩니다")
+            w.append(tr('network.ports 는 compose 전용입니다 — eks/ecs 배포에서는 무시됩니다', 'network.ports is for compose only — ignored in eks/ecs distributions'))
         elif self.deploy.target == "compose":
             p = self.network.ports
             if self.domain.mode == "none":
                 if p.http != 80 or p.https != 443:
-                    w.append("domain 없는 compose 에서는 ports.http/https 가 적용되지 "
-                             "않습니다 — gateway/admin_api/admin_ui 를 사용하세요")
+                    w.append(tr('domain 없는 compose 에서는 ports.http/https 가 적용되지 않습니다 — gateway/admin_api/admin_ui 를 사용하세요', 'ports.http/https does not apply in compose without domain — use gateway/admin_api/admin_ui'))
             else:
                 if (p.gateway, p.admin_api, p.admin_ui) != (8000, 8080, 3000):
-                    w.append("domain 부착 compose 에서는 ports.gateway/admin_api/admin_ui "
-                             "가 적용되지 않습니다 — http/https 를 사용하세요")
+                    w.append(tr('domain 부착 compose 에서는 ports.gateway/admin_api/admin_ui 가 적용되지 않습니다 — http/https 를 사용하세요', 'ports.gateway/admin_api/admin_ui does not apply to domain-attached compose — use http/https'))
                 if p.https != 443:
-                    w.append("ports.https ≠ 443 — Caddy 자동 HTTPS 의 인증서 발급과 "
-                             "HTTP→HTTPS 리다이렉트는 공개 443 을 기대합니다. "
-                             "프록시/NAT 앞단이 아니면 인증서 발급·리다이렉트가 깨집니다")
+                    w.append(tr('ports.https ≠ 443 — Caddy 자동 HTTPS 의 인증서 발급과 HTTP→HTTPS 리다이렉트는 공개 443 을 기대합니다. 프록시/NAT 앞단이 아니면 인증서 발급·리다이렉트가 깨집니다', 'ports.https ≠ 443 — Caddy expects automatic HTTPS certificate issuance and HTTP→HTTPS redirects to be public 443 . If it is not in front of proxy/NAT, certificate issuance and redirect will be broken.'))
             # observability 스택은 127.0.0.1 호스트 바인드를 유지한다 — caddy 의
             # 0.0.0.0 바인드와 겹치면 compose up 이 실패
             if self.features.observability:
@@ -471,42 +468,34 @@ class GatewayConfig:
                         if self.domain.mode == "none" else {p.http, p.https})
                 hit = sorted(obs_ports & used)
                 if hit:
-                    w.append(f"network.ports {hit} — observability 스택이 같은 포트를 "
-                             "127.0.0.1 에 바인드해 caddy 와 충돌합니다")
+                    w.append(tr('network.ports {0} — observability 스택이 같은 포트를 127.0.0.1 에 바인드해 caddy 와 충돌합니다', 'network.ports {0} — The observability stack binds the same port to 127.0.0.1, which conflicts with caddy', hit))
         open_cidrs = {"0.0.0.0/0", "::/0"}
         if self.network.mode == "public" and not self.network.allowed_cidrs:
             if self.deploy.target == "ecs":
                 # ecs 모듈의 ALB SG 는 cidrs × ports setproduct — 빈 리스트면
                 # 인그레스 규칙 0개라 '전체 개방'이 아니라 '아무도 못 접속' 이다
                 w.append(
-                    "ecs 에서 network.allowed_cidrs 가 비어 있으면 ALB 인그레스 "
-                    "규칙이 하나도 생기지 않아 배포해도 접속이 불가합니다. "
-                    "사용자 PC의 공인 IP 대역을 지정하십시오."
+                    tr('ecs 에서 network.allowed_cidrs 가 비어 있으면 ALB 인그레스 규칙이 하나도 생기지 않아 배포해도 접속이 불가합니다. 사용자 PC의 공인 IP 대역을 지정하십시오.', 'If network.allowed_cidrs is empty in ecs, no ALB ingress rules will be created, so connection will not be possible even if deployed. Specify the public IP band of your PC.')
                 )
             else:
                 w.append(
-                    "network.allowed_cidrs 가 비어 있어 게이트웨이가 인터넷 전체에 열립니다. "
-                    "사용자 PC의 공인 IP 대역을 지정하십시오."
+                    tr('network.allowed_cidrs 가 비어 있어 게이트웨이가 인터넷 전체에 열립니다. 사용자 PC의 공인 IP 대역을 지정하십시오.', 'network.allowed_cidrs is empty, which opens the gateway to the entire Internet. Specify the public IP band of your PC.')
                 )
         elif (self.network.mode == "public"
               and open_cidrs & set(self.network.allowed_cidrs)):
             # 빈 리스트와 같은 효과인데 '규칙을 넣었다'고 믿기 쉽다 — 캡처된 실제
             # 배포(dev) 에도 0.0.0.0/0 이 있었다
             w.append(
-                "allowed_cidrs 에 0.0.0.0/0(또는 ::/0)이 포함되어 사실상 인터넷 전체에 열립니다 — "
-                "실제 사용자 IP 대역으로 좁히십시오."
+                tr('allowed_cidrs 에 0.0.0.0/0(또는 ::/0)이 포함되어 사실상 인터넷 전체에 열립니다 — 실제 사용자 IP 대역으로 좁히십시오.', 'allowed_cidrs contains 0.0.0.0/0 (or ::/0), effectively opening it to the entire Internet — narrow it down to your actual user IP band.')
             )
         if self.deploy.size_tier in ("t0", "t1"):
             w.append(
-                f"size_tier={self.deploy.size_tier} 는 단일 노드/백업-기반 구성입니다 — "
-                "HA·자동 장애조치가 없습니다(복원 = 스냅샷/백업)."
+                tr('size_tier={0} 는 단일 노드/백업-기반 구성입니다 — HA·자동 장애조치가 없습니다(복원 = 스냅샷/백업).', 'size_tier={0} is a single node/backup-based configuration — no HA/automatic failover (restore = snapshot/backup).', self.deploy.size_tier)
             )
         if self.branding.managed_login and self.deploy.target == "compose":
-            w.append("branding.managed_login 은 ecs/eks 전용입니다 — compose 는 "
-                     "Cognito 를 만들지 않아 무시됩니다(외부 IdP 로그인 화면은 그쪽에서 설정).")
+            w.append(tr('branding.managed_login 은 ecs/eks 전용입니다 — compose 는 Cognito 를 만들지 않아 무시됩니다(외부 IdP 로그인 화면은 그쪽에서 설정).', 'branding.managed_login is for ecs/eks only — compose does not create Cognito so it is ignored (the external IdP login screen is set up there).'))
         if self.domain.hosts and not self.domain.name:
-            w.append("domain.hosts 를 선언했지만 domain.name 이 없어 render 가 "
-                     "무시합니다 — 파생 네이밍의 앵커가 되는 name 을 함께 채우세요.")
+            w.append(tr('domain.hosts 를 선언했지만 domain.name 이 없어 render 가 무시합니다 — 파생 네이밍의 앵커가 되는 name 을 함께 채우세요.', 'You declared domain.hosts, but render ignores it because there is no domain.name — fill it in with name, which becomes the anchor for the derived naming.'))
         if self.domain.name and self.domain.hosts:
             # 일부만 선언하면 나머지는 조용히 파생값으로 바뀐다 — admin 파생값이
             # env 의 cognito_callback_urls 와 어긋나 SSO 가 깨질 수 있으니 명시.
@@ -516,82 +505,59 @@ class GatewayConfig:
                              for k, p in derived.items()
                              if k not in self.domain.hosts]
             if missing_hosts:
-                w.append("domain.hosts 가 일부만 선언됐습니다 — 나머지는 파생 "
-                         f"호스트를 씁니다: {', '.join(missing_hosts)}. 의도가 "
-                         "아니면 세 키를 모두 명시하십시오.")
+                w.append(tr('domain.hosts 가 일부만 선언됐습니다 — 나머지는 파생 호스트를 씁니다: {0}. 의도가 아니면 세 키를 모두 명시하십시오.', 'domain.hosts is only partially declared — the rest uses derived hosts: {0}. If that is not your intent, please specify all three keys.', ', '.join(missing_hosts)))
             # 선언 호스트가 domain.name 범위를 벗어나면 route53-acm 경로의
             # 와일드카드 인증서(*.{name})·레코드가 커버하지 못한다.
             outside = [f"{k}={h}" for k, h in self.domain.hosts.items()
                        if not h.endswith(f".{self.domain.name}")]
             if outside and self.domain.mode == "route53-acm":
-                w.append("domain.hosts 가 domain.name 범위 밖입니다 — "
-                         f"{', '.join(outside)}. route53-acm 경로의 인증서·"
-                         "DNS 레코드가 이 호스트들을 커버하는지 확인하십시오.")
+                w.append(tr('domain.hosts 가 domain.name 범위 밖입니다 — {0}. route53-acm 경로의 인증서·DNS 레코드가 이 호스트들을 커버하는지 확인하십시오.', 'domain.hosts is outside the range domain.name — {0}. Verify that the certificate/DNS records of the route53-acm route cover these hosts.', ', '.join(outside)))
         if self.domain.mode == "none":
             w.append(
-                "domain.mode=none 이면 TLS 없이 HTTP 로 시작합니다 — "
-                "Cowork 는 https 가 필수라 해당 클라이언트는 동작하지 않습니다."
+                tr('domain.mode=none 이면 TLS 없이 HTTP 로 시작합니다 — Cowork 는 https 가 필수라 해당 클라이언트는 동작하지 않습니다.', 'If domain.mode=none, it starts with HTTP without TLS — Cowork requires https, so the client does not work.')
             )
         if self.domain.name and self.domain.mode != "route53-acm":
             w.append(
-                f"domain.name='{self.domain.name}' 이 선언됐지만 "
-                f"domain.mode={self.domain.mode} — 인증서·DNS 레코드 자동화는 "
-                "route53-acm 에서만 동작합니다. 이 호스트의 DNS 는 수동으로 "
-                "만들어야 하고"
-                + (" mode=none 이면 HTTP 만 서빙되므로 Cognito SSO 콜백(https "
-                   "필수)은 도메인 주소를 쓸 수 없습니다." if self.domain.mode == "none"
-                   else " selfsigned-temp 의 인증서는 이 도메인을 커버하지 않아 "
-                        "브라우저 경고가 뜹니다."))
+                tr("domain.name='{0}' 이 선언됐지만 domain.mode={1} — 인증서·DNS 레코드 자동화는 route53-acm 에서만 동작합니다. 이 호스트의 DNS 는 수동으로 만들어야 하고", "domain.name='{0}' is declared, but domain.mode={1} — Certificate/DNS record automation only works in route53-acm. The DNS for this host must be created manually.", self.domain.name, self.domain.mode)
+                + (tr(' mode=none 이면 HTTP 만 서빙되므로 Cognito SSO 콜백(https 필수)은 도메인 주소를 쓸 수 없습니다.', 'If mode=none, only HTTP is served, so Cognito SSO callbacks (https required) cannot use domain addresses.') if self.domain.mode == "none"
+                   else tr(' selfsigned-temp 의 인증서는 이 도메인을 커버하지 않아 브라우저 경고가 뜹니다.', 'The certificate for selfsigned-temp does not cover this domain, resulting in a browser warning.')))
         if self.network.mode == "private" and self.deploy.target == "compose":
             # compose 렌더러는 mode 를 읽지 않는다 — caddy 가 호스트 포트를
             # 그대로 연다. 선언과 다른 외부 노출이 되므로 경고한다.
             w.append(
-                "network.mode=private 는 compose 에서 적용되지 않습니다 — "
-                "Caddy 가 호스트 포트를 그대로 개방합니다. 호스트 방화벽/보안그룹으로 "
-                "막거나 allowed_cidrs 를 사용하십시오."
+                tr('network.mode=private 는 compose 에서 적용되지 않습니다 — Caddy 가 호스트 포트를 그대로 개방합니다. 호스트 방화벽/보안그룹으로 막거나 allowed_cidrs 를 사용하십시오.', 'network.mode=private has no effect in compose — Caddy opens the host port as is. Block it with a host firewall/security group or use allowed_cidrs.')
             )
         if self.deploy.target == "compose" and (
                 self.infra.azs or self.infra.cognito_groups
                 or self.infra.bedrock_allowed_model_arns
                 or self.infra.mantle_regions):
-            w.append("infra.* 는 ecs/eks 신규 설치용입니다 — "
-                     "deploy.target=compose 에서는 무시됩니다.")
+            w.append(tr('infra.* 는 ecs/eks 신규 설치용입니다 — deploy.target=compose 에서는 무시됩니다.', 'infra.* is for new ecs/eks installations — ignored in deploy.target=compose .'))
         if self.deploy.target == "ecs" and self.infra.mantle_regions:
-            w.append("infra.mantle_regions 는 eks 전용입니다 — "
-                     "deploy.target=ecs 에서는 무시됩니다.")
+            w.append(tr('infra.mantle_regions 는 eks 전용입니다 — deploy.target=ecs 에서는 무시됩니다.', 'infra.mantle_regions is for eks only — ignored in deploy.target=ecs .'))
         if self.deploy.target != "eks" and self.infra.eks_version:
-            w.append("infra.eks_version 는 eks 전용입니다 — "
-                     f"deploy.target={self.deploy.target} 에서는 무시됩니다.")
+            w.append(tr('infra.eks_version 는 eks 전용입니다 — deploy.target={0} 에서는 무시됩니다.', 'infra.eks_version is for eks only — ignored in deploy.target={0}.', self.deploy.target))
         if self.deploy.target != "eks" and self.domain.hosts:
-            w.append("domain.hosts 는 eks render 전용입니다 — "
-                     f"deploy.target={self.deploy.target} 에서는 무시됩니다.")
+            w.append(tr('domain.hosts 는 eks render 전용입니다 — deploy.target={0} 에서는 무시됩니다.', 'domain.hosts is for eks render only — ignored in deploy.target={0} .', self.deploy.target))
         # managed overlay 가 키를 발산하는 건 eks 뿐 — 그 경로에서만 "끄기는
         # 수동" 안내가 의미가 있다 (ecs 는 tfvars 에 false 로 실제 적용된다).
         if self.features.body_logging is False and self.deploy.target == "eks":
-            w.append("features.body_logging=false — managed overlay 는 비활성화를 "
-                     "적용하지 않습니다(기존 인프라 destroy 방지). env terraform "
-                     "으로 수동 비활성화하십시오.")
+            w.append(tr('features.body_logging=false — managed overlay 는 비활성화를 적용하지 않습니다(기존 인프라 destroy 방지). env terraform 으로 수동 비활성화하십시오.', 'features.body_logging=false — managed overlay does not enforce disabling (prevents destruction of existing infrastructure). Disable it manually with env terraform .'))
         if self.network.admin_internal:
             if self.deploy.target == "eks" and self.network.mode == "private":
                 w.append(
-                    "network.mode=private 이면 admin 포함 3개 Ingress 전부 internal "
-                    "입니다 — admin_internal 은 중복 선언입니다."
+                    tr('network.mode=private 이면 admin 포함 3개 Ingress 전부 internal 입니다 — admin_internal 은 중복 선언입니다.', 'If network.mode=private, all three Ingresses, including admin, are internal — admin_internal is a duplicate declaration.')
                 )
             elif self.deploy.target != "eks":
                 w.append(
-                    f"network.admin_internal 은 eks 전용입니다 — "
-                    f"deploy.target={self.deploy.target} 에서는 무시됩니다."
+                    tr('network.admin_internal 은 eks 전용입니다 — deploy.target={0} 에서는 무시됩니다.', 'network.admin_internal is for eks only — ignored in deploy.target={0} .', self.deploy.target)
                 )
         if (self.features.observability and self.deploy.target != "compose"):
             w.append(
-                f"features.observability 는 compose 전용입니다 — "
-                f"deploy.target={self.deploy.target} 에서는 무시됩니다."
+                tr('features.observability 는 compose 전용입니다 — deploy.target={0} 에서는 무시됩니다.', 'features.observability is for compose only — ignored in deploy.target={0} .', self.deploy.target)
             )
         al = self.features.alerting
         if al.enabled and not al.emails:
-            w.append("features.alerting.enabled=true 이지만 emails 가 비어 있습니다 — "
-                     "topic·alarm 은 생기지만 수신자가 없어 콘솔에서만 보입니다. "
-                     "구독은 콘솔/CLI 로 언제든 추가 가능합니다.")
+            w.append(tr('features.alerting.enabled=true 이지만 emails 가 비어 있습니다 — topic·alarm 은 생기지만 수신자가 없어 콘솔에서만 보입니다. 구독은 콘솔/CLI 로 언제든 추가 가능합니다.', 'features.alerting.enabled=true but emails is empty — topic·alarm is created but has no recipients, so it is only visible in the console. Subscriptions can be added at any time using the console/CLI.'))
         # SAML attribute-mode 정합성 — groups 는 custom:groups 클레임에 실리는데
         # groups_claim 이 cognito:groups(기본 추론 포함)면 로그인 시점에 읽히는
         # 그룹이 0개라 reject_unmatched_groups 하에서 전원 403 이 된다.
@@ -600,50 +566,30 @@ class GatewayConfig:
             effective_claim = effective_oidc_groups_claim(self.oidc)
             if effective_claim != "custom:groups":
                 w.append(
-                    f"infra.cognito_saml 선언 + oidc.groups_claim={effective_claim!r} — "
-                    "SAML attribute 의 그룹은 custom:groups 클레임에 실립니다. "
-                    "attribute-mode 로 쓰려면 oidc.groups_claim: custom:groups 를 "
-                    "설정하세요 (setup-adfs-sso.py 가 함께 설정합니다). 풀 그룹 "
-                    "멤버십(AICM 모델)만 쓸 거라면 이 경고는 무시해도 됩니다.")
+                    tr('infra.cognito_saml 선언 + oidc.groups_claim={0!r} — SAML attribute 의 그룹은 custom:groups 클레임에 실립니다. attribute-mode 로 쓰려면 oidc.groups_claim: custom:groups 를 설정하세요 (setup-adfs-sso.py 가 함께 설정합니다). 풀 그룹 멤버십(AICM 모델)만 쓸 거라면 이 경고는 무시해도 됩니다.', 'infra.cognito_saml declaration + oidc.groups_claim={0!r} — The groups of the SAML attribute are listed in the custom:groups claim. To use attribute-mode, set oidc.groups_claim: custom:groups (set together by setup-adfs-sso.py). If you will only be using full group membership (AICM model), you can ignore this warning.', effective_claim))
         if al.emails:
-            w.append("SNS email 구독은 apply 후 각 주소로 confirmation 메일이 가며, "
-                     "수신자가 confirm 해야 발송이 시작됩니다 (자동화 불가).")
+            w.append(tr('SNS email 구독은 apply 후 각 주소로 confirmation 메일이 가며, 수신자가 confirm 해야 발송이 시작됩니다 (자동화 불가).', 'For SNS email subscriptions, a confirmation email is sent to each address after application, and delivery begins only when the recipient confirms (automation is not possible).'))
         if self.features.aicm_adfs_provider and self.deploy.target != "eks":
             # validate 가 거부하지만 warnings() 를 단독 호출하는 테스트/도구가
             # 있으므로 오해를 막는 안내를 남긴다.
-            w.append("features.aicm_adfs_provider 는 현재 eks 내부 admin ingress 전용입니다.")
+            w.append(tr('features.aicm_adfs_provider 는 현재 eks 내부 admin ingress 전용입니다.', 'features.aicm_adfs_provider is currently only for eks internal admin ingress.'))
         if self.features.dev_login:
             w.append(
-                "features.dev_login=true — 인증 없는 개발자 로그인 경로가 열립니다. "
-                "인터넷 노출 배포라면 network.allowed_cidrs 로 접근을 반드시 제한하십시오."
+                tr('features.dev_login=true — 인증 없는 개발자 로그인 경로가 열립니다. 인터넷 노출 배포라면 network.allowed_cidrs 로 접근을 반드시 제한하십시오.', 'features.dev_login=true — Opens a developer login path without authentication. For Internet-exposed deployments, be sure to restrict access with network.allowed_cidrs.')
             )
         if (self.clients.models_profile == "regional"
                 and self.deploy.target == "eks"):
             w.append(
-                "clients.models_profile 은 eks 경로에서 무시됩니다 — eks 의 Bedrock "
-                "허용 ARN은 env tfvars 의 bedrock_allowed_model_arns + 차트 env "
-                "values 의 modelsProfile 이 소유합니다 (infra.bedrock_allowed_model_arns "
-                "로 managed overlay 를 쓸 수는 있습니다)."
+                tr('clients.models_profile 은 eks 경로에서 무시됩니다 — eks 의 Bedrock 허용 ARN은 env tfvars 의 bedrock_allowed_model_arns + 차트 env values 의 modelsProfile 이 소유합니다 (infra.bedrock_allowed_model_arns 로 managed overlay 를 쓸 수는 있습니다).', 'clients.models_profile is ignored in the eks path — the Bedrock allowed ARN in eks is owned by bedrock_allowed_model_arns in env tfvars + modelsProfile in chart env values \u200b\u200b(you can use a managed overlay with infra.bedrock_allowed_model_arns ).')
             )
         if self.features.web_search:
-            w.append("web_search 는 AgentCore(us-east-1) 의존 — apply 가 자동 "
-                     "프로비저닝합니다(boto3 + us-east-1 agentcore/IAM 권한 필요). "
-                     "과금은 ~$7/1,000 queries, idle ≈ $0 입니다.")
+            w.append(tr('web_search 는 AgentCore(us-east-1) 의존 — apply 가 자동 프로비저닝합니다(boto3 + us-east-1 agentcore/IAM 권한 필요). 과금은 ~$7/1,000 queries, idle ≈ $0 입니다.', 'web_search relies on AgentCore (us-east-1) — apply auto-provisions it (requires boto3 + us-east-1 agentcore/IAM permissions). Charging is ~$7/1,000 queries, idle ≈ $0.'))
         if self.features.bi_insight and self.deploy.target in ("eks", "ecs"):
-            w.append("bi_insight 는 AgentCore Runtime(ap-northeast-2 기본, "
-                     "CHAT_AGENT_REGION 으로 변경) 의존 — apply 가 "
-                     "module.agentcore_runtime(+irsa/task-role)을 만들고 "
-                     "provision_agentcore_chatagent.py 로 Runtime 을 멱등 "
-                     "생성합니다(boto3 agentcore 권한 + ECR 이미지 필요 — "
-                     "없으면 docker/finch 빌드를 시도합니다). chat_reader DB "
-                     "비밀번호도 프로비저너가 동기화하고, 스키마 임베딩 시드만 "
-                     "수동 단계입니다 (docs/NDS/op-guide/chat-agent.md).")
+            w.append(tr('bi_insight 는 AgentCore Runtime(ap-northeast-2 기본, CHAT_AGENT_REGION 으로 변경) 의존 — apply 가 module.agentcore_runtime(+irsa/task-role)을 만들고 provision_agentcore_chatagent.py 로 Runtime 을 멱등 생성합니다(boto3 agentcore 권한 + ECR 이미지 필요 — 없으면 docker/finch 빌드를 시도합니다). chat_reader DB 비밀번호도 프로비저너가 동기화하고, 스키마 임베딩 시드만 수동 단계입니다 (docs/NDS/op-guide/chat-agent.md).', 'bi_insight depends on AgentCore Runtime (ap-northeast-2 default, change to CHAT_AGENT_REGION ) — apply creates module.agentcore_runtime (+irsa/task-role) and provision_agentcore_chatagent.py creates the Runtime idempotently (requires boto3 agentcore permission + ECR image — if not present, tries docker/finch build). The chat_reader DB password is also synchronized by the provisioner, and only the schema embedding seed is a manual step (docs/NDS/op-guide/chat-agent.md).'))
         if self.deploy.target == "eks":
-            w.append("size_tier 는 eks 경로에서 문서용입니다 — 컴퓨트 크기는 "
-                     "deploy.capacity_tier(밴드)와 deploy.sizing(개별 키)이 "
-                     "정하고, 미선언 시 env values 가 그대로 유지됩니다.")
+            w.append(tr('size_tier 는 eks 경로에서 문서용입니다 — 컴퓨트 크기는 deploy.capacity_tier(밴드)와 deploy.sizing(개별 키)이 정하고, 미선언 시 env values 가 그대로 유지됩니다.', 'size_tier is for documents in the eks path — the compute size is determined by deploy.capacity_tier (band) and deploy.sizing (individual key), and env values \u200b\u200bare retained when undeclared.'))
         if self.deploy.target == "eks" and not self.images.registry:
-            w.append("images.registry 비어 있음 — apply 시 계정 기본 ECR 로 추론합니다.")
+            w.append(tr('images.registry 비어 있음 — apply 시 계정 기본 ECR 로 추론합니다.', 'images.registry empty — When applying, the account default ECR is inferred.'))
         if self.deploy.target == "eks" and self.deploy.sizing:
             # Redis 커넥션 예산 — pool_size 는 워커 프로세스당이다. WORKERS
             # 기본 2. 노드 maxclients 는 스키마가 모르므로 산식만 경고한다.
@@ -655,47 +601,31 @@ class GatewayConfig:
             pool = rd.get("pool_size")
             mx = gp.get("max_replicas")
             if pool and mx and pool * 2 * mx > 30_000:
-                w.append(f"deploy.sizing: redis.pool_size({pool}) × WORKERS(2) × "
-                         f"max_replicas({mx}) = {pool * 2 * mx} — 노드 maxclients "
-                         f"예산을 확인하세요.")
+                w.append(tr('deploy.sizing: redis.pool_size({0}) × WORKERS(2) × max_replicas({1}) = {2} — 노드 maxclients 예산을 확인하세요.', 'deploy.sizing: redis.pool_size({0}) × WORKERS(2) × max_replicas({1}) = {2} — Check your node maxclients budget.', pool, mx, pool * 2 * mx))
         if self.deploy.target == "eks":
             uncovered = sorted(EKS_TAGGABLE_SERVICES - {"migration"} - set(self.images.tags))
             if self.images.tags and not self.images.tag and uncovered:
-                w.append(f"images.tags 가 {uncovered} 를 덮지 않습니다 — env overlay 의 태그를 그대로 씁니다.")
+                w.append(tr('images.tags 가 {0} 를 덮지 않습니다 — env overlay 의 태그를 그대로 씁니다.', 'images.tags does not cover {0} — tags from env overlay are used as is.', uncovered))
         if self.deploy.target in ("eks", "compose") and not self.oidc.enabled:
             if self.features.dev_login:
-                w.append("oidc 비활성 + features.dev_login=true — admin-ui 가 "
-                         "서명 없는 dev 토큰으로 열립니다. 인터넷 노출 ALB 라면 "
-                         "network.allowed_cidrs 로 접근을 제한하고 임시로만 쓰십시오.")
+                w.append(tr('oidc 비활성 + features.dev_login=true — admin-ui 가 서명 없는 dev 토큰으로 열립니다. 인터넷 노출 ALB 라면 network.allowed_cidrs 로 접근을 제한하고 임시로만 쓰십시오.', 'oidc disabled + features.dev_login=true — admin-ui opens with an unsigned dev token. If the ALB is exposed to the Internet, restrict access with network.allowed_cidrs and use it only temporarily.'))
             else:
-                w.append("oidc 비활성 + features.dev_login 미선언 — render 가 "
-                         "DEV_LOGIN_ENABLED=false 로 강제해 작동하는 admin 로그인 "
-                         "경로가 없습니다. domain 부착 + oidc(권장) 또는 "
-                         "features.dev_login=true 를 선언하십시오.")
+                w.append(tr('oidc 비활성 + features.dev_login 미선언 — render 가 DEV_LOGIN_ENABLED=false 로 강제해 작동하는 admin 로그인 경로가 없습니다. domain 부착 + oidc(권장) 또는 features.dev_login=true 를 선언하십시오.', 'oidc disabled + features.dev_login undeclared — render forces DEV_LOGIN_ENABLED=false so there is no working admin login path. Attach domain + declare oidc (recommended) or features.dev_login=true .'))
         elif (self.deploy.target == "eks" and self.oidc.enabled
               and not self.domain.name):
             # OIDC 는 배선되지만 Cognito hosted UI 는 https 콜백만 허용해
             # domain 없는 http ALB 로는 돌아올 수 없고, dev_login 도 oidc
             # 선언으로 강제 off — 어느 쪽으로도 관리자 로그인이 안 된다.
-            w.append("oidc 선언 + domain.name 없음 — hosted UI 콜백은 https 만 "
-                     "허용해 로그인 redirect 가 거절되고 dev_login 도 꺼집니다. "
-                     "작동하는 admin 경로가 없으니 domain 을 선언하거나 oidc 를 "
-                     "거두세요.")
+            w.append(tr('oidc 선언 + domain.name 없음 — hosted UI 콜백은 https 만 허용해 로그인 redirect 가 거절되고 dev_login 도 꺼집니다. 작동하는 admin 경로가 없으니 domain 을 선언하거나 oidc 를 거두세요.', 'oidc declaration + no domain.name — the hosted UI callback only allows https, so login redirects are rejected and dev_login is also turned off. There is no working admin path, so declare domain or remove oidc .'))
         if (self.deploy.target == "eks" and len(self.env) > 18
                 and (self.features.bi_insight or self.features.web_search)):
             # 프로비저너 명명에 env 가 박힌다 — llm-gateway-{env}-admin-chat-agent
             # 는 AgentCore 47자 제한(29+len(env)), websearch role 은 IAM 64자.
-            w.append(f"env '{self.env}'({len(self.env)}자)가 길어 provisioner 이름이 "
-                     "한계를 초과할 수 있습니다 — AgentCore Runtime 은 env ≤18자, "
-                     "IAM role 은 env ≤24자까지 안전합니다 (env 를 짧게 하세요).")
+            w.append(tr("env '{0}'({1}자)가 길어 provisioner 이름이 한계를 초과할 수 있습니다 — AgentCore Runtime 은 env ≤18자, IAM role 은 env ≤24자까지 안전합니다 (env 를 짧게 하세요).", "env '{0}' ({1} characters) is long, which may cause provisioner names to exceed the limit — AgentCore Runtime is safe for env ≤18 characters, and IAM roles are safe for env ≤24 characters (keep env short).", self.env, len(self.env)))
         if self.deploy.target == "compose" and bool(self.images.tag) != bool(self.images.registry):
-            w.append("compose render 는 images.registry + images.tag 둘 다 있어야 "
-                     "사전 빌드 이미지를 씁니다 — 한쪽만 있으면 해당 선언이 무시되고 "
-                     "소스에서 빌드합니다.")
+            w.append(tr('compose render 는 images.registry + images.tag 둘 다 있어야 사전 빌드 이미지를 씁니다 — 한쪽만 있으면 해당 선언이 무시되고 소스에서 빌드합니다.', 'compose render requires both images.registry + images.tag to use a pre-built image — if only one is present, the declaration is ignored and built from source.'))
         if self.deploy.target == "ecs" and not self.deploy.tfstate_table:
-            w.append("deploy.tfstate_table 이 비어 있습니다 — terraform state 가 "
-                     "locking 없이 저장됩니다 (동시 apply 가 state 를 깨뜨릴 수 있음). "
-                     "DynamoDB lock table 을 지정하십시오.")
+            w.append(tr('deploy.tfstate_table 이 비어 있습니다 — terraform state 가 locking 없이 저장됩니다 (동시 apply 가 state 를 깨뜨릴 수 있음). DynamoDB lock table 을 지정하십시오.', 'deploy.tfstate_table is empty — terraform state is stored without locking (concurrent apply may break the state). Specify a DynamoDB lock table.'))
         if self.deploy.target == "ecs":
             # 정상 수요가 min_acu 바닥을 넘지만 스케일 헤드룸은 있는 경우 —
             # 저부하/cold-start 큐잉 가능성이라 경고 (천장 초과는 validate 에러)
@@ -704,12 +634,9 @@ class GatewayConfig:
             if (_b and _b["floor_capacity"] < _b["ceiling_capacity"]
                     and _b["steady"] > _b["floor_capacity"]):
                 w.append(
-                    f"정상 pool 수요 {_b['steady']}개가 Aurora 최소 용량"
-                    f"(min_acu ≈ {_b['floor_capacity']}conn)을 넘습니다 — "
-                    "저부하/cold-start 구간에서 pool_timeout 큐잉이 생길 수 "
-                    "있습니다. infra.db.min_acu 를 올리세요.")
+                    tr('정상 pool 수요 {0}개가 Aurora 최소 용량(min_acu ≈ {1}conn)을 넘습니다 — 저부하/cold-start 구간에서 pool_timeout 큐잉이 생길 수 있습니다. infra.db.min_acu 를 올리세요.', 'Normal pool demand {0} exceeds Aurora minimum capacity (min_acu ≈ {1}conn) — pool_timeout queuing may occur in low load/cold-start sections. Upload infra.db.min_acu.', _b['steady'], _b['floor_capacity']))
         if self.deploy.target not in IMPLEMENTED_TARGETS:
-            w.append(f"deploy.target={self.deploy.target} 의 렌더러는 아직 구현 전입니다 (validate 만 지원).")
+            w.append(tr('deploy.target={0} 의 렌더러는 아직 구현 전입니다 (validate 만 지원).', 'The renderer for deploy.target={0} is not yet implemented (only validate is supported).', self.deploy.target))
         return w
 
     def validate(self) -> list[str]:
@@ -718,128 +645,111 @@ class GatewayConfig:
         if trusted_provider is not None:
             field = "infra.cognito_saml_trusted_email_provider"
             if self.deploy.target != "eks":
-                e.append(f"{field} 는 EKS 배포에서 사용할 수 있습니다.")
+                e.append(tr('{0} 는 EKS 배포에서 사용할 수 있습니다.', '{0} is available in EKS deployments.', field))
             if not isinstance(trusted_provider, str):
-                e.append(f"{field} 는 SAML IdP 이름 또는 비활성화용 빈 문자열이어야 합니다.")
+                e.append(tr('{0} 는 SAML IdP 이름 또는 비활성화용 빈 문자열이어야 합니다.', '{0} must be the SAML IdP name or an empty string for disabling.', field))
             elif trusted_provider:
                 spec = self.infra.cognito_saml.get(trusted_provider)
                 if spec is None:
-                    e.append(f"{field} 에 infra.cognito_saml 에 선언한 IdP 이름을 지정하세요.")
+                    e.append(tr('{0} 에 infra.cognito_saml 에 선언한 IdP 이름을 지정하세요.', 'Specify the IdP name declared in infra.cognito_saml in {0}.', field))
                 elif "email_verified" in spec["attribute_mapping"]:
-                    e.append(f"{field} 로 검증할 IdP에는 email_verified 매핑을 중복 선언할 수 없습니다.")
+                    e.append(tr('{0} 로 검증할 IdP에는 email_verified 매핑을 중복 선언할 수 없습니다.', 'The email_verified mapping cannot be repeatedly declared for the IdP to be verified with {0}.', field))
         if not self.env:
-            e.append("env 는 필수입니다 (예: acme-small).")
+            e.append(tr('env 는 필수입니다 (예: acme-small).', 'env is required (e.g. acme-small).'))
         elif not _ENV_RE.fullmatch(self.env):
-            e.append(f"env '{self.env}' 는 소문자/숫자/하이픈 2~31자여야 합니다.")
+            e.append(tr("env '{0}' 는 소문자/숫자/하이픈 2~31자여야 합니다.", "env '{0}' must be 2 to 31 lowercase letters/numbers/hyphens.", self.env))
         if not _REGION_RE.fullmatch(self.aws.region):
-            e.append(f"aws.region '{self.aws.region}' 이 리전 형식이 아닙니다 (예: ap-northeast-2).")
+            e.append(tr("aws.region '{0}' 이 리전 형식이 아닙니다 (예: ap-northeast-2).", "aws.region '{0}' is not a region type (e.g. ap-northeast-2).", self.aws.region))
         if self.deploy.target not in DEPLOY_TARGETS:
-            e.append(f"deploy.target 은 {DEPLOY_TARGETS} 중 하나여야 합니다: {self.deploy.target}")
+            e.append(tr('deploy.target 은 {0} 중 하나여야 합니다: {1}', 'deploy.target must be one of {0}: {1}', DEPLOY_TARGETS, self.deploy.target))
         # 잘못된 tier 로 preset() 을 호출하면 KeyError 가 validate 를 빠져나가
         # 모아둔 오류 목록이 유실된다 — tier 의존 검사는 전부 이 플래그로 게이트.
         _tier_ok = self.deploy.size_tier in SIZE_TIERS
         if not _tier_ok:
-            e.append(f"deploy.size_tier 는 {SIZE_TIERS} 중 하나여야 합니다: {self.deploy.size_tier}")
+            e.append(tr('deploy.size_tier 는 {0} 중 하나여야 합니다: {1}', 'deploy.size_tier must be one of {0}: {1}', SIZE_TIERS, self.deploy.size_tier))
         if self.deploy.target == "compose" and self.deploy.size_tier != "t0":
-            e.append(f"compose 형태는 최저 티어(t0)로만 배포 가능합니다 — "
-                     f"테스트·평가용 단일 호스트입니다 "
-                     f"(size_tier={self.deploy.size_tier!r} 지정됨).")
+            e.append(tr('compose 형태는 최저 티어(t0)로만 배포 가능합니다 — 테스트·평가용 단일 호스트입니다 (size_tier={0!r} 지정됨).', 'The compose form can only be deployed at the lowest tier (t0) — a single host for testing and evaluation (size_tier={0!r} specified).', self.deploy.size_tier))
         if self.deploy.target == "eks":
             # 빈 release 면 ALB 발견의 instance 라벨 필터(!= release)가 전부
             # 통과해 같은 ns 의 외부 ingress ALB 에까지 알람을 단다.
             if not self.deploy.release.strip():
-                e.append("deploy.release 가 비어 있습니다 — eks 의 ingress/ALB "
-                         "발견이 release 라벨로 우리 차트만 골라내는 키라 "
-                         "비어 있으면 안 됩니다.")
+                e.append(tr('deploy.release 가 비어 있습니다 — eks 의 ingress/ALB 발견이 release 라벨로 우리 차트만 골라내는 키라 비어 있으면 안 됩니다.', "deploy.release is empty — it shouldn't be empty because eks's ingress/ALB discovery is the key that only picks out our charts with the release label."))
             if not self.deploy.namespace.strip():
-                e.append("deploy.namespace 가 비어 있습니다 — eks 배포의 "
-                         "kubectl/helm 범위를 정하는 키입니다.")
+                e.append(tr('deploy.namespace 가 비어 있습니다 — eks 배포의 kubectl/helm 범위를 정하는 키입니다.', 'deploy.namespace is empty — This is the key that scopes kubectl/helm for the eks deployment.'))
         # 이 값들은 tfvars/backend.hcl/helm args 에 f-string 으로 직접 박힌다 —
         # 따옴표·개행이 섞인 문자열은 var-file 주입(environment= 덮어쓰기)이나
         # HCL 파괴로 번져 다른 env 의 state/plan 에 손이 닿는다.
         for key, val in (("deploy.namespace", self.deploy.namespace),
                          ("deploy.release", self.deploy.release)):
             if val and not _K8S_NAME_RE.fullmatch(val):
-                e.append(f"{key} '{val}' 은 소문자/숫자/하이픈 DNS-1123 이름이어야 "
-                         "합니다 — tfvars/helm 인자로 그대로 쓰입니다.")
+                e.append(tr("{0} '{1}' 은 소문자/숫자/하이픈 DNS-1123 이름이어야 합니다 — tfvars/helm 인자로 그대로 쓰입니다.", "{0} '{1}' must be a lowercase/numeric/hyphenated DNS-1123 name — it is used as a tfvars/helm argument.", key, val))
         if (self.deploy.tfstate_bucket
                 and not _S3_BUCKET_RE.fullmatch(self.deploy.tfstate_bucket)):
-            e.append(f"deploy.tfstate_bucket '{self.deploy.tfstate_bucket}' 이 "
-                     "S3 버킷명 형식(소문자/숫자/.-, 3~63자)이 아닙니다.")
+            e.append(tr("deploy.tfstate_bucket '{0}' 이 S3 버킷명 형식(소문자/숫자/.-, 3~63자)이 아닙니다.", "deploy.tfstate_bucket '{0}' is not in the S3 bucket name format (lowercase letters/numbers/.-, 3 to 63 characters).", self.deploy.tfstate_bucket))
         if (self.deploy.tfstate_table
                 and not _DDB_TABLE_RE.fullmatch(self.deploy.tfstate_table)):
-            e.append(f"deploy.tfstate_table '{self.deploy.tfstate_table}' 이 "
-                     "DynamoDB 테이블명 형식(3~255자)이 아닙니다.")
+            e.append(tr("deploy.tfstate_table '{0}' 이 DynamoDB 테이블명 형식(3~255자)이 아닙니다.", "deploy.tfstate_table '{0}' is not in DynamoDB table name format (3 to 255 characters).", self.deploy.tfstate_table))
         al = self.features.alerting
         if self.deploy.target == "compose" and (al.enabled or al.emails or al.log_shipping):
-            e.append("features.alerting 은 compose 전용이 아닙니다 — CloudWatch/SNS 는 "
-                     "ecs|eks 배포에서만 생성됩니다.")
+            e.append(tr('features.alerting 은 compose 전용이 아닙니다 — CloudWatch/SNS 는 ecs|eks 배포에서만 생성됩니다.', 'features.alerting is not compose-specific — CloudWatch/SNS is only created on ecs|eks distributions.'))
         if al.emails and not al.enabled:
-            e.append("features.alerting.emails 는 enabled=true 일 때만 유효합니다 — "
-                     "email 구독은 SNS topic 이 있어야 붙습니다.")
+            e.append(tr('features.alerting.emails 는 enabled=true 일 때만 유효합니다 — email 구독은 SNS topic 이 있어야 붙습니다.', 'features.alerting.emails is only valid when enabled=true — email subscriptions require an SNS topic.'))
         for em in al.emails:
             if not _EMAIL_RE.fullmatch(em):
-                e.append(f"features.alerting.emails '{em}' — 이메일 형식이 아닙니다 "
-                         "(오타가 있으면 apply 중간에 SNS 구독 생성이 실패합니다).")
+                e.append(tr("features.alerting.emails '{0}' — 이메일 형식이 아닙니다 (오타가 있으면 apply 중간에 SNS 구독 생성이 실패합니다).", "features.alerting.emails '{0}' — Email is not formatted (typo will cause SNS subscription creation to fail mid-apply).", em))
         # case-variant/중복 주소는 toset(for_each) 에 별개 구독으로 남아
         # 같은 메일박스에 알림·confirm 이 중복 도착한다 — 정규화+dedupe.
         al.emails = list(dict.fromkeys(em.lower() for em in al.emails))
         if al.log_shipping and self.deploy.target != "eks":
-            e.append("features.alerting.log_shipping 은 eks(Fargate) 전용입니다 — "
-                     "ecs 는 task definition 의 awslogs 드라이버 경로를 씁니다.")
+            e.append(tr('features.alerting.log_shipping 은 eks(Fargate) 전용입니다 — ecs 는 task definition 의 awslogs 드라이버 경로를 씁니다.', 'features.alerting.log_shipping is for eks (Fargate) only — ecs uses the awslogs driver path from the task definition.'))
         if self.deploy.target == "ecs" and self.deploy.size_tier not in ("t1", "t2"):
-            e.append("ecs backend 는 size_tier=t1|t2 를 지원합니다 (t3 는 eks 경로).")
+            e.append(tr('ecs backend 는 size_tier=t1|t2 를 지원합니다 (t3 는 eks 경로).', 'The ecs backend supports size_tier=t1|t2 (t3 is the eks path).'))
         if self.deploy.target == "eks" and self.deploy.size_tier not in ("t2", "t3"):
-            e.append("eks backend 는 size_tier=t2|t3 입니다.")
+            e.append(tr('eks backend 는 size_tier=t2|t3 입니다.', 'eks backend is size_tier=t2|t3.'))
         if self.deploy.size_tier == "t0" and self.deploy.target != "compose":
-            e.append("size_tier=t0 는 compose backend 전용입니다.")
+            e.append(tr('size_tier=t0 는 compose backend 전용입니다.', 'size_tier=t0 is for compose backend only.'))
         if self.deploy.target in ("ecs", "eks") and not (self.images.tag or self.images.tags):
-            e.append(f"deploy.target={self.deploy.target} 는 images.tag 또는 images.tags 명시가 필수입니다.")
+            e.append(tr('deploy.target={0} 는 images.tag 또는 images.tags 명시가 필수입니다.', 'deploy.target={0} requires images.tag or images.tags to be specified.', self.deploy.target))
         if self.images.tags:
             if self.deploy.target != "eks":
-                e.append("images.tags(서비스별 태그)는 eks 경로만 지원합니다 — compose/ecs 는 단일 images.tag 입니다.")
+                e.append(tr('images.tags(서비스별 태그)는 eks 경로만 지원합니다 — compose/ecs 는 단일 images.tag 입니다.', 'images.tags (service-specific tags) only supports eks paths — compose/ecs is a single images.tag .'))
             else:
                 bad = sorted(set(self.images.tags) - EKS_TAGGABLE_SERVICES)
                 if bad:
-                    e.append(f"images.tags 에 허용되지 않은 서비스 키: {bad} "
-                             f"(허용: {sorted(EKS_TAGGABLE_SERVICES)})")
+                    e.append(tr('images.tags 에 허용되지 않은 서비스 키: {0} (허용: {1})', 'Service key not allowed in images.tags: {0} (Allowed: {1})', bad, sorted(EKS_TAGGABLE_SERVICES)))
         # registry 비우면 ecs 는 모듈이 ECR repo 를 만들고, eks 는 apply 가
         # <account>.dkr.ecr.<region> 으로 추론한다 (install-eks.sh 와 동일)
         if len(self.infra.azs) > 45:
             # 파생 서브넷의 세 번째 옥텟이 255 를 넘어 무효 CIDR 이 된다 —
             # elasticache 가 211+i 로 가장 빡빡하다(211+44=255).
-            e.append("infra.azs 는 45개를 초과할 수 없습니다 — "
-                     "파생 서브넷 규약이 /24 옥텟을 초과합니다")
+            e.append(tr('infra.azs 는 45개를 초과할 수 없습니다 — 파생 서브넷 규약이 /24 옥텟을 초과합니다', 'infra.azs cannot exceed 45 — derived subnet convention exceeds /24 octets'))
         if self.infra.azs and len(self.infra.azs) < 2:
-            e.append("infra.azs 는 2개 이상이어야 합니다 — "
-                     "DB/ElastiCache subnet group 이 AZ 2개를 요구합니다.")
+            e.append(tr('infra.azs 는 2개 이상이어야 합니다 — DB/ElastiCache subnet group 이 AZ 2개를 요구합니다.', 'infra.azs must have at least 2 — DB/ElastiCache subnet group requires 2 AZs.'))
         for az in self.infra.azs:
             if not az.startswith(self.aws.region):
-                e.append(f"infra.azs '{az}' 가 aws.region '{self.aws.region}' 의 "
-                         "AZ 가 아닙니다 (로컬존은 지원하지 않습니다).")
+                e.append(tr("infra.azs '{0}' 가 aws.region '{1}' 의 AZ 가 아닙니다 (로컬존은 지원하지 않습니다).", "infra.azs '{0}' is not the AZ of aws.region '{1}' (local zone is not supported).", az, self.aws.region))
         for g in self.infra.cognito_groups:
             if g != "ClaudeAdmin" and not g.startswith("Claude_"):
-                e.append(f"infra.cognito_groups '{g}' — 'Claude_' 접두가 필수입니다 "
-                         "(접두 없는 그룹은 OIDC 로그인이 거부됩니다).")
+                e.append(tr("infra.cognito_groups '{0}' — 'Claude_' 접두가 필수입니다 (접두 없는 그룹은 OIDC 로그인이 거부됩니다).", "infra.cognito_groups '{0}' — The 'Claude_' prefix is \u200b\u200brequired (groups without the prefix will be denied OIDC login).", g))
         # infra.db / infra.cache — ecs 전용 세부 override (tier 기본값 위에 얹는다)
         db, cache = self.infra.db, self.infra.cache
         if db.mode and db.mode not in ("serverless", "provisioned"):
-            e.append(f"infra.db.mode 는 serverless|provisioned 여야 합니다: {db.mode!r}")
+            e.append(tr('infra.db.mode 는 serverless|provisioned 여야 합니다: {0!r}', 'infra.db.mode must be serverless|provisioned: {0!r}', db.mode))
         if db.min_acu is not None and not (0 <= db.min_acu <= 256):
-            e.append(f"infra.db.min_acu 범위는 0~256: {db.min_acu}")
+            e.append(tr('infra.db.min_acu 범위는 0~256: {0}', 'infra.db.min_acu range is 0~256: {0}', db.min_acu))
         if db.max_acu is not None and not (0.5 <= db.max_acu <= 256):
-            e.append(f"infra.db.max_acu 범위는 0.5~256: {db.max_acu}")
+            e.append(tr('infra.db.max_acu 범위는 0.5~256: {0}', 'infra.db.max_acu range is 0.5~256: {0}', db.max_acu))
         if (db.min_acu is not None and db.max_acu is not None
                 and db.min_acu > db.max_acu):
-            e.append(f"infra.db.min_acu({db.min_acu}) > max_acu({db.max_acu}) 입니다.")
+            e.append(tr('infra.db.min_acu({0}) > max_acu({1}) 입니다.', 'infra.db.min_acu({0}) > max_acu({1}).', db.min_acu, db.max_acu))
         if cache.mode and cache.mode not in ("single", "replicated", "cluster"):
-            e.append(f"infra.cache.mode 는 single|replicated|cluster 여야 합니다: {cache.mode!r}")
+            e.append(tr('infra.cache.mode 는 single|replicated|cluster 여야 합니다: {0!r}', 'infra.cache.mode must be single|replicated|cluster: {0!r}', cache.mode))
         if cache.num_clusters is not None and not (1 <= cache.num_clusters <= 6):
-            e.append(f"infra.cache.num_clusters 범위는 1~6: {cache.num_clusters}")
+            e.append(tr('infra.cache.num_clusters 범위는 1~6: {0}', 'infra.cache.num_clusters range is 1~6: {0}', cache.num_clusters))
         if cache.num_node_groups is not None and not (1 <= cache.num_node_groups <= 90):
-            e.append(f"infra.cache.num_node_groups 범위는 1~90: {cache.num_node_groups}")
+            e.append(tr('infra.cache.num_node_groups 범위는 1~90: {0}', 'infra.cache.num_node_groups range is 1~90: {0}', cache.num_node_groups))
         if cache.replicas_per_node_group is not None and not (1 <= cache.replicas_per_node_group <= 5):
-            e.append(f"infra.cache.replicas_per_node_group 범위는 1~5: {cache.replicas_per_node_group}")
+            e.append(tr('infra.cache.replicas_per_node_group 범위는 1~5: {0}', 'infra.cache.replicas_per_node_group range is 1~5: {0}', cache.replicas_per_node_group))
         # 토폴로지 키가 mode 와 어긋나면 terraform 변수가 조용히 무시된다 — 경고로 노출.
         # tier 가 잘못되면 preset() 자체가 KeyError 라 검사 자체를 건너뛴다.
         from .tiers import preset as _preset
@@ -851,45 +761,39 @@ class GatewayConfig:
             _eff_mode = cache.mode or _tmode
             if _eff_mode == "cluster":
                 if cache.num_clusters is not None:
-                    e.append("infra.cache.num_clusters 는 cluster mode 에서 무시됩니다 "
-                             "— num_node_groups/replicas_per_node_group 을 쓰세요.")
+                    e.append(tr('infra.cache.num_clusters 는 cluster mode 에서 무시됩니다 — num_node_groups/replicas_per_node_group 을 쓰세요.', 'infra.cache.num_clusters is ignored in cluster mode — use num_node_groups/replicas_per_node_group.'))
             elif cache.num_node_groups is not None or cache.replicas_per_node_group is not None:
-                e.append(f"infra.cache.num_node_groups/replicas_per_node_group 은 cluster "
-                         f"mode 전용입니다 (effective mode={_eff_mode!r}).")
+                e.append(tr('infra.cache.num_node_groups/replicas_per_node_group 은 cluster mode 전용입니다 (effective mode={0!r}).', 'infra.cache.num_node_groups/replicas_per_node_group is only for cluster mode (effective mode={0!r}).', _eff_mode))
             # replicated 에서 num_clusters=1 은 모듈이 max(1,2) 로 조용히 올린다 —
             # 선언과 실제가 갈리는 것을 차단
             if _eff_mode == "replicated" and cache.num_clusters == 1:
-                e.append("infra.cache.num_clusters=1 은 replicated 와 맞지 않습니다 "
-                         "(모듈이 최소 2 로 강제합니다) — 2 이상이나 mode=single 을 쓰세요.")
+                e.append(tr('infra.cache.num_clusters=1 은 replicated 와 맞지 않습니다 (모듈이 최소 2 로 강제합니다) — 2 이상이나 mode=single 을 쓰세요.', 'infra.cache.num_clusters=1 does not match replicated (the module forces a minimum of 2) — use 2 or more or mode=single.'))
         if (db.mode or db.min_acu is not None or db.max_acu is not None
                 or db.instance_class or db.engine_version
                 or cache.mode or cache.node_type
                 or cache.num_clusters is not None or cache.num_node_groups is not None
                 or cache.replicas_per_node_group is not None):
             if self.deploy.target != "ecs":
-                e.append(f"infra.db/infra.cache 는 ecs 경로에서만 적용됩니다 "
-                         f"(deploy.target={self.deploy.target}) — eks 는 env tfvars 소유.")
+                e.append(tr('infra.db/infra.cache 는 ecs 경로에서만 적용됩니다 (deploy.target={0}) — eks 는 env tfvars 소유.', 'infra.db/infra.cache applies only to ecs paths (deploy.target={0}) — eks owns env tfvars.', self.deploy.target))
         if self.network.mode not in NETWORK_MODES:
-            e.append(f"network.mode 는 {NETWORK_MODES} 중 하나여야 합니다.")
+            e.append(tr('network.mode 는 {0} 중 하나여야 합니다.', 'network.mode must be one of {0}.', NETWORK_MODES))
         if self.domain.mode not in DOMAIN_MODES:
-            e.append(f"domain.mode 은 {DOMAIN_MODES} 중 하나여야 합니다.")
+            e.append(tr('domain.mode 은 {0} 중 하나여야 합니다.', 'domain.mode must be one of {0}.', DOMAIN_MODES))
         if self.domain.mode == "route53-acm" and not self.domain.name:
-            e.append("domain.mode=route53-acm 이면 domain.name 이 필수입니다.")
+            e.append(tr('domain.mode=route53-acm 이면 domain.name 이 필수입니다.', 'If domain.mode=route53-acm then domain.name is required.'))
         # 캡처/수작업 입력의 쓰레기 값이 ingress host·ACM·Route53 으로 번지는 걸
         # 선언 단계에서 차단 — Caddyfile 파생 이름(후행 콤마 등)이 대표 사례.
         if self.domain.name and not _HOSTNAME_RE.fullmatch(self.domain.name):
-            e.append(f"domain.name '{self.domain.name}' 이 hostname 형식이 아닙니다.")
+            e.append(tr("domain.name '{0}' 이 hostname 형식이 아닙니다.", "domain.name '{0}' is not in hostname format.", self.domain.name))
         if self.domain.zone_id and not re.fullmatch(r"Z[0-9A-Z]+", self.domain.zone_id):
-            e.append(f"domain.zone_id '{self.domain.zone_id}' 이 hosted zone ID "
-                     "형식(Z...)이 아닙니다.")
+            e.append(tr("domain.zone_id '{0}' 이 hosted zone ID 형식(Z...)이 아닙니다.", "domain.zone_id '{0}' is not in hosted zone ID format (Z...).", self.domain.zone_id))
         if (self.aws.account_id
                 and not re.fullmatch(r"\d{12}", self.aws.account_id)):
-            e.append(f"aws.account_id '{self.aws.account_id}' 는 12자리 숫자여야 합니다.")
+            e.append(tr("aws.account_id '{0}' 는 12자리 숫자여야 합니다.", "aws.account_id '{0}' must be a 12-digit number.", self.aws.account_id))
         if (self.domain.mode == "route53-acm"
                 and self.deploy.target == "ecs"
                 and not self.domain.zone_id):
-            e.append("ecs 의 route53-acm 은 domain.zone_id(hosted zone)가 필수입니다 — "
-                     "ACM 검증·레코드 생성에 필요. eks 는 env values 의 기존 인증서를 씁니다.")
+            e.append(tr('ecs 의 route53-acm 은 domain.zone_id(hosted zone)가 필수입니다 — ACM 검증·레코드 생성에 필요. eks 는 env values 의 기존 인증서를 씁니다.', "For ecs's route53-acm, domain.zone_id (hosted zone) is required — required for ACM verification and record creation. eks uses existing certificates from env values."))
         # 비-int sizing 값은 위에서 오류로 잡히지만 dict 에 남아 있다 —
         # 병합 검사/DB 예산이 그 값으로 int()/비교를 하면 TypeError/ValueError 가
         # validate 를 빠져나가므로 아래 계산형 검사는 이 플래그로 게이트한다.
@@ -902,8 +806,7 @@ class GatewayConfig:
             unknown = sorted(set(self.deploy.sizing) - set(allowed_svc),
                              key=str)
             if unknown:
-                e.append(f"deploy.sizing 에 알 수 없는 서비스: {unknown} "
-                         f"(허용: {sorted(allowed_svc)})")
+                e.append(tr('deploy.sizing 에 알 수 없는 서비스: {0} (허용: {1})', 'Unknown service in deploy.sizing: {0} (allowed: {1})', unknown, sorted(allowed_svc)))
                 _sizing_ints_ok = False
             for svc, ov in self.deploy.sizing.items():
                 if svc not in allowed_svc:
@@ -911,14 +814,13 @@ class GatewayConfig:
                     # "(허용: [])" 같은 두 번째 오류가 붙어 혼란스럽다(P2-6).
                     continue
                 if not isinstance(ov, dict):
-                    e.append(f"deploy.sizing.{svc} 는 mapping 이어야 합니다: {ov!r}")
+                    e.append(tr('deploy.sizing.{0} 는 mapping 이어야 합니다: {1!r}', 'deploy.sizing.{0} must be mapping: {1!r}', svc, ov))
                     _sizing_ints_ok = False
                     continue
                 keys = allowed_svc.get(svc, frozenset())
                 bad = sorted(set(ov) - keys, key=str)
                 if bad:
-                    e.append(f"deploy.sizing.{svc} 에 알 수 없는 키: {bad} "
-                             f"(허용: {sorted(keys)})")
+                    e.append(tr('deploy.sizing.{0} 에 알 수 없는 키: {1} (허용: {2})', 'Unknown key in deploy.sizing.{0}: {1} (Allowed: {2})', svc, bad, sorted(keys)))
                     _sizing_ints_ok = False
                     continue
                 for k, val in ov.items():
@@ -927,15 +829,13 @@ class GatewayConfig:
                     if bounds:
                         lo, hi = bounds
                         if not is_int or not lo <= val <= hi:
-                            e.append(f"deploy.sizing.{svc}.{k} 는 {lo}..{hi} 범위의 "
-                                     f"정수여야 합니다: {val!r}")
+                            e.append(tr('deploy.sizing.{0}.{1} 는 {2}..{3} 범위의 정수여야 합니다: {4!r}', 'deploy.sizing.{0}.{1} must be an integer in the range {2}..{3}: {4!r}', svc, k, lo, hi, val))
                             _sizing_ints_ok = False
                     elif not is_int or val <= 0:
-                        e.append(f"deploy.sizing.{svc}.{k} 는 양의 정수여야 합니다: {val!r}")
+                        e.append(tr('deploy.sizing.{0}.{1} 는 양의 정수여야 합니다: {2!r}', 'deploy.sizing.{0}.{1} must be a positive integer: {2!r}', svc, k, val))
                         _sizing_ints_ok = False
             if self.deploy.target not in ("ecs", "eks"):
-                e.append(f"deploy.sizing 은 ecs/eks 경로에서만 적용됩니다 "
-                         f"(deploy.target={self.deploy.target}).")
+                e.append(tr('deploy.sizing 은 ecs/eks 경로에서만 적용됩니다 (deploy.target={0}).', 'deploy.sizing only applies to ecs/eks paths (deploy.target={0}).', self.deploy.target))
             elif is_eks:
                 # Redis 커넥션 예산은 차단이 아니라 권고 — warnings() 쪽에서 계산
                 pass
@@ -951,10 +851,7 @@ class GatewayConfig:
             _gp = eks_capacity_sizing(self).get("gateway-proxy") or {}
             _mn, _mx = _gp.get("min_replicas"), _gp.get("max_replicas")
             if _mn is not None and _mx is not None and _mn > _mx:
-                e.append(f"deploy.sizing/capacity_tier 병합 결과 "
-                         f"min_replicas({_mn}) > max_replicas({_mx}) — "
-                         f"함께 선언하세요 (env overlay 기본값과의 합성은 "
-                         f"render 에서 최종 검증됩니다)")
+                e.append(tr('deploy.sizing/capacity_tier 병합 결과 min_replicas({0}) > max_replicas({1}) — 함께 선언하세요 (env overlay 기본값과의 합성은 render 에서 최종 검증됩니다)', 'deploy.sizing/capacity_tier merge result min_replicas({0}) > max_replicas({1}) — declare together (composition with env overlay default is finally verified in render)', _mn, _mx))
         if (self.deploy.target == "ecs" and _tier_ok and not _bad_tier
                 and _sizing_ints_ok
                 and (self.deploy.sizing or self.deploy.capacity_tier)):
@@ -967,22 +864,16 @@ class GatewayConfig:
                     e.append(f"deploy.sizing.{_svc}: min_count({_mn}) > "
                              f"max_count({_mx})")
                 elif _mx and _d > _mx:
-                    e.append(f"deploy.sizing.{_svc}: desired_count({_d}) > "
-                             f"max_count({_mx}) — 오토스케일 상한 밖의 desired "
-                             f"는 스케일링이 되돌립니다")
+                    e.append(tr('deploy.sizing.{0}: desired_count({1}) > max_count({2}) — 오토스케일 상한 밖의 desired 는 스케일링이 되돌립니다', 'deploy.sizing.{0}: desired_count({1}) > max_count({2}) — desired outside the autoscale upper limit will revert scaling', _svc, _d, _mx))
         if self.deploy.capacity_tier:
             # 밴드 전개는 target 마다: eks → pod min/max, ecs → task desired/max.
             # compose 는 단일호스트 — 밴드를 적용할 복제본 축이 없어 거부한다.
             if self.deploy.target not in ("eks", "ecs"):
-                e.append("deploy.capacity_tier 는 적용되지 않습니다 — "
-                         "compose 형태는 최저 티어(t0)로만 배포 가능합니다 "
-                         "(테스트·평가용 단일 호스트).")
+                e.append(tr('deploy.capacity_tier 는 적용되지 않습니다 — compose 형태는 최저 티어(t0)로만 배포 가능합니다 (테스트·평가용 단일 호스트).', 'deploy.capacity_tier does not apply — compose can only be deployed at the lowest tier (t0) (single host for testing/evaluation).'))
             else:
                 from .tiers import EKS_CAPACITY_TIERS
                 if self.deploy.capacity_tier not in EKS_CAPACITY_TIERS:
-                    e.append(f"deploy.capacity_tier 가 목록에 없습니다: "
-                             f"{self.deploy.capacity_tier!r} "
-                             f"(허용: {sorted(EKS_CAPACITY_TIERS)})")
+                    e.append(tr('deploy.capacity_tier 가 목록에 없습니다: {0!r} (허용: {1})', 'deploy.capacity_tier is not in the list: {0!r} (allowed: {1})', self.deploy.capacity_tier, sorted(EKS_CAPACITY_TIERS)))
         if self.deploy.target == "ecs" and _tier_ok and _sizing_ints_ok:
             # 오토스케일(max_count)을 포함한 worst-case pool 수요가 Aurora 천장을
             # 넘으면 스케일아웃이 DB 를 고갈시킨다 — 선언 단계에서 막는다.
@@ -990,145 +881,109 @@ class GatewayConfig:
             b = ecs_db_budget(self)
             if b and b["worst"] > int(b["ceiling_capacity"] * 0.8):
                 e.append(
-                    f"DB 커넥션 예산 초과: worst-case 수요 {b['worst']}개 "
-                    f"(pool 10+overflow 20 × 프로세스 × desired/max_count 합산)가 "
-                    f"Aurora 최대 용량 {b['ceiling_capacity']}개의 80%를 넘습니다. "
-                    f"deploy.sizing 의 max_count/desired_count 를 낮추거나 "
-                    f"infra.db.max_acu(또는 tier) 를 올리세요.")
+                    tr('DB 커넥션 예산 초과: worst-case 수요 {0}개 (pool 10+overflow 20 × 프로세스 × desired/max_count 합산)가 Aurora 최대 용량 {1}개의 80%를 넘습니다. deploy.sizing 의 max_count/desired_count 를 낮추거나 infra.db.max_acu(또는 tier) 를 올리세요.', 'DB connection budget exceeded: Worst-case demand {0} (pool 10+overflow 20 × process × desired/max_count combined) exceeds 80% of Aurora’s maximum capacity {1}. Lower max_count/desired_count in deploy.sizing or increase infra.db.max_acu (or tier).', b['worst'], b['ceiling_capacity']))
             elif (b and b["steady"] > b["floor_capacity"]
                     and b["floor_capacity"] >= b["ceiling_capacity"]):
                 # floor == ceiling(provisioned 또는 min_acu=max_acu)이면 바닥
                 # 초과가 곧 천장 초과 — 경고가 아니라 에러. 그 외의 바닥 초과는
                 # warnings() 에서 경고한다 (w 는 이 메서드에 없다).
                 e.append(
-                    f"정상 pool 수요 {b['steady']}개(pool_size 기준)가 Aurora 용량"
-                    f"(≈ {b['floor_capacity']}conn)을 넘습니다 — "
-                    f"min_acu/instance_class 를 올리거나 task 수를 줄이세요.")
+                    tr('정상 pool 수요 {0}개(pool_size 기준)가 Aurora 용량(≈ {1}conn)을 넘습니다 — min_acu/instance_class 를 올리거나 task 수를 줄이세요.', 'Normal pool demand {0} (based on pool_size) exceeds Aurora capacity (≈ {1}conn) — Increase min_acu/instance_class or reduce the number of tasks.', b['steady'], b['floor_capacity']))
         # AICM stage-3 opt-in — ADFS SAML through Cognito 위에서만 켠다.
         # 선언은 "설정 증거"일 뿐 live SAML 성공/클라이언트 부착 증명이 아니며,
         # 요청 경로에서 AWS 조회를 추가하지 않기 위해 스키마 단계에서 조합을 닫는다.
         aicm_provider = self.features.aicm_adfs_provider
         if aicm_provider:
             if self.deploy.target != "eks":
-                e.append("features.aicm_adfs_provider 는 현재 eks backend 에서만 지원합니다 "
-                         f"(target={self.deploy.target!r}) — compose/ecs 는 지원하지 않습니다.")
+                e.append(tr('features.aicm_adfs_provider 는 현재 eks backend 에서만 지원합니다 (target={0!r}) — compose/ecs 는 지원하지 않습니다.', 'features.aicm_adfs_provider is currently only supported by the eks backend (target={0!r}) — compose/ecs is not supported.', self.deploy.target))
             if self.env == "dev":
-                e.append("features.aicm_adfs_provider 는 공개 dev 환경 정책상 허용되지 않습니다 — "
-                         "내부 승인 환경에서만 활성화하세요.")
+                e.append(tr('features.aicm_adfs_provider 는 공개 dev 환경 정책상 허용되지 않습니다 — 내부 승인 환경에서만 활성화하세요.', 'features.aicm_adfs_provider is not allowed under public dev environment policy — enable it only in internal approved environments.'))
             if not (self.network.admin_internal or self.network.mode == "private"):
-                e.append("features.aicm_adfs_provider 는 admin 콘솔이 내부망인 배포에서만 "
-                         "허용됩니다 — network.admin_internal=true 또는 network.mode=private 이 필요합니다.")
+                e.append(tr('features.aicm_adfs_provider 는 admin 콘솔이 내부망인 배포에서만 허용됩니다 — network.admin_internal=true 또는 network.mode=private 이 필요합니다.', 'features.aicm_adfs_provider is only allowed in deployments where the admin console is internal — requires network.admin_internal=true or network.mode=private.'))
             if aicm_provider == "COGNITO":
-                e.append("features.aicm_adfs_provider 는 예약된 native Cognito provider "
-                         "'COGNITO' 를 가리킬 수 없습니다 — infra.cognito_saml 의 SAML provider 를 선택하세요.")
+                e.append(tr("features.aicm_adfs_provider 는 예약된 native Cognito provider 'COGNITO' 를 가리킬 수 없습니다 — infra.cognito_saml 의 SAML provider 를 선택하세요.", "features.aicm_adfs_provider cannot point to the reserved native Cognito provider 'COGNITO' — select the SAML provider in infra.cognito_saml ."))
             elif aicm_provider not in self.infra.cognito_saml:
                 declared = sorted(self.infra.cognito_saml)
-                e.append(f"features.aicm_adfs_provider={aicm_provider!r} 는 infra.cognito_saml 에 "
-                         f"선언된 provider 와 정확히 일치해야 합니다 (선언됨: {declared}). "
-                         "AICM 은 Cognito native 단독 환경에서 활성화할 수 없습니다.")
+                e.append(tr('features.aicm_adfs_provider={0!r} 는 infra.cognito_saml 에 선언된 provider 와 정확히 일치해야 합니다 (선언됨: {1}). AICM 은 Cognito native 단독 환경에서 활성화할 수 없습니다.', 'features.aicm_adfs_provider={0!r} must exactly match the provider declared in infra.cognito_saml (declared: {1}). AICM cannot be activated in a Cognito native standalone environment.', aicm_provider, declared))
             if not self.oidc.enabled:
-                e.append("features.aicm_adfs_provider 는 OIDC 가 비활성인 환경에서 켤 수 없습니다 — "
-                         "Cognito issuer 기반 로그인이 먼저 필요합니다.")
+                e.append(tr('features.aicm_adfs_provider 는 OIDC 가 비활성인 환경에서 켤 수 없습니다 — Cognito issuer 기반 로그인이 먼저 필요합니다.', 'features.aicm_adfs_provider cannot be enabled in environments where OIDC is disabled — Cognito issuer-based login is required first.'))
             else:
                 issuer_parts = parse_cognito_user_pool_issuer(self.oidc.issuer_url)
                 if issuer_parts is None:
                     e.append(
-                        "features.aicm_adfs_provider 는 실제 Cognito user-pool issuer 를 요구합니다 — "
-                        "oidc.issuer_url 은 https://cognito-idp.<region>.amazonaws.com/<pool-id> 또는 "
-                        "https://issuer-cognito-idp.<region>.amazonaws.com/<pool-id> 형식"
-                        "(중국 리전은 .amazonaws.com.cn)이어야 합니다. endpoint region 과 pool ID prefix 가 "
-                        "같아야 하고 단일 pool-ID path 외 userinfo/port/query/fragment 는 허용되지 않습니다. "
-                        "provider_name 라벨은 이 판정의 근거가 아닙니다.")
+                        tr('features.aicm_adfs_provider 는 실제 Cognito user-pool issuer 를 요구합니다 — oidc.issuer_url 은 https://cognito-idp.<region>.amazonaws.com/<pool-id> 또는 https://issuer-cognito-idp.<region>.amazonaws.com/<pool-id> 형식(중국 리전은 .amazonaws.com.cn)이어야 합니다. endpoint region 과 pool ID prefix 가 같아야 하고 단일 pool-ID path 외 userinfo/port/query/fragment 는 허용되지 않습니다. provider_name 라벨은 이 판정의 근거가 아닙니다.', 'features.aicm_adfs_provider requires an actual Cognito user-pool issuer — oidc.issuer_url must be in the format https://cognito-idp.<region>.amazonaws.com/<pool-id> or https://issuer-cognito-idp.<region>.amazonaws.com/<pool-id> (.amazonaws.com.cn for China regions). The endpoint region and pool ID prefix must be the same, and userinfo/port/query/fragment other than a single pool-ID path is not allowed. The provider_name label is not the basis for this decision.'))
                 effective_claim = effective_oidc_groups_claim(self.oidc)
                 if effective_claim != "cognito:groups" and not self.features.aicm_test_attribute_groups:
-                    e.append(f"features.aicm_adfs_provider 활성화는 stage-3 권한 정본으로 "
-                             f"cognito:groups 를 요구합니다 (effective oidc.groups_claim={effective_claim!r}). "
-                             "ADFS-only attribute mode(custom:groups)는 AICM 없이 stage-2 로 유지하세요.")
+                    e.append(tr('features.aicm_adfs_provider 활성화는 stage-3 권한 정본으로 cognito:groups 를 요구합니다 (effective oidc.groups_claim={0!r}). ADFS-only attribute mode(custom:groups)는 AICM 없이 stage-2 로 유지하세요.', 'Enabling features.aicm_adfs_provider requires cognito:groups as a stage-3 claim (effective oidc.groups_claim={0!r}). Keep ADFS-only attribute mode (custom:groups) as stage-2 without AICM.', effective_claim))
                 if self.oidc.audience and self.oidc.client_id and self.oidc.audience != self.oidc.client_id:
                     e.append(
-                        "features.aicm_adfs_provider 의 audience 계획이 SAML login client 와 어긋납니다 — "
-                        "Cognito id_token 의 aud 는 해당 app client id 이므로 oidc.audience 는 "
-                        "oidc.client_id 와 같아야 합니다(비우면 render 가 client_id 로 채웁니다). "
-                        f"현재 audience={self.oidc.audience!r}, client_id={self.oidc.client_id!r}.")
+                        tr('features.aicm_adfs_provider 의 audience 계획이 SAML login client 와 어긋납니다 — Cognito id_token 의 aud 는 해당 app client id 이므로 oidc.audience 는 oidc.client_id 와 같아야 합니다(비우면 render 가 client_id 로 채웁니다). 현재 audience={0!r}, client_id={1!r}.', 'The audience plan in features.aicm_adfs_provider is out of sync with the SAML login client — aud in the Cognito id_token is the corresponding app client id, so oidc.audience must equal oidc.client_id (if empty, render fills it with the client_id). Currently audience={0!r}, client_id={1!r}.', self.oidc.audience, self.oidc.client_id))
         if self.features.aicm_test_attribute_groups and not aicm_provider:
-            e.append("features.aicm_test_attribute_groups 는 features.aicm_adfs_provider 와 함께만 "
-                     "설정할 수 있습니다 — 테스트 브릿지는 AICM 활성화의 완화이지 단독 기능이 아닙니다.")
+            e.append(tr('features.aicm_test_attribute_groups 는 features.aicm_adfs_provider 와 함께만 설정할 수 있습니다 — 테스트 브릿지는 AICM 활성화의 완화이지 단독 기능이 아닙니다.', 'features.aicm_test_attribute_groups can only be set in conjunction with features.aicm_adfs_provider — Test Bridge is a relaxation of AICM activation, not a standalone feature.'))
         if self.features.notifications.provider not in NOTIFICATION_PROVIDERS:
-            e.append(f"notifications.provider 는 {NOTIFICATION_PROVIDERS} 중 하나여야 합니다.")
+            e.append(tr('notifications.provider 는 {0} 중 하나여야 합니다.', 'notifications.provider must be one of {0}.', NOTIFICATION_PROVIDERS))
         if self.features.notifications.provider == "ses" and not self.features.notifications.ses_from:
-            e.append("notifications.provider=ses 이면 notifications.ses_from 이 필요합니다.")
+            e.append(tr('notifications.provider=ses 이면 notifications.ses_from 이 필요합니다.', 'If notifications.provider=ses then notifications.ses_from is required.'))
         if self.features.notifications.provider == "smtp" and not self.features.notifications.smtp_host:
-            e.append("notifications.provider=smtp 이면 notifications.smtp_host 가 필요합니다.")
+            e.append(tr('notifications.provider=smtp 이면 notifications.smtp_host 가 필요합니다.', 'If notifications.provider=smtp then notifications.smtp_host is required.'))
         if (self.features.notifications.provider == "internal_api"
                 and not self.features.notifications.internal_api_url):
-            e.append("notifications.provider=internal_api 이면 "
-                     "notifications.internal_api_url 이 필요합니다 — 비우면 worker 가 "
-                     "EMAIL_API_URL 부재로 기동 실패(crashloop)합니다.")
+            e.append(tr('notifications.provider=internal_api 이면 notifications.internal_api_url 이 필요합니다 — 비우면 worker 가 EMAIL_API_URL 부재로 기동 실패(crashloop)합니다.', 'If notifications.provider=internal_api , notifications.internal_api_url is required — if left blank, the worker will fail to start (crashloop) due to the absence of EMAIL_API_URL.'))
         if self.features.bi_insight and self.deploy.target == "compose":
-            e.append("bi_insight(AgentCore Runtime)는 compose backend에서 지원하지 않습니다.")
+            e.append(tr('bi_insight(AgentCore Runtime)는 compose backend에서 지원하지 않습니다.', 'bi_insight (AgentCore Runtime) is not supported by the compose backend.'))
         if self.domain.mode == "selfsigned-temp" and self.deploy.target != "eks":
-            e.append("domain.mode=selfsigned-temp 는 EKS(ALB ingress certificate-arn) "
-                     "전용입니다 — ecs/compose 에서는 지원하지 않습니다")
+            e.append(tr('domain.mode=selfsigned-temp 는 EKS(ALB ingress certificate-arn) 전용입니다 — ecs/compose 에서는 지원하지 않습니다', 'domain.mode=selfsigned-temp is for EKS (ALB ingress certificate-arn) only — not supported in ecs/compose'))
         if self.domain.mode == "cloudfront-temp" and self.deploy.target in (
                 "compose", "eks"):
-            e.append("domain.mode=cloudfront-temp 는 아직 배포 경로가 구현되지 "
-                     "않았습니다 — none 또는 route53-acm (eks 는 selfsigned-temp "
-                     "도 가능)을 쓰십시오.")
+            e.append(tr('domain.mode=cloudfront-temp 는 아직 배포 경로가 구현되지 않았습니다 — none 또는 route53-acm (eks 는 selfsigned-temp 도 가능)을 쓰십시오.', 'domain.mode=cloudfront-temp does not have a deployment route implemented yet — use none or route53-acm (eks also works with selfsigned-temp ).'))
         for c in self.network.allowed_cidrs:
             if not isinstance(c, str):
-                e.append(f"allowed_cidrs 항목은 문자열이어야 합니다: {c!r}")
+                e.append(tr('allowed_cidrs 항목은 문자열이어야 합니다: {0!r}', 'The allowed_cidrs entry must be a string: {0!r}', c))
                 continue
             try:
                 ipaddress.ip_network(c, strict=False)
             except ValueError:
-                e.append(f"allowed_cidrs 항목이 유효한 CIDR 가 아닙니다: {c!r}")
+                e.append(tr('allowed_cidrs 항목이 유효한 CIDR 가 아닙니다: {0!r}', 'allowed_cidrs entry is not a valid CIDR: {0!r}', c))
         if self.infra.vpc_cidr:
             try:
                 net = ipaddress.ip_network(self.infra.vpc_cidr, strict=False)
                 # 서브넷 파생 규약은 IPv4 a.b.x.y/24 전용 — IPv6 는
                 # subnet_cidrs 의 subnet_of 비교가 TypeError 로 죽는다.
                 if net.version != 4:
-                    e.append(f"infra.vpc_cidr 는 IPv4 여야 합니다: "
-                             f"{self.infra.vpc_cidr!r}")
+                    e.append(tr('infra.vpc_cidr 는 IPv4 여야 합니다: {0!r}', 'infra.vpc_cidr must be IPv4: {0!r}', self.infra.vpc_cidr))
             except ValueError:
-                e.append(f"infra.vpc_cidr 가 유효한 CIDR 가 아닙니다: "
-                         f"{self.infra.vpc_cidr!r} (예: 10.0.0.0/16)")
+                e.append(tr('infra.vpc_cidr 가 유효한 CIDR 가 아닙니다: {0!r} (예: 10.0.0.0/16)', 'infra.vpc_cidr is not a valid CIDR: {0!r} (e.g. 10.0.0.0/16)', self.infra.vpc_cidr))
         sfx = self.infra.cognito_domain_suffix
         if sfx and not re.fullmatch(r"[a-z0-9-]+", sfx):
-            e.append(f"infra.cognito_domain_suffix 는 소문자/숫자/하이픈만 "
-                     f"가능합니다: {sfx!r}")
+            e.append(tr('infra.cognito_domain_suffix 는 소문자/숫자/하이픈만 가능합니다: {0!r}', 'infra.cognito_domain_suffix can only contain lowercase letters/numbers/hyphens: {0!r}', sfx))
         ev = self.infra.eks_version
         if ev and not isinstance(ev, str):
             # eks_version: 1.30 을 따옴표 없이 쓰면 yaml 이 float 1.3 으로 읽어
             # minor 30 → 3 으로 왜곡된다 — 문자열 강제로 차단한다.
-            e.append(f'infra.eks_version 은 문자열이어야 합니다 — '
-                     f'eks_version: "{ev}" 처럼 따옴표로 감싸세요')
+            e.append(tr('infra.eks_version 은 문자열이어야 합니다 — eks_version: "{0}" 처럼 따옴표로 감싸세요', 'infra.eks_version must be a string — enclose it in quotes, like eks_version: "{0}"', ev))
         elif ev and not re.fullmatch(r"1\.\d+", ev):
-            e.append(f"infra.eks_version 은 '1.<minor>' 형식이어야 합니다: {ev!r}")
+            e.append(tr("infra.eks_version 은 '1.<minor>' 형식이어야 합니다: {0!r}", "infra.eks_version must be in the format '1.<minor>': {0!r}", ev))
         if self.clients.models_profile not in MODEL_PROFILES:
-            e.append(f"clients.models_profile 은 {MODEL_PROFILES} 중 하나여야 합니다.")
+            e.append(tr('clients.models_profile 은 {0} 중 하나여야 합니다.', 'clients.models_profile must be one of {0}.', MODEL_PROFILES))
         bn = self.branding.name
         if len(bn) > MAX_BRAND_NAME_LENGTH:
-            e.append(f"branding.name 은 {MAX_BRAND_NAME_LENGTH}자 이하여야 합니다 "
-                     f"(현재 {len(bn)}자) — 사이드바 폭을 넘깁니다.")
+            e.append(tr('branding.name 은 {0}자 이하여야 합니다 (현재 {1}자) — 사이드바 폭을 넘깁니다.', 'branding.name must be {0} characters or less (currently {1} characters) — exceeds the sidebar width.', MAX_BRAND_NAME_LENGTH, len(bn)))
         # '$' 는 compose 의 ${VAR} 치환·HCL 의 ${...} 보간으로 해석돼 렌더 결과가
         # 조용히 바뀐다. 제어문자(개행 등)는 env 한 줄 값을 깨뜨린다.
         if "$" in bn or re.search(r"[\x00-\x1f\x7f]", bn):
-            e.append(f"branding.name 에 '$' 나 제어문자(개행 등)는 쓸 수 없습니다: {bn!r}")
+            e.append(tr("branding.name 에 '$' 나 제어문자(개행 등)는 쓸 수 없습니다: {0!r}", "You cannot use '$' or control characters (newline, etc.) in branding.name: {0!r}", bn))
         if self.oidc.enabled:
             if not self.oidc.client_id:
-                e.append("oidc.issuer_url 을 채웠으면 admin-ui SSO 용 oidc.client_id 도 필요합니다.")
+                e.append(tr('oidc.issuer_url 을 채웠으면 admin-ui SSO 용 oidc.client_id 도 필요합니다.', "Once you've populated oidc.issuer_url, you'll also need oidc.client_id for admin-ui SSO."))
             if not (self.oidc.authorize_url and self.oidc.token_url):
-                e.append("oidc 를 쓰려면 authorize_url / token_url 도 필요합니다 (hosted-ui 엔드포인트).")
+                e.append(tr('oidc 를 쓰려면 authorize_url / token_url 도 필요합니다 (hosted-ui 엔드포인트).', 'To use oidc, you also need authorize_url / token_url (hosted-ui endpoint).'))
         if self.oidc.vk_ttl_hours < 0:
-            e.append("oidc.vk_ttl_hours 는 0 이상이어야 합니다 (0=차트 기본).")
+            e.append(tr('oidc.vk_ttl_hours 는 0 이상이어야 합니다 (0=차트 기본).', 'oidc.vk_ttl_hours must be greater than or equal to 0 (0=chart default).'))
         _oa = self.observability.alerting
         if _oa.enabled and self.deploy.target != "eks":
-            e.append("observability.alerting.enabled 는 eks 전용입니다 (kube-prometheus-stack "
-                     f"Alertmanager) — target={self.deploy.target!r}.")
+            e.append(tr('observability.alerting.enabled 는 eks 전용입니다 (kube-prometheus-stack Alertmanager) — target={0!r}.', 'observability.alerting.enabled is for eks only (kube-prometheus-stack Alertmanager) — target={0!r}.', self.deploy.target))
         if _oa.slack_secret_name and not _K8S_NAME_RE.fullmatch(_oa.slack_secret_name):
-            e.append("observability.alerting.slack_secret_name 은 k8s 리소스 이름이어야 합니다 "
-                     f"(소문자·숫자·'-'·'.', 최대 253자): {_oa.slack_secret_name!r}")
+            e.append(tr("observability.alerting.slack_secret_name 은 k8s 리소스 이름이어야 합니다 (소문자·숫자·'-'·'.', 최대 253자): {0!r}", "observability.alerting.slack_secret_name must be a k8s resource name (lowercase letters·numbers·'-'·'.', maximum 253 characters): {0!r}", _oa.slack_secret_name))
         return e
 
 
@@ -1136,15 +991,15 @@ def _safe_int(v: Any, errors: list[str], path: str) -> int:
     # bool 은 int 의 서브클래스라 int(True)=1 이 통과된다 — min_acu: true 가
     # 1.0 으로 새는 걸 차단. 비정수 float(587.9)의 침묵 절삭도 거부한다.
     if isinstance(v, bool):
-        errors.append(f"{path} 는 정수여야 합니다: {v!r}")
+        errors.append(tr('{0} 는 정수여야 합니다: {1!r}', '{0} must be an integer: {1!r}', path, v))
         return 0
     if isinstance(v, float) and not v.is_integer():
-        errors.append(f"{path} 는 정수여야 합니다(소수점 값 불가): {v!r}")
+        errors.append(tr('{0} 는 정수여야 합니다(소수점 값 불가): {1!r}', '{0} must be an integer (no decimal values): {1!r}', path, v))
         return 0
     try:
         return int(v)
     except (TypeError, ValueError):
-        errors.append(f"{path} 는 정수여야 합니다: {v!r}")
+        errors.append(tr('{0} 는 정수여야 합니다: {1!r}', '{0} must be an integer: {1!r}', path, v))
         return 0
 
 
@@ -1152,15 +1007,15 @@ def _safe_int_or_none(v: Any, errors: list[str], path: str) -> int | None:
     if v in (None, ""):
         return None
     if isinstance(v, bool):
-        errors.append(f"{path} 는 정수여야 합니다: {v!r}")
+        errors.append(tr('{0} 는 정수여야 합니다: {1!r}', '{0} must be an integer: {1!r}', path, v))
         return None
     if isinstance(v, float) and not v.is_integer():
-        errors.append(f"{path} 는 정수여야 합니다(소수점 값 불가): {v!r}")
+        errors.append(tr('{0} 는 정수여야 합니다(소수점 값 불가): {1!r}', '{0} must be an integer (no decimal values): {1!r}', path, v))
         return None
     try:
         return int(v)
     except (TypeError, ValueError):
-        errors.append(f"{path} 는 정수여야 합니다: {v!r}")
+        errors.append(tr('{0} 는 정수여야 합니다: {1!r}', '{0} must be an integer: {1!r}', path, v))
         return None
 
 
@@ -1168,12 +1023,12 @@ def _safe_float_or_none(v: Any, errors: list[str], path: str) -> float | None:
     if v in (None, ""):
         return None
     if isinstance(v, bool):
-        errors.append(f"{path} 는 숫자여야 합니다: {v!r}")
+        errors.append(tr('{0} 는 숫자여야 합니다: {1!r}', '{0} must be a number: {1!r}', path, v))
         return None
     try:
         return float(v)
     except (TypeError, ValueError):
-        errors.append(f"{path} 는 숫자여야 합니다: {v!r}")
+        errors.append(tr('{0} 는 숫자여야 합니다: {1!r}', '{0} must be a number: {1!r}', path, v))
         return None
 
 
@@ -1193,7 +1048,7 @@ def _safe_bool(v: Any, errors: list[str], path: str, default: bool = False) -> b
         return v
     if isinstance(v, int) and v in (0, 1):
         return bool(v)
-    errors.append(f"{path} 는 true/false 여야 합니다: {v!r}")
+    errors.append(tr('{0} 는 true/false 여야 합니다: {1!r}', '{0} must be true/false: {1!r}', path, v))
     return default
 
 
@@ -1208,7 +1063,7 @@ def _port_val(v: Any, dflt: int, path: str, errors: list[str]) -> int:
             raise ValueError
         return n
     except (TypeError, ValueError):
-        errors.append(f"{path} 는 1-65535 정수 포트여야 합니다: {v!r}")
+        errors.append(tr('{0} 는 1-65535 정수 포트여야 합니다: {1!r}', '{0} must be an integer port 1-65535: {1!r}', path, v))
         return dflt
 
 
@@ -1232,8 +1087,7 @@ def _ports_from(v: Any, errors: list[str]) -> "PortsConfig":
         for k in group:
             n = getattr(pc, k)
             if n in seen:
-                errors.append(f"network.ports.{k}={n} 이(가) "
-                              f"network.ports.{seen[n]} 와 충돌합니다")
+                errors.append(tr('network.ports.{0}={1} 이(가) network.ports.{2} 와 충돌합니다', 'network.ports.{0}={1} conflicts with network.ports.{2}', k, n, seen[n]))
             else:
                 seen[n] = k
     return pc
@@ -1243,7 +1097,7 @@ def _require_mapping(node: Any, path: str, errors: list[str]) -> dict:
     if node is None:
         return {}
     if not isinstance(node, dict):
-        errors.append(f"{path} 는 mapping 이어야 합니다.")
+        errors.append(tr('{0} 는 mapping 이어야 합니다.', '{0} must be mapping.', path))
         return {}
     return node
 
@@ -1253,7 +1107,7 @@ def _check_unknown(node: dict, allowed: frozenset, path: str, errors: list[str])
     allowed_cidrs 오타가 방화벽을 여는 배포 사고와 같은 부류라 경고가 아니라 오류."""
     for k in node:
         if k not in allowed:
-            errors.append(f"{path}.{k} 는 알 수 없는 키입니다 (허용: {sorted(allowed)})")
+            errors.append(tr('{0}.{1} 는 알 수 없는 키입니다 (허용: {2})', '{0}.{1} is an unknown key (allowed: {2})', path, k, sorted(allowed)))
 
 
 _HOSTNAME_RE = re.compile(
@@ -1272,16 +1126,18 @@ def _str_items(v: Any, path: str, errors: list[str],
     """str 리스트 필드 — 스칼라 str 은 1-항목 리스트로 감싼다. list 가 아니거나
     항목이 str/형식에 맞지 않으면 errors 적재 후 제외한다 (dict 순회가 키 목록을
     만들거나 None 이 "None" 이 되는 침묵 오용 방지)."""
+    if item_desc == "문자열":
+        item_desc = tr("문자열", "string")
     if v is None:
         return []
     items = [v] if isinstance(v, str) else v
     if not isinstance(items, list):
-        errors.append(f"{path} 는 list 여야 합니다: {type(v).__name__}")
+        errors.append(tr('{0} 는 list 여야 합니다: {1}', '{0} must be a list: {1}', path, type(v).__name__))
         return []
     out: list[str] = []
     for x in items:
         if not isinstance(x, str) or (item_re is not None and not item_re.fullmatch(x)):
-            errors.append(f"{path} 항목은 {item_desc} 이어야 합니다: {x!r}")
+            errors.append(tr('{0} 항목은 {1} 이어야 합니다: {2!r}', '{0} entry must be {1}: {2!r}', path, item_desc, x))
         else:
             out.append(x)
     return out
@@ -1300,7 +1156,7 @@ def _image_tags(v: Any, errors: list[str]) -> dict[str, str]:
         ks = _opt_str(k)
         if not isinstance(val, str) or not _DOCKER_TAG_RE.fullmatch(val):
             errors.append(
-                f"images.tags.{ks} 는 docker 태그 문자열이어야 합니다: {val!r}")
+                tr('images.tags.{0} 는 docker 태그 문자열이어야 합니다: {1!r}', 'images.tags.{0} must be a docker tag string: {1!r}', ks, val))
             continue
         out[ks] = val
     return out
@@ -1321,10 +1177,10 @@ def _parse_cognito_saml(v: Any, errors: list[str]) -> dict[str, dict]:
         ns = _opt_str(name)
         path = f"infra.cognito_saml.{ns}"
         if not isinstance(name, str) or not _IDP_NAME_RE.fullmatch(name):
-            errors.append(f"{path} — IdP 이름은 영숫자/밑줄/하이픈/마침표 1~128자: {name!r}")
+            errors.append(tr('{0} — IdP 이름은 영숫자/밑줄/하이픈/마침표 1~128자: {1!r}', '{0} — IdP name must be 1 to 128 alphanumeric characters/underscores/hyphens/periods: {1!r}', path, name))
             continue
         if not isinstance(spec, dict):
-            errors.append(f"{path} 는 mapping 이어야 합니다: {type(spec).__name__}")
+            errors.append(tr('{0} 는 mapping 이어야 합니다: {1}', '{0} must be mapping: {1}', path, type(spec).__name__))
             continue
         url = spec.get("metadata_url")
         xml = spec.get("metadata_xml")
@@ -1335,31 +1191,30 @@ def _parse_cognito_saml(v: Any, errors: list[str]) -> dict[str, dict]:
         if isinstance(xml, str) and not xml.strip():
             xml = None
         if bool(url) == bool(xml):
-            errors.append(f"{path} — metadata_url 과 metadata_xml 은 정확히 하나만 지정해야 합니다")
+            errors.append(tr('{0} — metadata_url 과 metadata_xml 은 정확히 하나만 지정해야 합니다', '{0} — metadata_url and metadata_xml must specify exactly one', path))
             continue
         if url is not None and not isinstance(url, str):
-            errors.append(f"{path}.metadata_url 은 문자열이어야 합니다: {url!r}")
+            errors.append(tr('{0}.metadata_url 은 문자열이어야 합니다: {1!r}', '{0}.metadata_url must be a string: {1!r}', path, url))
             continue
         if xml is not None and not isinstance(xml, str):
-            errors.append(f"{path}.metadata_xml 은 문자열이어야 합니다: {type(xml).__name__}")
+            errors.append(tr('{0}.metadata_xml 은 문자열이어야 합니다: {1}', '{0}.metadata_xml must be a string: {1}', path, type(xml).__name__))
             continue
         am = spec.get("attribute_mapping")
         if not isinstance(am, dict) or not am:
-            errors.append(f"{path}.attribute_mapping — 필수 mapping 입니다 "
-                          "(예: email, name, custom:groups)")
+            errors.append(tr('{0}.attribute_mapping — 필수 mapping 입니다 (예: email, name, custom:groups)', '{0}.attribute_mapping — Required mapping (e.g. email, name, custom:groups)', path))
             continue
         am_out: dict[str, str] = {}
         am_ok = True
         for ck, sv in am.items():
             if not isinstance(ck, str) or not isinstance(sv, str) or not ck or not sv:
-                errors.append(f"{path}.attribute_mapping — 키/값은 비어있지 않은 문자열: {ck!r}={sv!r}")
+                errors.append(tr('{0}.attribute_mapping — 키/값은 비어있지 않은 문자열: {1!r}={2!r}', '{0}.attribute_mapping — Key/value are non-empty strings: {1!r}={2!r}', path, ck, sv))
                 am_ok = False
                 continue
             am_out[ck] = sv
         if not am_ok:
             continue
         if "email" not in am_out:
-            errors.append(f"{path}.attribute_mapping — email 매핑은 필수입니다 (사용자 식별)")
+            errors.append(tr('{0}.attribute_mapping — email 매핑은 필수입니다 (사용자 식별)', '{0}.attribute_mapping — email mapping is required (user identification)', path))
             continue
         entry: dict = {"attribute_mapping": am_out}
         if url:
@@ -1380,13 +1235,13 @@ def _parse_cognito_saml(v: Any, errors: list[str]) -> dict[str, dict]:
             if sv is None:
                 continue
             if not isinstance(sv, str) or not sv.strip():
-                errors.append(f"{path}.{key} 는 비어있지 않은 문자열이어야 합니다: {sv!r}")
+                errors.append(tr('{0}.{1} 는 비어있지 않은 문자열이어야 합니다: {2!r}', '{0}.{1} must be a non-empty string: {2!r}', path, key, sv))
                 continue
             entry[key] = sv.strip()
         signout = spec.get("idp_signout")
         if signout is not None:
             if not isinstance(signout, bool):
-                errors.append(f"{path}.idp_signout 은 bool 이어야 합니다: {signout!r}")
+                errors.append(tr('{0}.idp_signout 은 bool 이어야 합니다: {1!r}', '{0}.idp_signout must be bool: {1!r}', path, signout))
             else:
                 entry["idp_signout"] = signout
         out[ns] = entry
@@ -1435,12 +1290,12 @@ _INFRA_KEYS = frozenset(("azs", "vpc_cidr", "cognito_domain_suffix", "db", "cach
 def from_dict(raw: dict) -> GatewayConfig:
     errors: list[str] = []
     if not isinstance(raw, dict):
-        raise SchemaError("gateway.yaml 최상위는 mapping 이어야 합니다.")
+        raise SchemaError(tr('gateway.yaml 최상위는 mapping 이어야 합니다.', 'The top level gateway.yaml should be mapping .'))
     version = raw.get("version", SCHEMA_VERSION)
     # 1.0 == 1 이 True 라 float/string "1" 도 통과한다 — 타입까지 본다.
     if not isinstance(version, int) or isinstance(version, bool) \
             or version != SCHEMA_VERSION:
-        errors.append(f"version 은 정수 {SCHEMA_VERSION} 이어야 합니다 (got {version!r}).")
+        errors.append(tr('version 은 정수 {0} 이어야 합니다 (got {1!r}).', 'version must be the integer {0} (got {1!r}).', SCHEMA_VERSION, version))
 
     aws = _require_mapping(raw.get("aws"), "aws", errors)
     deploy = _require_mapping(raw.get("deploy"), "deploy", errors)
@@ -1457,7 +1312,7 @@ def from_dict(raw: dict) -> GatewayConfig:
     team_group_aliases = _require_mapping(oidc.get("team_group_aliases"), "oidc.team_group_aliases", errors)
     if any(not isinstance(name, str) or not name.strip()
            for pair in team_group_aliases.items() for name in pair):
-        errors.append("oidc.team_group_aliases 에는 비어 있지 않은 그룹 이름을 지정해야 합니다.")
+        errors.append(tr('oidc.team_group_aliases 에는 비어 있지 않은 그룹 이름을 지정해야 합니다.', 'oidc.team_group_aliases must specify a non-empty group name.'))
     infra = _require_mapping(raw.get("infra"), "infra", errors)
     _obs = _require_mapping(raw.get("observability"), "observability", errors)
     _obs_alert = _require_mapping(_obs.get("alerting"), "observability.alerting", errors)
@@ -1467,8 +1322,7 @@ def from_dict(raw: dict) -> GatewayConfig:
     _check_unknown(_obs_alert, _OBS_ALERTING_KEYS, "observability.alerting", errors)
     _slack_secret = _obs_alert.get("slack_secret_name")
     if _slack_secret is not None and not isinstance(_slack_secret, str):
-        errors.append("observability.alerting.slack_secret_name 은 문자열이어야 합니다: "
-                      f"{_slack_secret!r}")
+        errors.append(tr('observability.alerting.slack_secret_name 은 문자열이어야 합니다: {0!r}', 'observability.alerting.slack_secret_name must be a string: {0!r}', _slack_secret))
         _slack_secret = ""
     _check_unknown(aws, _AWS_KEYS, "aws", errors)
     _check_unknown(deploy, _DEPLOY_KEYS, "deploy", errors)
@@ -1476,19 +1330,18 @@ def from_dict(raw: dict) -> GatewayConfig:
     _check_unknown(domain, _DOMAIN_KEYS, "domain", errors)
     _domain_hosts = domain.get("hosts") if isinstance(domain.get("hosts"), dict) else {}
     if domain.get("hosts") is not None and not isinstance(domain.get("hosts"), dict):
-        errors.append("domain.hosts 는 mapping 이어야 합니다")
+        errors.append(tr('domain.hosts 는 mapping 이어야 합니다', 'domain.hosts must be mapping'))
     _check_unknown(_domain_hosts, _DOMAIN_HOST_KEYS, "domain.hosts", errors)
     for _hk, _hv in _domain_hosts.items():
         # null/str(None) 같은 값은 "None" 리터럴 호스트로 렌더돼 ingress 를
         # 깨뜨리므로 형식 검증 — 소문자 RFC1123 hostname, 스킴/경로 불가.
         if not isinstance(_hv, str) or not _HOSTNAME_RE.fullmatch(_hv):
             errors.append(
-                f"domain.hosts.{_hk} 는 소문자 hostname 이어야 합니다: {_hv!r}")
+                tr('domain.hosts.{0} 는 소문자 hostname 이어야 합니다: {1!r}', 'domain.hosts.{0} must be a lowercase hostname: {1!r}', _hk, _hv))
     _check_unknown(features, _FEATURE_KEYS, "features", errors)
     if features.get("aicm_adfs_provider") is not None and not isinstance(
             features.get("aicm_adfs_provider"), str):
-        errors.append("features.aicm_adfs_provider 는 문자열이어야 합니다: "
-                      f"{features.get('aicm_adfs_provider')!r}")
+        errors.append(tr('features.aicm_adfs_provider 는 문자열이어야 합니다: {0!r}', 'features.aicm_adfs_provider must be a string: {0!r}', features.get('aicm_adfs_provider')))
     _check_unknown(notif, _NOTIF_KEYS, "features.notifications", errors)
     _check_unknown(alerting, _ALERTING_KEYS, "features.alerting", errors)
     _check_unknown(bizal, _BIZAL_KEYS, "features.business_alerts", errors)
@@ -1497,15 +1350,15 @@ def from_dict(raw: dict) -> GatewayConfig:
     _check_unknown(branding, _BRANDING_KEYS, "branding", errors)
     _brand_raw = branding.get("name")
     if _brand_raw is not None and not isinstance(_brand_raw, str):
-        errors.append(f"branding.name 은 문자열이어야 합니다: {_brand_raw!r}")
+        errors.append(tr('branding.name 은 문자열이어야 합니다: {0!r}', 'branding.name must be a string: {0!r}', _brand_raw))
     _check_unknown(oidc, _OIDC_KEYS, "oidc", errors)
     _check_unknown(infra, _INFRA_KEYS, "infra", errors)
     _infra_db = infra.get("db") if isinstance(infra.get("db"), dict) else {}
     _infra_cache = infra.get("cache") if isinstance(infra.get("cache"), dict) else {}
     if infra.get("db") is not None and not _infra_db:
-        errors.append("infra.db 는 mapping 이어야 합니다")
+        errors.append(tr('infra.db 는 mapping 이어야 합니다', 'infra.db must be mapping'))
     if infra.get("cache") is not None and not _infra_cache:
-        errors.append("infra.cache 는 mapping 이어야 합니다")
+        errors.append(tr('infra.cache 는 mapping 이어야 합니다', 'infra.cache must be mapping'))
     _check_unknown(_infra_db, ("mode", "min_acu", "max_acu",
                                "instance_class", "engine_version"), "infra.db", errors)
     _check_unknown(_infra_cache, ("mode", "node_type", "num_clusters",
@@ -1646,7 +1499,7 @@ def from_dict(raw: dict) -> GatewayConfig:
                 item_re=_BEDROCK_ARN_RE, item_desc="bedrock ARN"),
             mantle_regions=_str_items(
                 infra.get("mantle_regions"), "infra.mantle_regions", errors,
-                item_re=_REGION_RE, item_desc="리전 ID"),
+                item_re=_REGION_RE, item_desc=tr('리전 ID', 'Region ID')),
             # _opt_str 코어션 금지 — float 1.30 → "1.3" 왜곡을 validate 의
             # isinstance 검사가 잡으려면 raw 값이 필요하다.
             eks_version=infra.get("eks_version") or "",
@@ -1723,7 +1576,7 @@ def subnet_cidrs(vpc_cidr: str, n: int) -> dict[str, list[str]]:
         # 파생 규약이 무효 CIDR 자체를 만들면(azs 과다 등) 조용히 방출하면
         # 안 된다 — terraform 이 plan 에서 죽기 전에 스키마가 잡는다.
         raise SchemaError(
-            f"파생 서브넷 CIDR 이 무효합니다(azs={n}개): {exc}") from exc
+            tr('파생 서브넷 CIDR 이 무효합니다(azs={0}개): {1}', 'Derived subnet CIDR is invalid (azs={0}): {1}', n, exc)) from exc
     try:
         vpc_net = ipaddress.ip_network(vpc_cidr, strict=False)
         outside = [str(c) for c in gen if not c.subnet_of(vpc_net)]
@@ -1733,9 +1586,7 @@ def subnet_cidrs(vpc_cidr: str, n: int) -> dict[str, list[str]]:
         outside = []
     if outside:
         raise SchemaError(
-            f"파생 서브넷이 vpc_cidr({vpc_cidr}) 범위 밖입니다: {outside} — "
-            "infra.vpc_cidr 을 /16 이상으로 넓히거나 env terraform.tfvars 에 "
-            "subnet CIDR 을 직접 선언하세요")
+            tr('파생 서브넷이 vpc_cidr({0}) 범위 밖입니다: {1} — infra.vpc_cidr 을 /16 이상으로 넓히거나 env terraform.tfvars 에 subnet CIDR 을 직접 선언하세요', 'Derived subnet is outside vpc_cidr({0}) range: {1} — widen infra.vpc_cidr beyond /16 or declare subnet CIDR directly in env terraform.tfvars', vpc_cidr, outside))
     return out
 
 
@@ -1744,12 +1595,11 @@ def load(path: Path) -> GatewayConfig:
         text = path.read_text()
     except FileNotFoundError as exc:
         raise SchemaError(
-            f"{path} 가 없습니다 — 새 배포는 `./deploy init`, "
-            f"기존 배포 온보딩은 `./deploy doctor --capture` 로 생성하십시오.") from exc
+            tr('{0} 가 없습니다 — 새 배포는 `./deploy init`, 기존 배포 온보딩은 `./deploy doctor --capture` 로 생성하십시오.', 'There is no {0} — create a new deployment with `./deploy init` or onboard an existing deployment with `./deploy doctor --capture`.', path)) from exc
     except UnicodeDecodeError as exc:
-        raise SchemaError(f"{path} 가 UTF-8 텍스트가 아닙니다: {exc}") from exc
+        raise SchemaError(tr('{0} 가 UTF-8 텍스트가 아닙니다: {1}', '{0} is not UTF-8 text: {1}', path, exc)) from exc
     try:
         raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        raise SchemaError(f"gateway.yaml 파싱 실패: {exc}") from exc
+        raise SchemaError(tr('gateway.yaml 파싱 실패: {0}', 'Failed to parse gateway.yaml: {0}', exc)) from exc
     return from_dict(raw or {})

@@ -17,6 +17,7 @@ from pathlib import Path
 
 from ..schema import GatewayConfig
 from . import common
+from ..i18n import tr
 
 REPO_ROOT = Path(__file__).resolve().parents[4]  # docs/NDS/deploy/render/compose.py → 루트
 
@@ -308,47 +309,27 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
     notes: list[str] = []
     if not cfg.aws.account_id or not cfg.aws.allowed_roles:
         notes.append(
-            "CLI 로그인(STS 경로): aws.account_id / aws.allowed_roles 가 비어 있어 "
-            "ALLOWED_AWS_ACCOUNTS/ALLOWED_IAM_ROLES 를 주입하지 않았습니다 — "
-            "gateway-cli 로그인이 fail-closed(403)로 전부 거부됩니다. "
-            "쓰려면 gateway.yaml 의 aws.account_id 와 aws.allowed_roles 를 채우거나 "
-            "gen/<env>/.env 에 두 env 를 직접 추가하세요.")
+            tr('CLI 로그인(STS 경로): aws.account_id / aws.allowed_roles 가 비어 있어 ALLOWED_AWS_ACCOUNTS/ALLOWED_IAM_ROLES 를 주입하지 않았습니다 — gateway-cli 로그인이 fail-closed(403)로 전부 거부됩니다. 쓰려면 gateway.yaml 의 aws.account_id 와 aws.allowed_roles 를 채우거나 gen/<env>/.env 에 두 env 를 직접 추가하세요.', 'CLI login (STS path): aws.account_id / aws.allowed_roles are empty so ALLOWED_AWS_ACCOUNTS/ALLOWED_IAM_ROLES is not injected — gateway-cli login is completely rejected with fail-closed (403). To use it, fill in aws.account_id and aws.allowed_roles in gateway.yaml or add both envs directly to gen/<env>/.env.'))
     if cfg.features.web_search:
         notes.append(
-            "web_search: .env 에 WEB_SEARCH_ENABLED=true 를 썼습니다 — apply 가 "
-            "AgentCore Gateway(us-east-1)를 멱등 프로비저닝하고 AGENTCORE_GATEWAY_URL 을 "
-            ".env 에 주입합니다(boto3 필요). routing_profiles.web_search_enabled "
-            "DB 행도 필요합니다 — 없으면 조용히 off 입니다.")
+            tr('web_search: .env 에 WEB_SEARCH_ENABLED=true 를 썼습니다 — apply 가 AgentCore Gateway(us-east-1)를 멱등 프로비저닝하고 AGENTCORE_GATEWAY_URL 을 .env 에 주입합니다(boto3 필요). routing_profiles.web_search_enabled DB 행도 필요합니다 — 없으면 조용히 off 입니다.', 'web_search: wrote WEB_SEARCH_ENABLED=true in .env — apply idempotently provisions AgentCore Gateway (us-east-1) and injects AGENTCORE_GATEWAY_URL into .env (requires boto3). A routing_profiles.web_search_enabled DB line is also required — if not present, it is quietly turned off.'))
     if cfg.features.body_logging:
         notes.append(
-            "body_logging: compose 경로는 S3/Firehose 인프라를 만들지 않아 미지원입니다 — "
-            "플래그는 기록됐지만 로깅은 동작하지 않습니다.")
+            tr('body_logging: compose 경로는 S3/Firehose 인프라를 만들지 않아 미지원입니다 — 플래그는 기록됐지만 로깅은 동작하지 않습니다.', 'The body_logging: compose path is not supported because it does not create an S3/Firehose infrastructure — the flag is logged but logging is not active.'))
     if cfg.features.pricing_lambda:
         notes.append(
-            "pricing_lambda: compose 는 자동 프로비저닝 대상이 아닙니다 — "
-            "ops/NDS-01 절차로 Lambda 를 별도 생성 후 .env 에 "
-            "LITELLM_PRICING_LAMBDA=<함수이름> 을 추가하십시오 "
-            "(ecs/eks 는 apply 가 자동 보장).")
+            tr('pricing_lambda: compose 는 자동 프로비저닝 대상이 아닙니다 — ops/NDS-01 절차로 Lambda 를 별도 생성 후 .env 에 LITELLM_PRICING_LAMBDA=<함수이름> 을 추가하십시오 (ecs/eks 는 apply 가 자동 보장).', 'pricing_lambda: compose is not subject to automatic provisioning — Create Lambda separately using the ops/NDS-01 procedure and then add LITELLM_PRICING_LAMBDA=<function name> to .env (apply is automatically guaranteed for ecs/eks).'))
     if cfg.features.observability:
         notes.append(
-            "observability: OTel/Prometheus/Loki/Tempo/Grafana 스택을 포함해 렌더했습니다. "
-            "관측 스택 포트는 전부 127.0.0.1 바인드라 SG 와 무관하게 외부에서 닿지 않습니다 — "
-            "Grafana 접근은 `ssh -L 3001:localhost:3001 <호스트>` 터널로 하세요. "
-            "admin 비밀번호는 gen/<env>/.env 의 GF_SECURITY_ADMIN_PASSWORD 에 있습니다.")
+            tr('observability: OTel/Prometheus/Loki/Tempo/Grafana 스택을 포함해 렌더했습니다. 관측 스택 포트는 전부 127.0.0.1 바인드라 SG 와 무관하게 외부에서 닿지 않습니다 — Grafana 접근은 `ssh -L 3001:localhost:3001 <호스트>` 터널로 하세요. admin 비밀번호는 gen/<env>/.env 의 GF_SECURITY_ADMIN_PASSWORD 에 있습니다.', 'observability: Rendered including OTel/Prometheus/Loki/Tempo/Grafana stack. All observation stack ports are 127.0.0.1 and cannot be accessed from the outside, regardless of the Bindra SG — access Grafana through the `ssh -L 3001:localhost:3001 <host>` tunnel. The admin password is in GF_SECURITY_ADMIN_PASSWORD in gen/<env>/.env.'))
     if cfg.oidc.enabled and cfg.domain.mode == "none":
         notes.append(
-            "oidc + domain=none: OIDC_REDIRECT_URI 가 비어 있으면 Host/프록시 헤더로 콜백을 구성합니다 — "
-            "리버스 프록시/포트포워딩 뒤에서 접속하면 SSO 콜백 origin 이 어긋날 수 있습니다. "
-            "외부 HTTPS 프록시 사용 시 gen/<env>/.env 에 OIDC_REDIRECT_URI=https://<외부주소>/api/auth/callback 과 SECURE_COOKIES=true 를 설정하세요.")
+            tr('oidc + domain=none: OIDC_REDIRECT_URI 가 비어 있으면 Host/프록시 헤더로 콜백을 구성합니다 — 리버스 프록시/포트포워딩 뒤에서 접속하면 SSO 콜백 origin 이 어긋날 수 있습니다. 외부 HTTPS 프록시 사용 시 gen/<env>/.env 에 OIDC_REDIRECT_URI=https://<외부주소>/api/auth/callback 과 SECURE_COOKIES=true 를 설정하세요.', 'oidc + domain=none: If OIDC_REDIRECT_URI is empty, configure the callback with the Host/Proxy header — the SSO callback origin may be misaligned when connecting from behind a reverse proxy/port forwarding. When using an external HTTPS proxy, set OIDC_REDIRECT_URI=https://<external address>/api/auth/callback and SECURE_COOKIES=true in gen/<env>/.env.'))
     if not cfg.oidc.enabled and not cfg.features.dev_login:
         notes.append(
-            "admin 로그인 경로 없음: oidc 비활성 + features.dev_login 미선언 — "
-            "DEV_LOGIN_ENABLED=false 로 렌더됐습니다. admin-ui 는 뜨지만 "
-            "로그인할 수 없습니다. 쓰려면 oidc 를 설정하거나 features.dev_login: true "
-            "를 선언하세요(무인증 dev 토큰 — 평가용으로만).")
+            tr('admin 로그인 경로 없음: oidc 비활성 + features.dev_login 미선언 — DEV_LOGIN_ENABLED=false 로 렌더됐습니다. admin-ui 는 뜨지만 로그인할 수 없습니다. 쓰려면 oidc 를 설정하거나 features.dev_login: true 를 선언하세요(무인증 dev 토큰 — 평가용으로만).', "No admin login path: oidc disabled + features.dev_login undeclared — rendered with DEV_LOGIN_ENABLED=false. admin-ui pops up, but I can't log in. To use it, set oidc or declare features.dev_login: true (unauthenticated dev token — for evaluation purposes only)."))
     if cfg.clients.models_profile == "regional":
-        notes.append("models_profile=regional: 시드 alias 는 마이그레이션 관리 — "
-                     "리전별 프로필 추가는 마이그레이션/관리 UI 에서 진행하십시오.")
+        notes.append(tr('models_profile=regional: 시드 alias 는 마이그레이션 관리 — 리전별 프로필 추가는 마이그레이션/관리 UI 에서 진행하십시오.', 'models_profile=regional: Seed alias for migration management — Add regional profiles in the Migration/Management UI.'))
     return notes
 
 
@@ -360,12 +341,11 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
     try:
         base = yaml.safe_load(base_path.read_text())
     except FileNotFoundError:
-        raise SystemExit(f"{base_path} 없음 — compose 렌더링은 repo 의 기본 "
-                         f"docker-compose.yml 이 필요합니다")
+        raise SystemExit(tr('{0} 없음 — compose 렌더링은 repo 의 기본 docker-compose.yml 이 필요합니다', '{0} None — compose rendering requires the default docker-compose.yml from the repo', base_path))
     except (yaml.YAMLError, UnicodeDecodeError) as exc:
-        raise SystemExit(f"{base_path} 파싱 실패: {exc}")
+        raise SystemExit(tr('{0} 파싱 실패: {1}', '{0} Parse failure: {1}', base_path, exc))
     if not isinstance(base, dict) or not base.get("services"):
-        raise SystemExit(f"{base_path} 에 services 가 없습니다 — 기본 compose 파일 확인 필요")
+        raise SystemExit(tr('{0} 에 services 가 없습니다 — 기본 compose 파일 확인 필요', '{0} does not have services — need to check the default compose file', base_path))
     services = transform_services(base, cfg)
 
     # 선언은 하되 아무 서비스도 안 쓰는 volume(grafana-data 등)은 싣지 않는다
@@ -395,8 +375,7 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
     # compose/Caddyfile 와 옛 .env 의 불일치 산출물이 남는다.
     for k, v in merged.items():
         if "\n" in str(v) or "\r" in str(v):
-            raise SystemExit(f".env 키 {k} 의 값에 개행이 있습니다 — "
-                             "gateway.yaml 선언을 확인하세요")
+            raise SystemExit(tr('.env 키 {0} 의 값에 개행이 있습니다 — gateway.yaml 선언을 확인하세요', 'There is a newline in the value of .env key {0} — check the gateway.yaml declaration', k))
 
     compose_path = out_dir / "docker-compose.yml"
     compose_path.write_text("# generated by deploy — 직접 수정하지 말 것\n" + yaml.safe_dump(
@@ -408,9 +387,8 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
     notes = feature_notes(cfg)
     if dropped:
         notes.append(
-            f"선언에서 빠진 관리 키를 .env 에서 제거했습니다: {', '.join(dropped)}"
-            + (" — AgentCore Gateway(us-east-1)는 AWS 리소스라 남아 있을 수 있습니다. "
-               "삭제는 `deploy teardown` 또는 websearch teardown 절차를 따르세요."
+            tr('선언에서 빠진 관리 키를 .env 에서 제거했습니다: {0}', 'Removed managed keys from .env that were missing from the declaration: {0}', ', '.join(dropped))
+            + (tr(' — AgentCore Gateway(us-east-1)는 AWS 리소스라 남아 있을 수 있습니다. 삭제는 `deploy teardown` 또는 websearch teardown 절차를 따르세요.', '— AgentCore Gateway (us-east-1) may remain as it is an AWS resource. For deletion, follow the `deploy teardown` or websearch teardown procedure.')
                if "WEB_SEARCH_ENABLED" in dropped else ""))
     common.write_env_file(env_path, merged, header=(
         "# generated by deploy — 시크릿은 재렌더해도 보존된다.\n"

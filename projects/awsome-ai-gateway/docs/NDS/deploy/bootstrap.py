@@ -32,6 +32,7 @@ import yaml
 
 from .schema import GatewayConfig
 from . import eks_apply, websearch  # noqa: F401  (websearch는 apply 경로에서 사용)
+from .i18n import confirm as bilingual_confirm, tr
 
 ENV_TEMPLATE = "llm-gateway-dev"   # scaffold 원본 — 모듈 배선이 검증된 env
 TF_FILES = ("backend.tf", "main.tf", "outputs.tf", "providers.tf", "variables.tf")
@@ -55,12 +56,12 @@ def _run(argv: list[str], *, cwd: Path | None = None, env: dict | None = None,
         r = subprocess.run([str(a) for a in argv], cwd=cwd, env=env,
                            capture_output=capture, text=True)
     except FileNotFoundError:
-        raise SystemExit(f"{argv[0]} 명령을 못 찾았습니다 — 설치/PATH 확인 필요")
+        raise SystemExit(tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0} Command not found — Need to check installation/PATH', argv[0]))
     if r.returncode != 0:
         if capture:
             print(r.stdout)
             print(r.stderr, file=sys.stderr)
-        raise SystemExit(f"명령 실패 ({r.returncode}): {' '.join(str(a) for a in argv)}")
+        raise SystemExit(tr('명령 실패 ({0}): {1}', 'Command failure ({0}): {1}', r.returncode, ' '.join(str(a) for a in argv)))
     return r
 
 
@@ -72,9 +73,9 @@ def _quiet(argv: list[str], *, input: str | None = None,
         return subprocess.run([str(a) for a in argv], capture_output=True,
                               text=True, input=input, timeout=timeout)
     except FileNotFoundError:
-        raise SystemExit(f"{argv[0]} 명령을 못 찾았습니다 — 설치/PATH 확인 필요")
+        raise SystemExit(tr('{0} 명령을 못 찾았습니다 — 설치/PATH 확인 필요', '{0} Command not found — Need to check installation/PATH', argv[0]))
     except subprocess.TimeoutExpired:
-        raise SystemExit(f"{argv[0]} 응답 없음({timeout}s) — 네트워크/자격증명 확인 필요")
+        raise SystemExit(tr('{0} 응답 없음({1}s) — 네트워크/자격증명 확인 필요', '{0} No response ({1}s) — Network/credential verification required', argv[0], timeout))
 
 
 def _aws_json_file(service_args: list[str], region: str,
@@ -99,8 +100,7 @@ def _aws(args: list[str], region: str, *, capture: bool = True,
     r = _quiet(["aws", *args, "--region", region, "--output", "json"])
     if r.returncode not in ok_rc:
         tail = (r.stderr or "").strip().splitlines()
-        raise SystemExit(f"aws {' '.join(args[:2])} 실패 — "
-                         f"{tail[-1] if tail else r.returncode}")
+        raise SystemExit(tr('aws {0} 실패 — {1}', 'aws {0} failed — {1}', ' '.join(args[:2]), tail[-1] if tail else r.returncode))
     return r
 
 
@@ -299,12 +299,10 @@ def scaffold_eks_env(cfg: GatewayConfig, repo_root: Path, region: str) -> Path:
                    if not (target / f).exists()]
         if not missing:
             return target
-        print(f"⚠ {target} 이 부분 생성 상태입니다(없음: {missing}) — "
-              "scaffold 를 이어서 완성합니다", file=sys.stderr)
+        print(tr('⚠ {0} 이 부분 생성 상태입니다(없음: {1}) — scaffold 를 이어서 완성합니다', '⚠ {0} This part is in the creation state (none: {1}) — The scaffold is completed by continuing.', target, missing), file=sys.stderr)
     template = repo_root / "deployment/terraform/environments" / ENV_TEMPLATE
     if not template.is_dir():
-        raise SystemExit(f"env 템플릿 {template} 이 없습니다 — "
-                         "deploy.tf_env_dir 로 기존 env 를 지정하십시오")
+        raise SystemExit(tr('env 템플릿 {0} 이 없습니다 — deploy.tf_env_dir 로 기존 env 를 지정하십시오', 'There is no env template {0} — specify an existing env with deploy.tf_env_dir', template))
     target.mkdir(parents=True, exist_ok=True)  # 부분 scaffold 재실행 경로
     kept_tf: list[str] = []
     for f in TF_FILES:
@@ -328,8 +326,7 @@ def scaffold_eks_env(cfg: GatewayConfig, repo_root: Path, region: str) -> Path:
                           f'region = "{region}"', text, count=1)
         dst.write_text(text)
     if kept_tf:
-        print(f"ⓘ 기존 tf 파일은 보존했습니다: {', '.join(kept_tf)} — "
-              "템플릿과 의도적으로 다르게 유지한 것인지 확인하세요",
+        print(tr('ⓘ 기존 tf 파일은 보존했습니다: {0} — 템플릿과 의도적으로 다르게 유지한 것인지 확인하세요', 'ⓘ Existing tf files were preserved: {0} — check if they were intentionally kept different from the template', ', '.join(kept_tf)),
               file=sys.stderr)
     if not (target / "terraform.tfvars").exists():
         caller = _aws(["sts", "get-caller-identity"], region)
@@ -340,8 +337,7 @@ def scaffold_eks_env(cfg: GatewayConfig, repo_root: Path, region: str) -> Path:
             r"arn:aws:sts::(\d+):assumed-role/([^/]+)/", arn)
         if m:
             arn = f"arn:aws:iam::{m.group(1)}:role/{m.group(2)}"
-            print(f"ⓘ assumed-role 세션 ARN 을 IAM role ARN 으로 정규화했습니다: "
-                  f"{arn}", file=sys.stderr)
+            print(tr('ⓘ assumed-role 세션 ARN 을 IAM role ARN 으로 정규화했습니다: {0}', 'ⓘ Normalized the assumed-role session ARN to the IAM role ARN: {0}', arn), file=sys.stderr)
         example = (template / "terraform.tfvars.example").read_text()
         scaffolded = scaffold_tfvars(
             example, env=cfg.env, region=region,
@@ -375,11 +371,9 @@ def scaffold_eks_env(cfg: GatewayConfig, repo_root: Path, region: str) -> Path:
         (target / "terraform.tfvars").write_text(scaffolded)
     else:
         # 부분 복구 — 기존 tfvars(사람 검토본)는 절대 덮어쓰지 않는다
-        print("ⓘ 기존 terraform.tfvars 는 보존하고 tf 파일만 보강했습니다",
+        print(tr('ⓘ 기존 terraform.tfvars 는 보존하고 tf 파일만 보강했습니다', 'ⓘ The existing terraform.tfvars was preserved and only the tf file was strengthened.'),
               file=sys.stderr)
-    print(f"ⓘ terraform env 를 새로 만들었습니다: {target}\n"
-          "  terraform.tfvars 의 주석 표시된 항목(cluster 버전·cognito_groups·tags)을 "
-          "검토하세요 — 계속 진행하려면 bootstrap 을 다시 실행합니다.",
+    print(tr('ⓘ terraform env 를 새로 만들었습니다: {0}\n  terraform.tfvars 의 주석 표시된 항목(cluster 버전·cognito_groups·tags)을 검토하세요 — 계속 진행하려면 bootstrap 을 다시 실행합니다.', 'ⓘ Created a new terraform env: {0}\n  Review the commented entries in terraform.tfvars (cluster version·cognito_groups·tags) — run bootstrap again to proceed.', target),
           file=sys.stderr)
 
     # env values 파일도 없으면 dev 를 복사 — 없으면 ESO·adminBootstrap·ALB
@@ -399,13 +393,9 @@ def scaffold_eks_env(cfg: GatewayConfig, repo_root: Path, region: str) -> Path:
         if src.exists():
             vals_dst.write_text(
                 _sanitize_copied_values(src.read_text(), region))
-            print(f"ⓘ env values 도 {src.name} 에서 복사했습니다: {vals_dst.name}\n"
-                  "  dev 의 OIDC(enabled/issuerUrl)는 중화했습니다 — 신 env 의 "
-                  "Cognito 는 terraform output 이 apply 시 주입합니다.\n"
-                  "  adminBootstrap.emails 를 실제 운영자 이메일로 바꾸세요 — "
-                  "그대로 두면 admin@example.com 사용자가 생성됩니다.",
+            print(tr('ⓘ env values 도 {0} 에서 복사했습니다: {1}\n  dev 의 OIDC(enabled/issuerUrl)는 중화했습니다 — 신 env 의 Cognito 는 terraform output 이 apply 시 주입합니다.\n  adminBootstrap.emails 를 실제 운영자 이메일로 바꾸세요 — 그대로 두면 admin@example.com 사용자가 생성됩니다.', "ⓘ env values were also copied from {0}: {1}\n  dev's OIDC(enabled/issuerUrl) has been neutralized — new env's Cognito injects terraform output when applying.\n  Replace adminBootstrap.emails with your actual admin email — leaving it as is will create the user admin@example.com.", src.name, vals_dst.name),
                   file=sys.stderr)
-    raise SystemExit(f"{target} 생성 — tfvars 검토 후 bootstrap 재실행")
+    raise SystemExit(tr('{0} 생성 — tfvars 검토 후 bootstrap 재실행', 'Generate {0} — review tfvars and rerun bootstrap', target))
 
 
 # ── 2. tfstate ────────────────────────────────────────────────────────────────
@@ -434,9 +424,7 @@ def ensure_tfstate(cfg: GatewayConfig, repo_root: Path, *, eks: bool,
     _run(["bash", "deployment/scripts/bootstrap-tfstate.sh"],
          cwd=repo_root, env=env)
     if eks and not cfg.deploy.tfstate_table:
-        print(f"ⓘ lock table {table} 를 만들었습니다 — gateway.yaml 의 "
-              "deploy.tfstate_table 에도 같은 이름을 선언하면 backend.hcl/init "
-              "인자와 일치합니다", file=sys.stderr)
+        print(tr('ⓘ lock table {0} 를 만들었습니다 — gateway.yaml 의 deploy.tfstate_table 에도 같은 이름을 선언하면 backend.hcl/init 인자와 일치합니다', 'ⓘ Created lock table {0} — If you declare the same name in deploy.tfstate_table of gateway.yaml, it will match the backend.hcl/init argument', table), file=sys.stderr)
     return bucket, table
 
 
@@ -505,16 +493,13 @@ def env_apply(env_dir_path: Path, gen_dir: Path,
         st = eks_apply._run_quiet(["terraform", "state", "list"],
                                 cwd=env_dir_path, timeout=120)
         if st.returncode != 0:
-            print("ⓘ terraform state list 실패 — 파일/state dimension 대조를 "
-                  "건너뜁니다", file=sys.stderr)
+            print(tr('ⓘ terraform state list 실패 — 파일/state dimension 대조를 건너뜁니다', 'ⓘ terraform state list failed — skip file/state dimension collation'), file=sys.stderr)
             var_args.append(f"-var-file={alb_dims.resolve()}")
         elif not st.stdout.strip():
             # state 가 완전히 비어 있다 = destroy/수동 삭제 후 재 bootstrap.
             # 남은 dims 파일은 죽은 ALB 의 주소 — 적용하면 INSUFFICIENT_DATA
             # 알람만 만들어진다. 파일을 넘기지 않는다(apply 가 재발견한다).
-            print(f"⚠ {alb_dims.name} 가 남아 있지만 terraform state 가 비어 "
-                  "있습니다 — 이전 배포의 죽은 ALB dimension 이므로 건너뜁니다. "
-                  "헬름 배포 후 `deploy apply` 가 새 ALB 를 재발견합니다",
+            print(tr('⚠ {0} 가 남아 있지만 terraform state 가 비어 있습니다 — 이전 배포의 죽은 ALB dimension 이므로 건너뜁니다. 헬름 배포 후 `deploy apply` 가 새 ALB 를 재발견합니다', "⚠ {0} remains, but the terraform state is empty — it's a dead ALB dimension from the previous deployment, so it's skipped. After deploying Helm, `deploy apply` rediscovers the new ALB", alb_dims.name),
                   file=sys.stderr)
         else:
             var_args.append(f"-var-file={alb_dims.resolve()}")
@@ -533,15 +518,10 @@ def env_apply(env_dir_path: Path, gen_dir: Path,
             # state 에 알람이 하나도 없는 첫 적용은 dims 일치 비교가 무의미
             # — 차이 경고가 매번 오탐된다.
             if state_dims and file_dims != state_dims:
-                print(f"⚠ {alb_dims.name} 의 ALB dimension({sorted(file_dims)})"
-                      f" 이 state({sorted(state_dims)})와 다릅니다 — stale "
-                      "일 수 있으니 `deploy apply` 로 갱신하는 편이 안전합니다",
+                print(tr('⚠ {0} 의 ALB dimension({1}) 이 state({2})와 다릅니다 — stale 일 수 있으니 `deploy apply` 로 갱신하는 편이 안전합니다', '⚠ ALB dimension({1}) of {0} is different from state({2}) — it may be stale, so it is safer to update with `deploy apply`', alb_dims.name, sorted(file_dims), sorted(state_dims)),
                       file=sys.stderr)
             if state_tgs and file_tgs != state_tgs:
-                print(f"⚠ {alb_dims.name} 의 TargetGroup dimension "
-                      f"({sorted(file_tgs)})이 state({sorted(state_tgs)})와 "
-                      "다릅니다 — stale 일 수 있으니 `deploy apply` 로 "
-                      "갱신하는 편이 안전합니다", file=sys.stderr)
+                print(tr('⚠ {0} 의 TargetGroup dimension ({1})이 state({2})와 다릅니다 — stale 일 수 있으니 `deploy apply` 로 갱신하는 편이 안전합니다', '⚠ TargetGroup dimension ({1}) of {0} is different from state ({2}) — it may be stale, so it is safer to update it with `deploy apply`', alb_dims.name, sorted(file_tgs), sorted(state_tgs)), file=sys.stderr)
     else:
         # 파일 부재(gen/ 는 gitignore — 신규 머신/클론 기본값)인데 state 에
         # ALB 알람이 있으면 이 apply 가 조용히 전량 삭제한다 — 단 env
@@ -551,8 +531,7 @@ def env_apply(env_dir_path: Path, gen_dir: Path,
         st = eks_apply._run_quiet(["terraform", "state", "list"],
                                 cwd=env_dir_path, timeout=120)
         if st.returncode != 0:
-            print("ⓘ terraform state list 실패 — ALB 알람 존재 여부를 검증하지 "
-                  "못했습니다 (backend 일시 오류면 apply 도 실패합니다)",
+            print(tr('ⓘ terraform state list 실패 — ALB 알람 존재 여부를 검증하지 못했습니다 (backend 일시 오류면 apply 도 실패합니다)', 'ⓘ terraform state list failure — Failed to verify existence of ALB alarm (if backend temporary error occurs, apply also fails)'),
                   file=sys.stderr)
         else:
             # 패밀리별 요구 — alb_target_5xx 는 lb_dimensions 가,
@@ -566,12 +545,7 @@ def env_apply(env_dir_path: Path, gen_dir: Path,
             missing = need - pinned
             if missing:
                 raise SystemExit(
-                    f"ALB 알람이 state 에 있지만 {alb_dims} 이 없고 수동 고정"
-                    f"({', '.join(sorted(missing))})도 없습니다 — "
-                    "이 apply 가 알람을 삭제합니다. 먼저 `deploy apply` 를 "
-                    "실행해 ALB dimension 을 발견·기록하거나, 수동 경로라면 "
-                    "env terraform.tfvars 에 alb_lb_dimensions/alb_target_groups "
-                    "를 고정한 뒤 bootstrap 을 재실행하세요")
+                    tr('ALB 알람이 state 에 있지만 {0} 이 없고 수동 고정({1})도 없습니다 — 이 apply 가 알람을 삭제합니다. 먼저 `deploy apply` 를 실행해 ALB dimension 을 발견·기록하거나, 수동 경로라면 env terraform.tfvars 에 alb_lb_dimensions/alb_target_groups 를 고정한 뒤 bootstrap 을 재실행하세요', 'The ALB alarm is in state, but there is no {0} and there is no manual fixation ({1}) — this apply clears the alarm. First, run `deploy apply` to discover and record the ALB dimension, or if you take the manual route, fix alb_lb_dimensions/alb_target_groups in env terraform.tfvars and rerun bootstrap.', alb_dims, ', '.join(sorted(missing))))
     # plan → saved plan → apply: 첫 배포가 수백 리소스를 -auto-approve 로
     # 바로 만들던 계약이었다 — plan 출력이 터미널에 그대로 보이게 하고,
     # 검토된 plan 파일을 그대로 적용해 plan↔apply 사이 drift 도 막는다.
@@ -582,17 +556,16 @@ def env_apply(env_dir_path: Path, gen_dir: Path,
              "-out", str(plan_file), *var_args],
             cwd=env_dir_path)
     except FileNotFoundError:
-        raise SystemExit("terraform 명령을 못 찾았습니다 — 설치와 PATH 확인 필요")
+        raise SystemExit(tr('terraform 명령을 못 찾았습니다 — 설치와 PATH 확인 필요', 'terraform command not found — needs installation and PATH check'))
     if pr.returncode == 1:
-        raise SystemExit("terraform plan 실패 — 위 오류를 확인하세요")
+        raise SystemExit(tr('terraform plan 실패 — 위 오류를 확인하세요', 'terraform plan failed — see error above'))
     if pr.returncode not in (0, 2):
         # -detailed-exitcode 계약 밖의 rc(시그널 kill 등) — 저장된 plan 도
         # 없으므로 적용을 시도하지 않는다
-        raise SystemExit(f"terraform plan 비정상 종료(rc={pr.returncode}) — 재시도하세요")
+        raise SystemExit(tr('terraform plan 비정상 종료(rc={0}) — 재시도하세요', 'terraform plan abnormal termination (rc={0}) — Please retry', pr.returncode))
     try:
         if pr.returncode == 0:
-            print("ⓘ terraform plan: 변경 없음 — env 인프라가 이미 선언 "
-                  "상태입니다 (재실행 안전 경로)", file=sys.stderr)
+            print(tr('ⓘ terraform plan: 변경 없음 — env 인프라가 이미 선언 상태입니다 (재실행 안전 경로)', 'ⓘ terraform plan: No change — env infrastructure is already declared (redo safe path)'), file=sys.stderr)
             return eks_apply.tf_outputs(env_dir_path)
         # rc==2 — 변경 있음. 방금 출력된 그 plan 그대로 적용 (saved plan 은
         # 승인 프롬프트가 없다 — 승인은 위 _confirm_apply 에서 이미 받음)
@@ -643,17 +616,14 @@ def seed_secrets(cfg: GatewayConfig, repo_root: Path, outs: dict) -> list[str]:
         try:
             if json.loads(r.stdout or "{}").get("DeletedDate"):
                 raise SystemExit(
-                    f"secrets {name} — 삭제 예약 상태입니다. "
-                    "`aws secretsmanager restore-secret --secret-id "
-                    f"{name}` 로 복구하거나, 삭제 완료(기본 7일, "
-                    "--force-delete-without-recovery 즉시) 후 재실행하세요")
+                    tr('secrets {0} — 삭제 예약 상태입니다. `aws secretsmanager restore-secret --secret-id {1}` 로 복구하거나, 삭제 완료(기본 7일, --force-delete-without-recovery 즉시) 후 재실행하세요', 'secrets {0} — Reserved for deletion. Recover with `aws secretsmanager restore-secret --secret-id {1}` or rerun after deletion is complete (default 7 days, --force-delete-without-recovery immediately)', name, name))
         except json.JSONDecodeError:
             pass
         return True
 
     app = f"{prefix}{cfg.env}/app"
     if exists(app):
-        notes.append(f"secrets {app} — 이미 존재 (보존)")
+        notes.append(tr('secrets {0} — 이미 존재 (보존)', 'secrets {0} — already exists (preserved)', app))
     else:
         app_secret = json.dumps({
             "virtual_key_encryption_key": secrets.token_hex(32),
@@ -664,29 +634,26 @@ def seed_secrets(cfg: GatewayConfig, repo_root: Path, outs: dict) -> list[str]:
         })
         _aws_json_file(["secretsmanager", "create-secret"], region,
                        {"Name": app, "SecretString": app_secret})
-        notes.append(f"secrets {app} — 생성 (랜덤 4키)")
+        notes.append(tr('secrets {0} — 생성 (랜덤 4키)', 'secrets {0} — Generate (4 random keys)', app))
 
     redis = f"{prefix}{cfg.env}/redis"
     if exists(redis):
-        notes.append(f"secrets {redis} — 이미 존재 (보존)")
+        notes.append(tr('secrets {0} — 이미 존재 (보존)', 'secrets {0} — already exists (preserved)', redis))
     else:
         arn = outs.get("elasticache_auth_token_secret_arn")
         if not arn:
             raise SystemExit(
-                "terraform output elasticache_auth_token_secret_arn 이 없습니다 — "
-                f"{redis} 를 만들 수 없습니다 (env apply 선행 확인)")
+                tr('terraform output elasticache_auth_token_secret_arn 이 없습니다 — {0} 를 만들 수 없습니다 (env apply 선행 확인)', 'terraform output elasticache_auth_token_secret_arn does not exist — cannot create {0} (check env apply upfront)', redis))
         pw = _aws(["secretsmanager", "get-secret-value", "--secret-id", arn,
                    "--query", "SecretString"], region)
         token = json.loads(pw.stdout or "null")
         if not isinstance(token, str) or not token:
             raise SystemExit(
-                f"{arn} 의 SecretString 이 비어/비정상입니다 — elasticache "
-                "auth token 시크릿을 확인하세요 (json 오브젝트가 아니라 "
-                "문자열 토큰이어야 합니다)")
+                tr('{0} 의 SecretString 이 비어/비정상입니다 — elasticache auth token 시크릿을 확인하세요 (json 오브젝트가 아니라 문자열 토큰이어야 합니다)', 'SecretString in {0} is empty/abnormal — check elasticache auth token secret (it should be a string token, not a json object)', arn))
         _aws_json_file(["secretsmanager", "create-secret"], region,
                        {"Name": redis,
                         "SecretString": json.dumps({"password": token})})
-        notes.append(f"secrets {redis} — auth_token 복사 완료")
+        notes.append(tr('secrets {0} — auth_token 복사 완료', 'secrets {0} — auth_token copied', redis))
 
     db = f"{prefix}{cfg.env}/db"
     # pending-deletion 도 describe 는 된다 — 없는 것과 구분해야 안내가 맞다
@@ -696,8 +663,7 @@ def seed_secrets(cfg: GatewayConfig, repo_root: Path, outs: dict) -> list[str]:
         try:
             if json.loads(d.stdout or "{}").get("DeletedDate"):
                 raise SystemExit(
-                    f"secrets {db} — 삭제 예약 상태입니다. restore-secret 으로 "
-                    "복구하거나 삭제 완료 후 재실행하세요")
+                    tr('secrets {0} — 삭제 예약 상태입니다. restore-secret 으로 복구하거나 삭제 완료 후 재실행하세요', 'secrets {0} — Reserved for deletion. Recover with restore-secret or re-run after deletion is complete.', db))
         except json.JSONDecodeError:
             pass
     r = _quiet(
@@ -705,22 +671,18 @@ def seed_secrets(cfg: GatewayConfig, repo_root: Path, outs: dict) -> list[str]:
          "--query", "SecretString", "--region", region, "--output", "text"])
     if r.returncode != 0:
         raise SystemExit(
-            f"secrets {db} 가 없습니다 — terraform env apply 가 만들어야 하는 "
-            "시크릿입니다. env apply 결과를 확인하십시오 (절대 수동 create 하지 말 "
-            "것 — master_password 를 잃는다)")
+            tr('secrets {0} 가 없습니다 — terraform env apply 가 만들어야 하는 시크릿입니다. env apply 결과를 확인하십시오 (절대 수동 create 하지 말 것 — master_password 를 잃는다)', 'There is no secrets {0} — these are the secrets that terraform env apply should create. Check the results of env apply (never do manual create — you lose master_password )', db))
     try:
         keys = set(json.loads(r.stdout or "null").keys())
     except (json.JSONDecodeError, AttributeError):
         raise SystemExit(
-            f"secrets {db} 의 SecretString 이 JSON 오브젝트가 아닙니다 — "
-            "terraform 관리본이어야 합니다 (손대지 말고 env apply 로 복구)")
+            tr('secrets {0} 의 SecretString 이 JSON 오브젝트가 아닙니다 — terraform 관리본이어야 합니다 (손대지 말고 env apply 로 복구)', "SecretString in secrets {0} is not a JSON object — it must be a terraform copy (don't touch it, recover with env apply )", db))
     if "password" not in keys:
         raise SystemExit(
-            f"secrets {db} 에 password 키가 없습니다({sorted(keys)}) — "
-            "terraform apply 로 복구하십시오 (put-secret-value 로 손대지 말 것)")
+            tr('secrets {0} 에 password 키가 없습니다({1}) — terraform apply 로 복구하십시오 (put-secret-value 로 손대지 말 것)', 'password key missing in secrets {0} ({1}) — recover with terraform apply (do not touch with put-secret-value)', db, sorted(keys)))
     # master_password 는 더 이상 /db 안에 들어있지 않다 — migration 은 values 의
     # masterPasswordRemoteKey(RDS 관리형 시크릿 rds!cluster-<uuid>)로 직접 읽는다.
-    notes.append(f"secrets {db} — terraform 관리본 확인 (password)")
+    notes.append(tr('secrets {0} — terraform 관리본 확인 (password)', 'secrets {0} — Check terraform management copy (password)', db))
     return notes
 
 
@@ -746,12 +708,9 @@ def ensure_ecr_repos(region: str, services: tuple = EKS_SERVICES) -> None:
                      "--image-tag-mutability", "IMMUTABLE",
                      "--region", region])
                 if m.returncode != 0:
-                    print(f"⚠ llm-gateway/{repo} 를 IMMUTABLE 로 못 바꿨습니다 — "
-                          "같은 태그 재push 가 허용됩니다 "
-                          f"({(m.stderr or '').strip()[:100]})", file=sys.stderr)
+                    print(tr('⚠ llm-gateway/{0} 를 IMMUTABLE 로 못 바꿨습니다 — 같은 태그 재push 가 허용됩니다 ({1})', '⚠ Failed to change llm-gateway/{0} to IMMUTABLE — re-pushing the same tag is allowed ({1})', repo, (m.stderr or '').strip()[:100]), file=sys.stderr)
             else:
-                raise SystemExit(f"ECR repo 생성 실패 (llm-gateway/{repo}): "
-                                 f"{(r.stderr or '').strip()}")
+                raise SystemExit(tr('ECR repo 생성 실패 (llm-gateway/{0}): {1}', 'ECR repo creation failed (llm-gateway/{0}): {1}', repo, (r.stderr or '').strip()))
 
 
 def push_images_eks(cfg: GatewayConfig, outs: dict, repo_root: Path,
@@ -773,15 +732,13 @@ def push_images_eks(cfg: GatewayConfig, outs: dict, repo_root: Path,
         ensure_ecr_repos(reg_region)
         r = _quiet(["aws", "ecr", "get-login-password", "--region", reg_region])
         if r.returncode != 0:
-            raise SystemExit("ECR 로그인 비밀번호 조회 실패 — 자격증명 확인")
+            raise SystemExit(tr('ECR 로그인 비밀번호 조회 실패 — 자격증명 확인', 'ECR Login Password Lookup Failed — Verify Credentials'))
         lr = _quiet(["docker", "login", "--username", "AWS",
                      "--password-stdin", registry], input=r.stdout)
         if lr.returncode != 0:
-            raise SystemExit(f"docker login 실패: {(lr.stderr or '').strip()}")
+            raise SystemExit(tr('docker login 실패: {0}', 'docker login failed: {0}', (lr.stderr or '').strip()))
     else:
-        print(f"ⓘ images.registry({registry}) 가 ECR 이 아닙니다 — repo 생성/"
-              "로그인을 건너뜁니다. 대상 레지스트리에 docker login 돼 있어야 "
-              "push 가 성공합니다", file=sys.stderr)
+        print(tr('ⓘ images.registry({0}) 가 ECR 이 아닙니다 — repo 생성/로그인을 건너뜁니다. 대상 레지스트리에 docker login 돼 있어야 push 가 성공합니다', 'ⓘ images.registry({0}) is not ECR — skipping repo creation/login. The push will be successful only if you are logged in to docker in the target registry.', registry), file=sys.stderr)
 
     def _push_if_absent(repo: str, tag: str, ctx: str) -> None:
         image = f"{registry}/llm-gateway/{repo}:{tag}"
@@ -793,8 +750,7 @@ def push_images_eks(cfg: GatewayConfig, outs: dict, repo_root: Path,
                  f"llm-gateway/{repo}", "--image-ids", f"imageTag={tag}",
                  "--region", reg_region, "--output", "json"], timeout=30)
             if chk.returncode == 0:
-                print(f"ⓘ {image} — 이미 존재 (immutable repo) — push 건너뜀. "
-                      "내용이 바뀌었으면 images.tag 를 올리세요", file=sys.stderr)
+                print(tr('ⓘ {0} — 이미 존재 (immutable repo) — push 건너뜀. 내용이 바뀌었으면 images.tag 를 올리세요', 'ⓘ {0} — Already exists (immutable repo) — Skip push. If the content has changed, upload images.tag', image), file=sys.stderr)
                 return
         _run(["docker", "build", "--platform", "linux/amd64",
               "-t", image, str(repo_root / ctx)], cwd=repo_root)
@@ -802,17 +758,15 @@ def push_images_eks(cfg: GatewayConfig, outs: dict, repo_root: Path,
         if p.returncode != 0:
             # 동시 apply 레이스 — 상대가 먼저 같은 태그를 push 한 경우는 성공으로.
             if "AlreadyExists" in (p.stderr or ""):
-                print(f"ⓘ {image} — push 레이스로 이미 존재 — 건너뜀",
+                print(tr('ⓘ {0} — push 레이스로 이미 존재 — 건너뜀', 'ⓘ {0} — already exists as a push race — skipped', image),
                       file=sys.stderr)
                 return
-            raise SystemExit(f"docker push 실패 ({image}): "
-                             f"{(p.stderr or p.stdout or '').strip()[:200]}")
+            raise SystemExit(tr('docker push 실패 ({0}): {1}', 'docker push failed ({0}): {1}', image, (p.stderr or p.stdout or '').strip()[:200]))
 
     for helm_key, repo, ctx in EKS_SERVICES:
         tag = (cfg.images.tags or {}).get(helm_key) or cfg.images.tag
         if not tag:
-            raise SystemExit("images.tag (또는 images.tags 전체 핀)이 필요합니다 — "
-                             "빌드할 태그를 gateway.yaml 에 선언하십시오")
+            raise SystemExit(tr('images.tag (또는 images.tags 전체 핀)이 필요합니다 — 빌드할 태그를 gateway.yaml 에 선언하십시오', 'You need images.tag (or the full pin images.tags) — declare the tag you want to build in gateway.yaml'))
         _push_if_absent(repo, tag, ctx)
     # scheduler 는 admin-api 이미지를 별도 태그로 당길 수 있다 —
     # images.tags.scheduler 핀이 있으면 그 태그도 만들어 둬야 pull 이 성공.
@@ -831,8 +785,7 @@ def update_kubeconfig(outs: dict, region: str, context: str = "") -> None:
     정합시킨다."""
     cluster = str(outs.get("cluster_name") or "")
     if not cluster:
-        print("ⓘ terraform output cluster_name 없음 — kubeconfig 갱신 생략 "
-              "(기존 kubeconfig 에 의존합니다)", file=sys.stderr)
+        print(tr('ⓘ terraform output cluster_name 없음 — kubeconfig 갱신 생략 (기존 kubeconfig 에 의존합니다)', 'ⓘ terraform output cluster_name None — Skip kubeconfig update (depends on existing kubeconfig)'), file=sys.stderr)
         return
     argv = ["aws", "eks", "update-kubeconfig", "--region", region,
             "--name", cluster]
@@ -841,10 +794,8 @@ def update_kubeconfig(outs: dict, region: str, context: str = "") -> None:
     r = _quiet(argv)
     if r.returncode != 0:
         raise SystemExit(
-            f"aws eks update-kubeconfig 실패: {(r.stderr or '').strip()}\n"
-            f"  수동 복구: aws eks update-kubeconfig --region {region} "
-            f"--name {cluster}" + (f" --alias {context}" if context else ""))
-    print(f"ⓘ kubeconfig 갱신 — cluster={cluster}"
+            tr('aws eks update-kubeconfig 실패: {0}\n  수동 복구: aws eks update-kubeconfig --region {1} --name {2}', 'aws eks update-kubeconfig failed: {0}\n  Manual recovery: aws eks update-kubeconfig --region {1} --name {2}', (r.stderr or '').strip(), region, cluster) + (f" --alias {context}" if context else ""))
+    print(tr('ⓘ kubeconfig 갱신 — cluster={0}', 'ⓘ Update kubeconfig — cluster={0}', cluster)
           + (f" context={context}" if context else ""), file=sys.stderr)
 
 
@@ -859,8 +810,7 @@ def onboard_admin(cfg: GatewayConfig, repo_root: Path, outs: dict,
     notes: list[str] = []
     pool = outs.get("cognito_user_pool_id")
     if not pool:
-        notes.append("cognito_user_pool_id output 없음 — 사용자 온보딩 생략 "
-                     "(terraform env 가 Cognito 를 안 만들었거나 output 이름 확인 필요)")
+        notes.append(tr('cognito_user_pool_id output 없음 — 사용자 온보딩 생략 (terraform env 가 Cognito 를 안 만들었거나 output 이름 확인 필요)', 'No cognito_user_pool_id output — skip user onboarding (terraform env did not create Cognito or output name needs to be checked)'))
         return notes
     from .render import eks as eks_render
     emails: list[str] = []
@@ -880,14 +830,11 @@ def onboard_admin(cfg: GatewayConfig, repo_root: Path, outs: dict,
             except yaml.YAMLError:
                 pass
     if not emails:
-        notes.append("adminApi.adminBootstrap.emails 가 env values 에 없습니다 — "
-                     "Cognito 사용자는 수동 생성 (ops 8-Y)")
+        notes.append(tr('adminApi.adminBootstrap.emails 가 env values 에 없습니다 — Cognito 사용자는 수동 생성 (ops 8-Y)', 'adminApi.adminBootstrap.emails is not in env values \u200b\u200b— Cognito users create it manually (ops 8-Y)'))
         return notes
     email = emails[0]
     if email.rsplit("@", 1)[-1].lower() == "example.com":
-        notes.append(f"⚠ adminBootstrap.emails[0]={email} — 플레이스홀더 그대로입니다. "
-                     "실제 운영자 이메일로 바꾸지 않으면 로그인 불가 사용자가 "
-                     "생성됩니다 (ops 문서 §admin-bootstrap 참조)")
+        notes.append(tr('⚠ adminBootstrap.emails[0]={0} — 플레이스홀더 그대로입니다. 실제 운영자 이메일로 바꾸지 않으면 로그인 불가 사용자가 생성됩니다 (ops 문서 §admin-bootstrap 참조)', '⚠ adminBootstrap.emails[0]={0} — Placeholder as is. If you do not change it to a real admin email, a user will be created that will not be able to log in (see ops documentation §admin-bootstrap)', email))
     r = _quiet(
         ["aws", "cognito-idp", "admin-get-user", "--user-pool-id", pool,
          "--username", email, "--region", region])
@@ -896,9 +843,7 @@ def onboard_admin(cfg: GatewayConfig, repo_root: Path, outs: dict,
             # 조회 자체가 실패(throttle/권한)한 것을 없음으로 오인해 create 를
             # 치면 UsernameExists 로 진짜 원인이 가려진다 — 실패를 그대로 표면.
             raise SystemExit(
-                f"cognito-idp admin-get-user 실패 — "
-                f"{(r.stderr or '').strip()[:200]}\n"
-                "일시적 오류일 수 있습니다 — 재시도하세요")
+                tr('cognito-idp admin-get-user 실패 — {0}\n일시적 오류일 수 있습니다 — 재시도하세요', 'cognito-idp admin-get-user failed — {0}\nThis may be a temporary error — please retry', (r.stderr or '').strip()[:200]))
         temp_pw = secrets.token_urlsafe(16) + "Aa1!"
         _aws_json_file(["cognito-idp", "admin-create-user"], region, {
             "UserPoolId": pool, "Username": email,
@@ -907,25 +852,21 @@ def onboard_admin(cfg: GatewayConfig, repo_root: Path, outs: dict,
                 {"Name": "email_verified", "Value": "true"}],
             "TemporaryPassword": temp_pw,
             "MessageAction": "SUPPRESS"})
-        notes.append(f"cognito 사용자 생성: {email} — 임시 비밀번호(1회 표시, "
-                     f"첫 로그인 시 변경 강제): {temp_pw}")
+        notes.append(tr('cognito 사용자 생성: {0} — 임시 비밀번호(1회 표시, 첫 로그인 시 변경 강제): {1}', 'Create cognito user: {0} — Temporary password (shown once, forced to change on first login): {1}', email, temp_pw))
     else:
-        notes.append(f"cognito 사용자 {email} — 이미 존재 (생성 생략)")
+        notes.append(tr('cognito 사용자 {0} — 이미 존재 (생성 생략)', 'cognito user {0} — already exists (skip creation)', email))
     teams = _cognito_team_groups(pool, region)
     if not teams:
-        notes.append("⚠ 팀 그룹(Claude_*)이 풀에 없습니다 — 팀 그룹 소속이 없으면 "
-                     "이 관리자도 VK 발급 시 403 이 납니다. infra.cognito_groups/"
-                     "env tfvars 에 팀 그룹을 선언했는지 확인하세요")
+        notes.append(tr('⚠ 팀 그룹(Claude_*)이 풀에 없습니다 — 팀 그룹 소속이 없으면 이 관리자도 VK 발급 시 403 이 납니다. infra.cognito_groups/env tfvars 에 팀 그룹을 선언했는지 확인하세요', '⚠ Team group (Claude_*) is not in the pool — If there is no team group membership, this admin will also receive a 403 when issuing a VK. Make sure you declare team groups in infra.cognito_groups/env tfvars'))
     for group in ("ClaudeAdmin", *teams):
         gr = _quiet(
             ["aws", "cognito-idp", "admin-add-user-to-group", "--user-pool-id",
              pool, "--username", email, "--group-name", group,
              "--region", region])
         if gr.returncode == 0:
-            notes.append(f"cognito 그룹 배정: {email} → {group}")
+            notes.append(tr('cognito 그룹 배정: {0} → {1}', 'cognito group assignment: {0} → {1}', email, group))
         else:
-            notes.append(f"⚠ {group} 그룹 배정 실패 — 그룹이 풀에 있는지 확인 "
-                         f"({(gr.stderr or '').strip()[:120]})")
+            notes.append(tr('⚠ {0} 그룹 배정 실패 — 그룹이 풀에 있는지 확인 ({1})', '⚠ {0} Group assignment failed — check if group is in pool ({1})', group, (gr.stderr or '').strip()[:120]))
     return notes
 
 
@@ -962,9 +903,7 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
         from questionary import Choice
     except ImportError:
         raise SystemExit(
-            "questionary 가 없습니다 — `pip install -r "
-            "docs/NDS/deploy/requirements.txt` 또는 docs/NDS/.venv 생성 후 "
-            "사용하십시오.")
+            tr('questionary 가 없습니다 — `pip install -r docs/NDS/deploy/requirements.txt` 또는 docs/NDS/.venv 생성 후 사용하십시오.', 'There is no questionary — use `pip install -r docs/NDS/deploy/requirements.txt` or after creating docs/NDS/.venv.'))
 
     def ask(*a, **k):
         v = questionary.text(*a, **k).ask()
@@ -976,7 +915,7 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
 
     # ── ① terraform state 백엔드
     def_bucket, def_table = default_tfstate_names(cfg, eks=eks)
-    print("\n■ 1/4 — terraform state 백엔드 (S3 bucket + DynamoDB lock table)")
+    print(tr('\n■ 1/4 — terraform state 백엔드 (S3 bucket + DynamoDB lock table)', '■ 1/4 — terraform state backend (S3 bucket + DynamoDB lock table)'))
     bucket = ask("  TFSTATE_BUCKET", default=def_bucket)
     if bucket is None:
         return None
@@ -986,29 +925,29 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
     out["tfstate"] = (bucket.strip() or def_bucket, table.strip() or def_table)
 
     # ── ② 가용영역 (DB/ElastiCache subnet group 요건 — 2개 이상)
-    print("\n■ 2/4 — 가용영역 (subnet cidr 은 개수에 맞춰 자동 생성)")
+    print(tr('\n■ 2/4 — 가용영역 (subnet cidr 은 개수에 맞춰 자동 생성)', '■ 2/4 — Availability zone (subnet cidr is automatically created according to the number)'))
     try:
         azs = list_azs(cfg.aws.region)
     except SystemExit:
         azs = []
-        print("  ⚠ AZ 목록 조회 실패 — 리전/권한 확인 후 수동 입력으로 진행")
+        print(tr('  ⚠ AZ 목록 조회 실패 — 리전/권한 확인 후 수동 입력으로 진행', '⚠ Failed to check AZ list — Check region/permissions and proceed with manual entry'))
     checked = [z for z in cfg.infra.azs if z in azs]
     if azs:
         pick = questionary.checkbox(
-            f"  배포할 AZ (최소 2, 현재 {cfg.aws.region})",
+            tr('  배포할 AZ (최소 2, 현재 {0})', 'AZ to deploy to (minimum 2, currently {0})', cfg.aws.region),
             choices=[Choice(z, checked=z in checked) for z in azs]).ask()
         if pick is None:
             return None
         while len(pick) < 2:
-            print("  ⚠ DB/ElastiCache subnet group 요건상 AZ 는 2개 이상입니다")
+            print(tr('  ⚠ DB/ElastiCache subnet group 요건상 AZ 는 2개 이상입니다', '⚠ DB/ElastiCache subnet group requirements require 2 or more AZs.'))
             pick = questionary.checkbox(
-                "  배포할 AZ (최소 2)",
+                tr('  배포할 AZ (최소 2)', 'AZs to deploy to (minimum 2)'),
                 choices=[Choice(z, checked=z in pick) for z in azs]).ask()
             if pick is None:
                 return None
         out["infra"]["azs"] = sorted(pick)
     else:
-        raw = ask("  AZ 목록 (쉼표 구분, 예: ap-northeast-2a,ap-northeast-2c)",
+        raw = ask(tr("  AZ 목록 (쉼표 구분, 예: ap-northeast-2a,ap-northeast-2c)", "  AZ list (comma-separated, e.g. ap-northeast-2a,ap-northeast-2c)"),
                   default=",".join(cfg.infra.azs))
         if raw is None:
             return None
@@ -1017,29 +956,23 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
             # 아무것도 기록하지 않는다 — 실제로 쓰이는 값은 env terraform.tfvars
             # 나 variables.tf 의 기본 azs(ap-northeast-2a/c 핀)라 "리전 처음 두
             # AZ" 가 아니다. 다른 리전 배포면 scaffold 후 직접 고쳐야 한다.
-            print("  ⚠ AZ 2개 미만 — azs 를 기록하지 않습니다. env tfvars/"
-                  "variables.tf 기본값(ap-northeast-2a/c)이 그대로 쓰입니다 — "
-                  f"{cfg.aws.region} 가 아니라면 scaffold 후 azs 를 수정하세요")
+            print(tr('  ⚠ AZ 2개 미만 — azs 를 기록하지 않습니다. env tfvars/variables.tf 기본값(ap-northeast-2a/c)이 그대로 쓰입니다 — {0} 가 아니라면 scaffold 후 azs 를 수정하세요', '⚠ Less than 2 AZs — Do not log azs. env tfvars/variables.tf The default value (ap-northeast-2a/c) is used — if it is not {0}, modify azs after scaffold', cfg.aws.region))
         else:
             out["infra"]["azs"] = pick
 
     # ── ③ Cognito — hosted-ui domain suffix + user groups
-    print("\n■ 3/4 — Cognito (로그인 도메인 + 팀 그룹)")
+    print(tr('\n■ 3/4 — Cognito (로그인 도메인 + 팀 그룹)', '■ 3/4 — Cognito (login domain + team group)'))
     acct = cfg.aws.account_id or account_id(cfg.aws.region)
-    suffix = ask("  cognito domain suffix "
-                 f"(최종 도메인: llm-gateway-{cfg.env}-<suffix>.auth."
-                 f"{cfg.aws.region}.amazoncognito.com)",
+    suffix = ask(tr("  cognito domain suffix (최종 도메인: llm-gateway-{0}-<suffix>.auth.{1}.amazoncognito.com)", "  Cognito domain suffix (final domain: llm-gateway-{0}-<suffix>.auth.{1}.amazoncognito.com)", cfg.env, cfg.aws.region),
                  default=cfg.infra.cognito_domain_suffix
                  or default_cognito_suffix(cfg.aws.region, acct))
     if suffix is None:
         return None
     out["infra"]["cognito_domain_suffix"] = suffix.strip()
-    print("  사용자 그룹 — 규칙: 'Claude_<team>' 또는 'Claude_<dept>_<team>'.\n"
-          "  'Claude_' 접두는 자동 보장, ClaudeAdmin 은 항상 자동 포함.\n"
-          "  빈 입력으로 종료.")
+    print(tr("  사용자 그룹 — 규칙: 'Claude_<team>' 또는 'Claude_<dept>_<team>'.\n  'Claude_' 접두는 자동 보장, ClaudeAdmin 은 항상 자동 포함.\n  빈 입력으로 종료.", "User group — Rule: 'Claude_<team>' or 'Claude_<dept>_<team>'.\n  The 'Claude_' prefix is \u200b\u200bautomatically guaranteed, and ClaudeAdmin is always automatically included.\n  Exit with empty input."))
     groups: list[str] = list(cfg.infra.cognito_groups)
     while True:
-        g = questionary.text("  그룹 추가 (예: AI-Platform_DevOps)",
+        g = questionary.text(tr('  그룹 추가 (예: AI-Platform_DevOps)', 'Add group (e.g. AI-Platform_DevOps)'),
                              default="").ask()
         if g is None:
             return None
@@ -1048,35 +981,33 @@ def wizard_infra(cfg: GatewayConfig, *, eks: bool) -> dict | None:
             break
         if g != "ClaudeAdmin" and not g.startswith("Claude_"):
             g = "Claude_" + g
-            print(f"    → '{g}' (Claude_ 접두 자동 부여)")
+            print(tr("    → '{0}' (Claude_ 접두 자동 부여)", "→ '{0}' (Claude_ prefix automatically assigned)", g))
         if g not in groups:
             groups.append(g)
     if groups:
         out["infra"]["cognito_groups"] = groups
 
     # ── ④ bedrock 허용 모델 + web-search
-    print("\n■ 4/4 — Bedrock 허용 모델 + Web Search")
-    default_desc = ("모듈 최신 기본" if eks else "models_profile 매핑")
+    print(tr('\n■ 4/4 — Bedrock 허용 모델 + Web Search', '■ 4/4 — Bedrock Accepted Model + Web Search'))
+    default_desc = (tr("모듈 최신 기본", "latest module defaults") if eks else tr("models_profile 매핑", "models_profile mapping"))
     mode = questionary.select(
         "  bedrock_allowed_model_arns",
         choices=[
-            Choice(f"기본값 사용 — {default_desc} "
-                   "(Claude 4/5 + GPT-5.6, profile+FM 양쪽. 권장)", "default"),
-            Choice("직접 입력 — 쉼표 구분 ARN 패턴 목록", "custom"),
+            Choice(tr('기본값 사용 — {0} (Claude 4/5 + GPT-5.6, profile+FM 양쪽. 권장)', 'Use default — {0} (Claude 4/5 + GPT-5.6, both profile+FM. Recommended)', default_desc), "default"),
+            Choice(tr('직접 입력 — 쉼표 구분 ARN 패턴 목록', 'Enter directly — comma-separated list of ARN patterns'), "custom"),
         ], default="default").ask()
     if mode is None:
         return None
     if mode == "custom":
-        raw = ask("  ARN 패턴 목록 (쉼표 구분)",
+        raw = ask(tr("  ARN 패턴 목록 (쉼표 구분)", "  ARN pattern list (comma-separated)"),
                   default=",".join(cfg.infra.bedrock_allowed_model_arns))
         if raw is None:
             return None
         arns = [a.strip() for a in raw.split(",") if a.strip()]
         if arns:
             out["infra"]["bedrock_allowed_model_arns"] = arns
-    ws = questionary.confirm(
-        "  server-side Web Search 사용 (AgentCore Gateway — apply 시 자동 "
-        "프로비저닝, 실패 시 graceful-off)", default=cfg.features.web_search).ask()
+    ws = bilingual_confirm(questionary,
+        tr('  server-side Web Search 사용 (AgentCore Gateway — apply 시 자동 프로비저닝, 실패 시 graceful-off)', 'Use server-side Web Search (AgentCore Gateway — automatic provisioning on apply, graceful-off on failure)'), default=cfg.features.web_search).ask()
     if ws is None:
         return None
     out["web_search"] = ws
@@ -1126,8 +1057,7 @@ def persist_bootstrap_answers(config_path: Path, answers: dict) -> bool:
         except _schema.SchemaError:
             pass  # 원본도 이미 무효 — 답변 탓이 아니니 저장 진행
         else:
-            print(f"⚠ wizard 답변이 스키마 검증을 통과하지 못해 gateway.yaml 에 "
-                  f"저장하지 않습니다 (배포는 기본값으로 계속 진행):\n{exc}",
+            print(tr('⚠ wizard 답변이 스키마 검증을 통과하지 못해 gateway.yaml 에 저장하지 않습니다 (배포는 기본값으로 계속 진행):\n{0}', '⚠ The wizard answer does not pass schema validation and will not be saved to gateway.yaml (deployment continues with defaults):\n{0}', exc),
                   file=sys.stderr)
             return False
     # oidc.client_secret 을 담을 수 있는 파일 — umask 기본(0644) tmp 를
