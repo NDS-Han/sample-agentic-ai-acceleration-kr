@@ -613,3 +613,135 @@ def _schema_key_set() -> frozenset[str]:
 
 def test_schema_key_set_is_byte_identical_to_base_inventory():
     assert _schema_key_set() == _BASE_SCHEMA_KEYS
+
+
+# --- capture 생성물 동일성 (MED-1) ------------------------------------------------
+# capture notes 는 화면과 gateway.captured-*.yaml 양쪽에 들어간다. 노트 안에
+# 번역된 값(CaptureError 메시지, tr("읽지 못함","unread"))이 포맷 인자로 끼어도
+# 파일에 쓰이는 주석은 --en 여부와 무관하게 바이트 동일해야 한다.
+
+_ECS_OUTPUTS = {
+    "ecs_cluster_name": "llm-gateway-acme",
+    "admin_ui_url": "",
+    "https_enabled": False,
+    "service_names": {"admin-api": "admin-api", "gateway-proxy": "gw"},
+    "db_endpoint": "acme.cluster-xyz.rds.amazonaws.com",
+    "redis_endpoint": "acme.cache.amazonaws.com",
+}
+
+
+def _fresh_registry(monkeypatch, lang: str) -> None:
+    from deploy import i18n
+
+    # 이전 테스트가 남긴 한↔영 쌍에 기대지 않는다 — 한 번의 CLI 실행과 같은 조건
+    monkeypatch.setattr(i18n, "_EN_TO_KO", {})
+    monkeypatch.setattr(i18n, "_KO_TO_EN", {})
+    i18n.set_language(lang)
+
+
+def _fake_ecs_denied(monkeypatch) -> None:
+    """terraform output 은 성공, 모든 aws 호출은 AccessDenied — 실제 _aws_json 이
+    번역된 CaptureError 를 올리고 notes 가 그 메시지를 인자로 포함한다."""
+    import json
+    from deploy import capture
+
+    def fake_sp(argv, *, cwd=None, timeout=60, tool=""):
+        if argv[:2] == ["terraform", "output"]:
+            body = json.dumps({k: {"value": v} for k, v in _ECS_OUTPUTS.items()})
+            return subprocess.CompletedProcess(argv, 0, body, "")
+        return subprocess.CompletedProcess(argv, 255, "", "AccessDenied: not authorized")
+
+    monkeypatch.setattr(capture, "_sp", fake_sp)
+
+
+def _capture_yaml_bytes(tmp_path: Path, name: str, doc: dict, notes: list[str]) -> bytes:
+    from deploy import cli
+
+    out = tmp_path / f"{name}.yaml"
+    cli._captured_to_yaml(out, doc, notes)
+    return out.read_bytes()
+
+
+def _run_capture(kind: str, tmp_path: Path, monkeypatch, lang: str):
+    from deploy import capture
+    from deploy.tests import test_capture as tc
+
+    _fresh_registry(monkeypatch, lang)
+    try:
+        if kind == "ecs-denied":
+            _fake_ecs_denied(monkeypatch)
+            env_dir = tmp_path / "env"
+            env_dir.mkdir(exist_ok=True)
+            doc, notes = capture.capture_ecs(env_dir, "ap-northeast-2", set())
+        elif kind == "eks":
+            tc._fake_eks(monkeypatch)
+            doc, notes = capture.capture_eks(unknown=set())
+        else:
+            gen = tmp_path / "gen" / "acme"
+            gen.mkdir(parents=True, exist_ok=True)
+            (gen / "docker-compose.yml").write_text(
+                "name: llm-gateway-acme\nservices: {}\n", encoding="utf-8")
+            doc, notes = capture.capture_compose(gen, set())
+        return doc, notes, _capture_yaml_bytes(tmp_path, f"{kind}-{lang}", doc, notes)
+    finally:
+        from deploy import i18n
+        i18n.set_language("ko")
+
+
+@pytest.mark.parametrize("kind", ("ecs-denied", "eks", "compose"))
+def test_capture_yaml_is_byte_identical_in_english(tmp_path, monkeypatch, kind):
+    ko_doc, ko_notes, ko_bytes = _run_capture(kind, tmp_path, monkeypatch, "ko")
+    en_doc, en_notes, en_bytes = _run_capture(kind, tmp_path, monkeypatch, "en")
+    assert en_doc == ko_doc
+    assert len(en_notes) == len(ko_notes)
+    assert en_bytes == ko_bytes
+    # 영어 모드가 실제로 켜졌는지 — 화면용 notes 는 영어여야 한다
+    assert not any(HANGUL.search(n) for n in en_notes)
+
+
+def test_capture_yaml_nested_error_and_unread_notes_stay_korean(tmp_path, monkeypatch):
+    _, ko_notes, ko_bytes = _run_capture("ecs-denied", tmp_path, monkeypatch, "ko")
+    _, en_notes, en_bytes = _run_capture("ecs-denied", tmp_path, monkeypatch, "en")
+    text = ko_bytes.decode("utf-8")
+    # 중첩 CaptureError(capture.py admin-api/서비스 상태 노트)와 tier 신호 없음
+    assert "admin-api task def 조회 실패 — env 기반 항목은 추정입니다: aws ecs describe-services 실패: AccessDenied" in text
+    assert "서비스 상태 조회 실패" in text
+    assert "추론 근거: gateway task 1개, 읽지 못함." in text
+    assert any("aws ecs describe-services failed: AccessDenied" in n for n in en_notes)
+    assert any("unread" in n for n in en_notes)
+    assert en_bytes == ko_bytes
+
+
+def test_cli_capture_file_is_byte_identical_in_english(tmp_path, monkeypatch, capsys):
+    """cmd_capture 전체 경로 — dropped-key 노트(포맷 인자로 키 목록)까지 포함."""
+    from deploy import cli
+
+    existing = _ecs_doc()
+    existing["env"] = "acme"
+    existing["features"] = {"notifications": {"provider": "mock"},
+                            "alerting": {"enabled": True, "emails": ["ops@x.io"]}}
+    cfg_path = _write_config(tmp_path / "gateway.yaml", existing)
+    env_dir = tmp_path / "env"
+    env_dir.mkdir()
+    monkeypatch.setattr(cli, "GEN_ROOT", tmp_path / "gen")
+
+    def run(lang: str) -> tuple[int, bytes, str]:
+        _fresh_registry(monkeypatch, "ko")
+        _fake_ecs_denied(monkeypatch)
+        out = tmp_path / f"captured-{lang}.yaml"
+        argv = ["doctor", "--capture", "--target", "ecs", "--env-dir", str(env_dir),
+                "--region", "ap-northeast-2", "--config", str(cfg_path), "--out", str(out)]
+        try:
+            rc = cli.main((["--en"] if lang == "en" else []) + argv)
+        finally:
+            from deploy import i18n
+            i18n.set_language("ko")
+        captured = capsys.readouterr()
+        return rc, out.read_bytes(), captured.out + captured.err
+
+    ko_rc, ko_bytes, _ = run("ko")
+    en_rc, en_bytes, en_screen = run("en")
+    assert ko_rc == en_rc == 0
+    assert "채택(cp)하면 삭제되는 yaml 전용 키" in ko_bytes.decode("utf-8")
+    assert "yaml-only keys that adopting (cp) would delete" in en_screen
+    assert en_bytes == ko_bytes

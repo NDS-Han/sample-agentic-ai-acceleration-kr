@@ -40,12 +40,40 @@ def tr(ko: str, en: str, *fmt_args, **fmt_kwargs) -> str:
     if fmt_args or fmt_kwargs:
         ko_text = ko.format(*fmt_args, **fmt_kwargs)
         en_text = en.format(*fmt_args, **fmt_kwargs)
+        # 생성물용 한국어 원문은 인자까지 한국어여야 한다 — 영어 모드에서
+        # 번역된 문자열(CaptureError 메시지, tr() 결과)이 인자로 들어오면
+        # 그 인자도 한국어 원문으로 되돌려 등록한다. 반환값(화면)은 그대로.
+        canon_args = tuple(_canonical_arg(a) for a in fmt_args)
+        canon_kwargs = {k: _canonical_arg(v) for k, v in fmt_kwargs.items()}
+        if (any(c is not a for c, a in zip(canon_args, fmt_args))
+                or any(canon_kwargs[k] is not v for k, v in fmt_kwargs.items())):
+            ko_canon = ko.format(*canon_args, **canon_kwargs)
+        else:
+            ko_canon = ko_text
     else:
         ko_text, en_text = ko, en
+        ko_canon = ko_text
     if ko_text != en_text:
         _KO_TO_EN.setdefault(ko_text, en_text)
-        _EN_TO_KO.setdefault(en_text, ko_text)
+    if ko_canon != en_text:
+        _KO_TO_EN.setdefault(ko_canon, en_text)
+        _EN_TO_KO.setdefault(en_text, ko_canon)
     return en_text if _LANG == "en" else ko_text
+
+
+def _canonical_arg(value):
+    """포맷 인자 중 등록된 영어 번역문을 한국어 원문으로 바꾼다.
+
+    예외 객체는 ``{0}`` 이 ``str(e)`` 로 포맷되므로 메시지가 등록된
+    영어 문자열일 때만 한국어 문자열로 바꾼다. 그 외 값은 그대로 둔다.
+    """
+    if isinstance(value, str):
+        return _EN_TO_KO.get(value, value)
+    if isinstance(value, BaseException):
+        ko = _EN_TO_KO.get(str(value))
+        if ko is not None:
+            return ko
+    return value
 
 
 def english_enabled() -> bool:

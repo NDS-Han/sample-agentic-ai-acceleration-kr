@@ -1865,7 +1865,7 @@ def cmd_capture(args) -> int:
             dropped = capture.dropped_keys(diffs, doc, unknown)
             if dropped:
                 notes.append(
-                    tr('⚠ 채택(cp)하면 삭제되는 yaml 전용 키 — 캡처가 라이브에서 못 읽습니다. cp 전 이 파일에 복원하거나 --interactive 로 병합 채택하세요: ', '⚠ yaml-only keys that adopting (cp) would delete — capture cannot read them from the live deployment. Restore them in this file before cp, or merge with --interactive: ') + ", ".join(k for k, _ in dropped))
+                    tr('⚠ 채택(cp)하면 삭제되는 yaml 전용 키 — 캡처가 라이브에서 못 읽습니다. cp 전 이 파일에 복원하거나 --interactive 로 병합 채택하세요: {0}', '⚠ yaml-only keys that adopting (cp) would delete — capture cannot read them from the live deployment. Restore them in this file before cp, or merge with --interactive: {0}', ", ".join(k for k, _ in dropped)))
 
         # env 는 helm global.environment 등 라이브 자유 입력값 — 경로 구분자·
         # traversal 이 들어가면 파일명이 깨진다. 스키마 env 형식만 파일명에 쓴다
