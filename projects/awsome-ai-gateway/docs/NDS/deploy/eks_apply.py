@@ -47,7 +47,7 @@ def _run(argv: list[str], *, cwd: Path | None = None, capture: bool = False) -> 
 def load_meta(gen_dir: Path, repo_root: Path | None = None) -> dict:
     p = gen_dir / "deploy.yaml"
     if not p.exists():
-        raise SystemExit(tr('{0} 없음 — 먼저 `deploy render` 를 실행하십시오', '{0} None — run `deploy render` first', p))
+        raise SystemExit(tr('{0} 없음 — 먼저 `deploy render` 를 실행하십시오', '{0} is missing — run `deploy render` first', p))
     meta = yaml.safe_load(p.read_text()) or {}
     if not isinstance(meta, dict):
         raise SystemExit(tr('{0} 가 매핑 문서가 아닙니다 — `deploy render` 로 재생성하십시오', '{0} is not a mapping document — recreate it with `deploy render`', p))
@@ -1907,7 +1907,7 @@ def _check_env_dir_declared(cfg: GatewayConfig, env_dir: Path | None,
     if declared and declared != cfg.env:
         msg = tr("{0} 의 environment 선언은 '{1}' 입니다 — yaml env '{2}' 와 다른 state 라 관리 대상이 아닙니다. deploy.tf_env_dir 지정을 확인하세요", "{0} declares environment '{1}' — its state belongs to a different env than yaml env '{2}'. Check deploy.tf_env_dir", env_dir, declared, cfg.env)
         if hard:
-            raise SystemExit(msg + tr(' — managed terraform 적용을 거부합니다', ' — Managed terraform refuses to apply'))
+            raise SystemExit(msg + tr(' — managed terraform 적용을 거부합니다', ' — refusing to apply managed terraform'))
         print(f"⚠ {msg}", file=sys.stderr)
     elif not declared:
         # 이름-일치 통과는 관례 루트(environments/) 아래 디렉토리에만 인정한다 —
@@ -2078,7 +2078,7 @@ def plan(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "") 
         p = _managed_infra_plan(cfg, gen_dir, repo_root / meta["env_dir"],
                                 context)
         if p is not None and p.returncode == 2:
-            print(tr('ⓘ managed 인프라 overlay 와 live 가 어긋납니다 — apply 시 검증된 plan 으로 수렴합니다({0})', 'ⓘ Managed infrastructure overlay and live are mismatched — converges to verified plan when applied ({0})', ' '.join(_infra_targets(cfg))),
+            print(tr('ⓘ managed 인프라 overlay 와 live 가 어긋납니다 — apply 시 검증된 plan 으로 수렴합니다({0})', 'ⓘ managed infrastructure overlay differs from live — apply will converge it to the verified plan ({0})', ' '.join(_infra_targets(cfg))),
                   file=sys.stderr)
             print(p.stdout)
         elif p is not None and p.returncode != 0:
@@ -2105,7 +2105,7 @@ def plan(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "") 
         st = pricinglambda.status(
             cfg.aws.region, cfg.env,
             (outs.get("admin_api_role_arn") or "").rsplit("/", 1)[-1])
-        print(tr('ⓘ pricing_lambda: function={0} role={1} invoke={2} — apply 시 없는 것만 보장합니다', 'ⓘ pricing_lambda: function={0} role={1} invoke={2} — only guarantees that it is not present when applying', pricinglambda.display_status(st['function']), pricinglambda.display_status(st['role']), pricinglambda.display_status(st['invoke'])),
+        print(tr('ⓘ pricing_lambda: function={0} role={1} invoke={2} — apply 시 없는 것만 보장합니다', 'ⓘ pricing_lambda: function={0} role={1} invoke={2} — apply ensures only missing resources', pricinglambda.display_status(st['function']), pricinglambda.display_status(st['role']), pricinglambda.display_status(st['invoke'])),
               file=sys.stderr)
     _warn_missing_ecr_tags(
         cfg, cfg.aws.region,
@@ -2353,7 +2353,7 @@ def apply(cfg: GatewayConfig, gen_dir: Path, repo_root: Path, context: str = "")
         if ("pricinglambda" in _pending_teardown(gen_dir)
                 or _live_deploy_env(meta, "admin-api",
                                     "LITELLM_PRICING_LAMBDA", context)):
-            print(tr('ⓘ pricing_lambda off — 이전 apply 가 만든 Lambda/role 과 admin-api invoke 정책을 정리합니다', 'ⓘ pricing_lambda off — Organize Lambda/role and admin-api invoke policies created by previous apply'), file=sys.stderr)
+            print(tr('ⓘ pricing_lambda off — 이전 apply 가 만든 Lambda/role 과 admin-api invoke 정책을 정리합니다', 'ⓘ pricing_lambda off — cleaning up the Lambda/role and admin-api invoke policy created by a previous apply'), file=sys.stderr)
             ok = pricinglambda.teardown(
                 cfg, admin_role_arn=outs.get("admin_api_role_arn", ""))
             _mark_pending(gen_dir, "pricinglambda", not ok)

@@ -299,7 +299,7 @@ def scaffold_eks_env(cfg: GatewayConfig, repo_root: Path, region: str) -> Path:
                    if not (target / f).exists()]
         if not missing:
             return target
-        print(tr('⚠ {0} 이 부분 생성 상태입니다(없음: {1}) — scaffold 를 이어서 완성합니다', '⚠ {0} This part is in the creation state (none: {1}) — The scaffold is completed by continuing.', target, missing), file=sys.stderr)
+        print(tr('⚠ {0} 이 부분 생성 상태입니다(없음: {1}) — scaffold 를 이어서 완성합니다', '⚠ {0} is partially created (missing: {1}) — continuing the scaffold to complete it.', target, missing), file=sys.stderr)
     template = repo_root / "deployment/terraform/environments" / ENV_TEMPLATE
     if not template.is_dir():
         raise SystemExit(tr('env 템플릿 {0} 이 없습니다 — deploy.tf_env_dir 로 기존 env 를 지정하십시오', 'There is no env template {0} — specify an existing env with deploy.tf_env_dir', template))
@@ -371,7 +371,7 @@ def scaffold_eks_env(cfg: GatewayConfig, repo_root: Path, region: str) -> Path:
         (target / "terraform.tfvars").write_text(scaffolded)
     else:
         # 부분 복구 — 기존 tfvars(사람 검토본)는 절대 덮어쓰지 않는다
-        print(tr('ⓘ 기존 terraform.tfvars 는 보존하고 tf 파일만 보강했습니다', 'ⓘ The existing terraform.tfvars was preserved and only the tf file was strengthened.'),
+        print(tr('ⓘ 기존 terraform.tfvars 는 보존하고 tf 파일만 보강했습니다', 'ⓘ Existing terraform.tfvars was preserved; only the tf files were augmented.'),
               file=sys.stderr)
     print(tr('ⓘ terraform env 를 새로 만들었습니다: {0}\n  terraform.tfvars 의 주석 표시된 항목(cluster 버전·cognito_groups·tags)을 검토하세요 — 계속 진행하려면 bootstrap 을 다시 실행합니다.', 'ⓘ Created a new terraform env: {0}\n  Review the commented entries in terraform.tfvars (cluster version·cognito_groups·tags) — run bootstrap again to proceed.', target),
           file=sys.stderr)
@@ -565,7 +565,7 @@ def env_apply(env_dir_path: Path, gen_dir: Path,
         raise SystemExit(tr('terraform plan 비정상 종료(rc={0}) — 재시도하세요', 'terraform plan abnormal termination (rc={0}) — Please retry', pr.returncode))
     try:
         if pr.returncode == 0:
-            print(tr('ⓘ terraform plan: 변경 없음 — env 인프라가 이미 선언 상태입니다 (재실행 안전 경로)', 'ⓘ terraform plan: No change — env infrastructure is already declared (redo safe path)'), file=sys.stderr)
+            print(tr('ⓘ terraform plan: 변경 없음 — env 인프라가 이미 선언 상태입니다 (재실행 안전 경로)', 'ⓘ terraform plan: no changes — the env infrastructure already matches the declaration (safe to re-run)'), file=sys.stderr)
             return eks_apply.tf_outputs(env_dir_path)
         # rc==2 — 변경 있음. 방금 출력된 그 plan 그대로 적용 (saved plan 은
         # 승인 프롬프트가 없다 — 승인은 위 _confirm_apply 에서 이미 받음)
@@ -785,7 +785,7 @@ def update_kubeconfig(outs: dict, region: str, context: str = "") -> None:
     정합시킨다."""
     cluster = str(outs.get("cluster_name") or "")
     if not cluster:
-        print(tr('ⓘ terraform output cluster_name 없음 — kubeconfig 갱신 생략 (기존 kubeconfig 에 의존합니다)', 'ⓘ terraform output cluster_name None — Skip kubeconfig update (depends on existing kubeconfig)'), file=sys.stderr)
+        print(tr('ⓘ terraform output cluster_name 없음 — kubeconfig 갱신 생략 (기존 kubeconfig 에 의존합니다)', 'ⓘ terraform output cluster_name is missing — skipping kubeconfig update (using the existing kubeconfig)'), file=sys.stderr)
         return
     argv = ["aws", "eks", "update-kubeconfig", "--region", region,
             "--name", cluster]

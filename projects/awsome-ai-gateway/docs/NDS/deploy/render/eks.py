@@ -446,19 +446,19 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
                 note += tr(" 미선언 키는 파생 호스트로 채워집니다: {0}", " Undeclared keys are filled with derived hosts: {0}", ', '.join(fallbacks))
             notes.append(note)
         else:
-            notes.append(tr('ingress host 를 gateway./admin./admin-api.{0} 네이밍으로 씁니다 — 기존 host(gateway-dev.* 등)와 다르면 URL 이 바뀌므로 클라이언트 재안내가 필요합니다.', 'Use the ingress host name gateway./admin./admin-api.{0} — If it is different from the existing host (gateway-dev.*, etc.), the URL will change and the client will need to be re-guided.', cfg.domain.name))
+            notes.append(tr('ingress host 를 gateway./admin./admin-api.{0} 네이밍으로 씁니다 — 기존 host(gateway-dev.* 등)와 다르면 URL 이 바뀌므로 클라이언트 재안내가 필요합니다.', 'Using ingress host names gateway./admin./admin-api.{0} — if they differ from the existing hosts (gateway-dev.*, etc.), URLs change and clients must be notified.', cfg.domain.name))
     if not cfg.domain.name and cfg.domain.mode != "none":
-        notes.append(tr('domain.name 이 없어 ingress host 는 기존 values 를 유지합니다.', 'Since there is no domain.name, the ingress host maintains its existing values.'))
+        notes.append(tr('domain.name 이 없어 ingress host 는 기존 values 를 유지합니다.', 'domain.name is empty, so ingress hosts keep their existing values.'))
     if not cfg.aws.allowed_roles:
         notes.append(tr('aws.allowed_roles 가 비어 있습니다 — ALLOWED_IAM_ROLES 를 주입하지 않아 CLI(STS) VK 발급이 전부 403 거부됩니다 (fail-closed). gateway-cli 로그인이 필요하면 aws.allowed_roles 를 선언하세요.', 'aws.allowed_roles is empty — ALLOWED_IAM_ROLES is not injected, so all CLI(STS) VK issuances are 403 denied (fail-closed). If gateway-cli login is required, declare aws.allowed_roles.'))
     if cfg.features.notifications.provider == "internal_api":
         notes.append(tr('notifications.provider=internal_api — internalApi.url 에 {0} 를 렌더했습니다.', 'notifications.provider=internal_api — Rendered {0} in internalApi.url.', cfg.features.notifications.internal_api_url))
     if cfg.network.admin_internal:
-        notes.append(tr('admin_internal: admin-ui/admin-api Ingress 만 scheme=internal 로 내립니다 — S2S VPN 등 관리자망→VPC 경로가 선행돼야 합니다.', 'admin_internal: Only admin-ui/admin-api Ingress is set to scheme=internal — The admin network → VPC route, such as S2S VPN, must be preceded.'))
+        notes.append(tr('admin_internal: admin-ui/admin-api Ingress 만 scheme=internal 로 내립니다 — S2S VPN 등 관리자망→VPC 경로가 선행돼야 합니다.', 'admin_internal: only the admin-ui/admin-api Ingresses are set to scheme=internal — an admin network → VPC route such as S2S VPN must exist first.'))
     if cfg.features.web_search:
-        notes.append(tr('web_search: apply 시 AgentCore Gateway(us-east-1)를 멱등 프로비저닝하고 AGENTCORE_GATEWAY_URL 을 --set 합니다 — boto3 와 us-east-1 agentcore/IAM 권한이 필요합니다.', 'When web_search: apply, provision an AgentCore Gateway (us-east-1) idempotently and --set AGENTCORE_GATEWAY_URL — requires boto3 and us-east-1 agentcore/IAM permissions.'))
+        notes.append(tr('web_search: apply 시 AgentCore Gateway(us-east-1)를 멱등 프로비저닝하고 AGENTCORE_GATEWAY_URL 을 --set 합니다 — boto3 와 us-east-1 agentcore/IAM 권한이 필요합니다.', 'web_search: apply idempotently provisions an AgentCore Gateway (us-east-1) and passes AGENTCORE_GATEWAY_URL with --set — requires boto3 and us-east-1 agentcore/IAM permissions.'))
     if cfg.oidc.enabled and cfg.features.dev_login:
-        notes.append(tr('dev_login 은 OIDC 배선 중엔 무시됩니다 — admin-api 가 issuer 설정 시 dev. 토큰을 거부합니다(DEV_LOGIN_ENABLED=false 로 수렴).', 'dev_login is ignored during OIDC wiring — when admin-api sets issuer, dev. Reject the token (converges to DEV_LOGIN_ENABLED=false ).'))
+        notes.append(tr('dev_login 은 OIDC 배선 중엔 무시됩니다 — admin-api 가 issuer 설정 시 dev. 토큰을 거부합니다(DEV_LOGIN_ENABLED=false 로 수렴).', 'dev_login is ignored while OIDC is wired — once admin-api has an issuer configured, it rejects dev tokens (DEV_LOGIN_ENABLED converges to false).'))
     if cfg.oidc.enabled and cfg.oidc.client_secret:
         # 차트 adminUi env 범위는 value: 만 렌더하고 secretKeyRef 를 못 만든다 —
         # confidential client 는 템플릿 추가가 필요 (chart values.yaml 주석 §OIDC 참조)

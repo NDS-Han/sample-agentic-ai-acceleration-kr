@@ -75,7 +75,7 @@ def check_compose(cfg: GatewayConfig, out_dir: Path) -> DoctorReport:
     # 1. 산출물 존재
     for name in ("docker-compose.yml", ".env", "Caddyfile"):
         if not (out_dir / name).exists():
-            rep.add("HIGH", "artifacts", tr('{0} 없음 — `deploy render` 먼저 실행', '{0} None — Run `deploy render` first', name))
+            rep.add("HIGH", "artifacts", tr('{0} 없음 — `deploy render` 먼저 실행', '{0} is missing — run `deploy render` first', name))
             return rep
     rep.add("OK", "artifacts", tr('render 산출물 존재', 'render output exists'))
 
@@ -237,7 +237,7 @@ def check_ecs(cfg: GatewayConfig, gen_dir: Path, repo_root: Path) -> DoctorRepor
     # 1. 산출물
     for name in ("terraform.tfvars", "backend.hcl"):
         if not (out_dir / name).exists():
-            rep.add("HIGH", "artifacts", tr('{0} 없음 — `deploy render` 먼저 실행', '{0} None — Run `deploy render` first', name))
+            rep.add("HIGH", "artifacts", tr('{0} 없음 — `deploy render` 먼저 실행', '{0} is missing — run `deploy render` first', name))
             return rep
     rep.add("OK", "artifacts", tr('render 산출물 존재', 'render output exists'))
 
@@ -793,7 +793,7 @@ def check_eks(cfg: GatewayConfig, gen_dir: Path, repo_root: Path,
                     last = ""
             if last == "deployed":
                 rep.add("OK", "migration",
-                        tr('Job 정리됨(hook-succeeded) — 마지막 upgrade deployed', 'Job succeded (hook-succeeded) — last upgrade deployed'))
+                        tr('Job 정리됨(hook-succeeded) — 마지막 upgrade deployed', 'Job cleaned up (hook-succeeded) — last upgrade deployed'))
             elif last:
                 rep.add("HIGH", "migration",
                         tr('Job 없음 + 마지막 release status={0} — migration 실패가 롤백됐을 수 있습니다. `helm history {1} -n {2}` 확인', 'No Job + Last release status={0} — Migration failure may have been rolled back. Check `helm history {1} -n {2}`', last, rel, ns))

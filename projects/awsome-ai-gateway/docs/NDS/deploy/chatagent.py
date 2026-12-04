@@ -192,7 +192,7 @@ def _run(repo_root: Path, sub: str, outs: dict, meta: dict | None = None,
          timeout: int = 1500, region: str = "") -> subprocess.CompletedProcess:
     script = repo_root / PROVISIONER
     if not script.exists():
-        return subprocess.CompletedProcess([], 1, "", tr('{0} 없음', '{0} None', script))
+        return subprocess.CompletedProcess([], 1, "", tr('{0} 없음', '{0} is missing', script))
     try:
         return subprocess.run(
             [sys.executable, str(script), sub],

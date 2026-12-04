@@ -327,7 +327,7 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
             tr('oidc + domain=none: OIDC_REDIRECT_URI 가 비어 있으면 Host/프록시 헤더로 콜백을 구성합니다 — 리버스 프록시/포트포워딩 뒤에서 접속하면 SSO 콜백 origin 이 어긋날 수 있습니다. 외부 HTTPS 프록시 사용 시 gen/<env>/.env 에 OIDC_REDIRECT_URI=https://<외부주소>/api/auth/callback 과 SECURE_COOKIES=true 를 설정하세요.', 'oidc + domain=none: If OIDC_REDIRECT_URI is empty, configure the callback with the Host/Proxy header — the SSO callback origin may be misaligned when connecting from behind a reverse proxy/port forwarding. When using an external HTTPS proxy, set OIDC_REDIRECT_URI=https://<external address>/api/auth/callback and SECURE_COOKIES=true in gen/<env>/.env.'))
     if not cfg.oidc.enabled and not cfg.features.dev_login:
         notes.append(
-            tr('admin 로그인 경로 없음: oidc 비활성 + features.dev_login 미선언 — DEV_LOGIN_ENABLED=false 로 렌더됐습니다. admin-ui 는 뜨지만 로그인할 수 없습니다. 쓰려면 oidc 를 설정하거나 features.dev_login: true 를 선언하세요(무인증 dev 토큰 — 평가용으로만).', "No admin login path: oidc disabled + features.dev_login undeclared — rendered with DEV_LOGIN_ENABLED=false. admin-ui pops up, but I can't log in. To use it, set oidc or declare features.dev_login: true (unauthenticated dev token — for evaluation purposes only)."))
+            tr('admin 로그인 경로 없음: oidc 비활성 + features.dev_login 미선언 — DEV_LOGIN_ENABLED=false 로 렌더됐습니다. admin-ui 는 뜨지만 로그인할 수 없습니다. 쓰려면 oidc 를 설정하거나 features.dev_login: true 를 선언하세요(무인증 dev 토큰 — 평가용으로만).', "No admin login path: OIDC is disabled and features.dev_login is undeclared — rendering DEV_LOGIN_ENABLED=false. admin-ui opens, but login is impossible. Enable OIDC or declare features.dev_login: true (unauthenticated dev token — evaluation only)."))
     if cfg.clients.models_profile == "regional":
         notes.append(tr('models_profile=regional: 시드 alias 는 마이그레이션 관리 — 리전별 프로필 추가는 마이그레이션/관리 UI 에서 진행하십시오.', 'models_profile=regional: Seed alias for migration management — Add regional profiles in the Migration/Management UI.'))
     return notes
@@ -341,7 +341,7 @@ def render(cfg: GatewayConfig, out_dir: Path, repo_root: Path = REPO_ROOT) -> di
     try:
         base = yaml.safe_load(base_path.read_text())
     except FileNotFoundError:
-        raise SystemExit(tr('{0} 없음 — compose 렌더링은 repo 의 기본 docker-compose.yml 이 필요합니다', '{0} None — compose rendering requires the default docker-compose.yml from the repo', base_path))
+        raise SystemExit(tr('{0} 없음 — compose 렌더링은 repo 의 기본 docker-compose.yml 이 필요합니다', '{0} is missing — compose rendering requires the default docker-compose.yml in the repo', base_path))
     except (yaml.YAMLError, UnicodeDecodeError) as exc:
         raise SystemExit(tr('{0} 파싱 실패: {1}', '{0} Parse failure: {1}', base_path, exc))
     if not isinstance(base, dict) or not base.get("services"):

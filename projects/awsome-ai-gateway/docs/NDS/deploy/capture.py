@@ -89,7 +89,7 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
     notes: list[str] = []
     compose_path = out_dir / "docker-compose.yml"
     if not compose_path.exists():
-        raise CaptureError(tr('{0} 없음 — compose 배포 산출물이 아닙니다', '{0} None — not a compose deployment artifact', compose_path))
+        raise CaptureError(tr('{0} 없음 — compose 배포 산출물이 아닙니다', '{0} is missing — this is not a compose deployment artifact', compose_path))
 
     try:
         composed = yaml.safe_load(compose_path.read_text()) or {}
@@ -108,7 +108,7 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
         caddy = ""
         notes.append(tr('Caddyfile 읽기 실패(인코딩/권한) — domain/cidrs 추론 불가', 'Failed to read Caddyfile (encoding/permissions) — Unable to infer domain/cidrs'))
     if not caddy:
-        notes.append(tr('Caddyfile 없음/빈 내용 — allowed_cidrs/domain 은 추론 불가로 둡니다', 'Caddyfile None/empty content — leave allowed_cidrs/domain inferable'))
+        notes.append(tr('Caddyfile 없음/빈 내용 — allowed_cidrs/domain 은 추론 불가로 둡니다', 'Caddyfile is missing or empty — leaving allowed_cidrs/domain unknown'))
         if unknown is not None:
             # 읽기 실패를 "비어 있음/none" 으로 기록하면 채택 diff 가 방화벽
             # 허용목록 삭제·도메인 해제 행으로 보인다 — 못 읽은 키는 unknown.
@@ -252,7 +252,7 @@ def capture_compose(out_dir: Path, unknown: set[str] | None = None
         # .env 가 없으면 env 기반 항목은 "못 읽음"이다 — compose environment
         # 블록 값만으로 추론한 false/mock 기록이 채택 apply 에서 실제 설정을
         # 내리지 않게 unknown 표기 (다른 소스에서 값을 확인한 키는 제외).
-        notes.append(tr('⚠ .env 파일이 없습니다 — env 기반 항목(기능 플래그/알림/OIDC/region)은 추정입니다. 채택 전 실제 배포의 .env 를 확인하세요', '⚠ There is no .env file — env-based stuff (feature flags/notifications/OIDC/region) is speculative. Please check the .env of the actual deployment before adoption.'))
+        notes.append(tr('⚠ .env 파일이 없습니다 — env 기반 항목(기능 플래그/알림/OIDC/region)은 추정입니다. 채택 전 실제 배포의 .env 를 확인하세요', '⚠ No .env file — env-based settings (feature flags/notifications/OIDC/region) are inferred. Check the actual deployment .env before adopting.'))
         if unknown is not None:
             unknown.update({"aws.region", "features.web_search",
                             "features.body_logging",
@@ -1195,7 +1195,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         domain["mode"] = "none"
         _live = {k: str(_val(ing, ck, "host"))
                  for k, ck in _HOST_KEY_MAP.items()}
-        notes.append(tr('gateway host({0})에서 베이스 도메인을 추출하지 못했습니다 — domain.mode=none 으로 기록합니다. 정식 도메인이면 name/zone_id + hosts({1})를 채우세요', 'Failed to extract base domain from gateway host ({0}) — log domain.mode=none . If it is a legitimate domain, fill in name/zone_id + hosts({1})', gw_host, _live))
+        notes.append(tr('gateway host({0})에서 베이스 도메인을 추출하지 못했습니다 — domain.mode=none 으로 기록합니다. 정식 도메인이면 name/zone_id + hosts({1})를 채우세요', 'Failed to extract the base domain from gateway host ({0}) — recording domain.mode=none. If this is a real domain, fill in name/zone_id + hosts ({1})', gw_host, _live))
 
     # 라이브 ingress 와 values 의 host 가 다른지 (kubectl 패치 드리프트).
     # 공유 ns 의 다른 릴리스는 instance 라벨로 걸러낸다 — 타 릴리스의
@@ -1389,7 +1389,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
     if (_is_true_env(_val(v, "adminUi", "env", "DEV_LOGIN_ENABLED"))
             or _is_true_env(aenv.get("DEV_LOGIN_ENABLED"))):
         features["dev_login"] = True
-        notes.append(tr('dev login(DEV_LOGIN_ENABLED=true)이 켜져 있습니다 — features.dev_login: true 로 기록했습니다. 의도가 아니면 false 로 바꾸세요 (인증 없는 관리자 로그인)', 'dev login(DEV_LOGIN_ENABLED=true) is on — I wrote features.dev_login: true . If this is not your intention, change it to false (administrator login without authentication)'))
+        notes.append(tr('dev login(DEV_LOGIN_ENABLED=true)이 켜져 있습니다 — features.dev_login: true 로 기록했습니다. 의도가 아니면 false 로 바꾸세요 (인증 없는 관리자 로그인)', 'dev login (DEV_LOGIN_ENABLED=true) is on — recorded features.dev_login: true. If this is not intended, change it to false (unauthenticated administrator login)'))
 
     # AICM stage-3 는 provider 멤버십/네트워크/env 정책을 함께 검증해야 하므로
     # env 만 보고 자동 채택하지 않는다. 라이브에 켜져 있으면 채택본이 꺼뜨릴 수
@@ -1523,7 +1523,7 @@ def capture_eks(namespace: str = "llm-gateway", release: str = "llm-gateway",
         except OSError:
             _raw_tf = ""
         if re.search(r'(?m)^\s*cognito_saml_providers\s*=', _raw_tf):
-            notes.append(tr('infra.cognito_saml — tfvars 에 SAML IdP 선언이 있지만 중첩 맵이라 자동 역변환을 지원하지 않습니다. 캡처본 채택 전 infra.cognito_saml 을 수동으로 옮기세요 — 빠지면 다음 apply 가 IdP 삭제를 계획해 범위 가드가 중단됩니다.', 'infra.cognito_saml — There is a SAML IdP declaration in tfvars, but it is a nested map and does not support automatic reversal. Manually move infra.cognito_saml before adopting the capture — if missing, the next apply will schedule IdP deletion and scope guard will be broken.'))
+            notes.append(tr('infra.cognito_saml — tfvars 에 SAML IdP 선언이 있지만 중첩 맵이라 자동 역변환을 지원하지 않습니다. 캡처본 채택 전 infra.cognito_saml 을 수동으로 옮기세요 — 빠지면 다음 apply 가 IdP 삭제를 계획해 범위 가드가 중단됩니다.', 'infra.cognito_saml — There is a SAML IdP declaration in tfvars, but it is a nested map and is not supported for automatic reverse conversion. Move infra.cognito_saml manually before adopting the capture — otherwise the next apply will plan IdP deletion and the scope guard will abort.'))
         if "urn:awsome-ai-gateway:cognito:email-verified" in _raw_tf:
             notes.append(tr('infra.cognito_saml_trusted_email_provider — SAML 이메일 검증 (Inbound Federation) 매핑이 tfvars 에 있지만 어느 IdP 이름으로 선언됐는지는 역변환할 수 없습니다. 캡처본 채택 전 선언을 수동으로 복원하세요 — 빠지면 다음 apply 가 email_verified 매핑을 벗겨 검증이 풀리고 로그인마다 false 로 리셋됩니다.', 'infra.cognito_saml_trusted_email_provider — SAML Email Verification (Inbound Federation) mapping exists in tfvars, but it cannot be reversed to which IdP name it is declared. Manually restore the pre-capture declaration — if missing, the next apply strips the email_verified mapping, which frees up the verification and resets it to false on each login.'))
         if infra:

@@ -332,7 +332,7 @@ def feature_notes(cfg: GatewayConfig) -> list[str]:
             tr('domain.mode=cloudfront-temp: ecs 경로에 CloudFront 모듈이 없어 domain=none 으로 렌더했습니다 — 임시 HTTPS 는 route53-acm 또는 ALB DNS+HTTP 를 쓰십시오.', 'domain.mode=cloudfront-temp: There is no CloudFront module in the ecs path, so it was rendered as domain=none — For temporary HTTPS, use route53-acm or ALB DNS+HTTP.'))
     if cfg.oidc.enabled:
         notes.append(
-            tr('oidc: ecs 경로는 Cognito user pool 을 생성하고 그 출력(issuer/client_id/hosted UI)을 OIDC 소스로 씁니다 — gateway.yaml 의 issuer_url/client_id 값은 무시됩니다. 외부 IdP 연동은 아직 미지원입니다.', 'The oidc: ecs route creates a Cognito user pool and writes its output (issuer/client_id/hosted UI) as the OIDC source — the issuer_url/client_id value in gateway.yaml is ignored. External IdP integration is not yet supported.'))
+            tr('oidc: ecs 경로는 Cognito user pool 을 생성하고 그 출력(issuer/client_id/hosted UI)을 OIDC 소스로 씁니다 — gateway.yaml 의 issuer_url/client_id 값은 무시됩니다. 외부 IdP 연동은 아직 미지원입니다.', 'oidc: the ecs path creates a Cognito user pool and uses its outputs (issuer/client_id/hosted UI) as the OIDC source — issuer_url/client_id in gateway.yaml are ignored. External IdP integration is not supported yet.'))
     return notes
 
 

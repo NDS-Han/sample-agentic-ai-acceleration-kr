@@ -48,6 +48,10 @@ def tr(ko: str, en: str, *fmt_args, **fmt_kwargs) -> str:
     return en_text if _LANG == "en" else ko_text
 
 
+def english_enabled() -> bool:
+    return _LANG == "en"
+
+
 def canonical_text(text: str) -> str:
     """생성물 기록용 한국어 원문 — 등록된 영어 문자열이면 한국어로 되돌린다."""
     return _EN_TO_KO.get(text, text)

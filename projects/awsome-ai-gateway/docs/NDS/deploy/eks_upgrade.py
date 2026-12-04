@@ -443,7 +443,7 @@ def cmd_upgrade_eks(cfg: GatewayConfig, env_dir: Path, gen_dir: Path,
     if not yes:
         ans = input(tr('위 절차로 진행합니다 — 홉마다 컨트롤플레인 업그레이드(10~20분)와 전체 워크로드 재생성이 발생합니다. 계속? [y/N] ', 'Proceed as above — each hop will result in a control plane upgrade (10-20 minutes) and full workload regeneration. continue? [y/n] '))
         if ans.strip().lower() not in {"y", "yes", "예", "ㅇ"}:
-            print(tr('중단', 'interruption'))
+            print(tr('중단', 'Aborted'))
             return 1
 
     managed = gen_dir / "terraform.tfvars"

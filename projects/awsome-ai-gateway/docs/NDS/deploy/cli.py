@@ -25,7 +25,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from . import schema, tiers
-from .i18n import canonical_text, configure_from_argv, confirm as bilingual_confirm, tr
+from .i18n import canonical_text, configure_from_argv, confirm as bilingual_confirm, english_enabled, tr
 from .render import compose as compose_render
 from .render import ecs as ecs_render
 
@@ -744,10 +744,10 @@ def cmd_configure(args) -> int:
                 # 어느 env 를 골랐는지 명시하고 --config 로 바로 지정하도록 안내
                 console.print(tr('[yellow]캡처본이 {0}개 있습니다: ', '[yellow]There are {0} captures: ', len(captured))
                               + ", ".join(c.name for c in captured))
-            console.print(tr('[yellow]{0} 없음 — 캡처본 {1} 을 기본값으로 씁니다 (다른 env 면 --config <파일> 로 지정)', '[yellow]{0} None — Capture {1} is used as default (for other envs, specify with --config <file>)', cfg_path, captured[0].name))
+            console.print(tr('[yellow]{0} 없음 — 캡처본 {1} 을 기본값으로 씁니다 (다른 env 면 --config <파일> 로 지정)', '[yellow]{0} is missing — Capture {1} is used as default (for other envs, specify with --config <file>)', cfg_path, captured[0].name))
             existing = _read_doc(captured[0])
         else:
-            console.print(tr('[yellow]{0} 없음 — 새로 만듭니다 (init 과 동일)', '[yellow]{0} None — Create new (same as init)', cfg_path))
+            console.print(tr('[yellow]{0} 없음 — 새로 만듭니다 (init 과 동일)', '[yellow]{0} is missing — Create new (same as init)', cfg_path))
 
     doc = _collect_doc(existing)
     if _write_config(cfg_path, doc):
@@ -1010,7 +1010,7 @@ def cmd_apply(args) -> int:
                  *(["--kube-context", context] if context else [])])
             if hs.returncode == 0:
                 console.print(
-                    tr("[red]이전 배포 release '{0}'(ns={1})가 아직 클러스터에 있습니다 — release/namespace 를 '{2}'/'{3}' 로 바꾸면 upgrade 가 아니라 병행 install 이 되고 구 release 는 영구 고아가 됩니다. 의도한 변경이면 먼저 `helm uninstall {4} -n {5}` 로 정리하고 재시도하세요", "[red]Previous release release '{0}' (ns={1}) is still in the cluster — if you change release/namespace to '{2}'/'{3}', it will be a parallel install rather than an upgrade, and the old release will be permanently orphaned. If the change was intentional, clean it up first with `helm uninstall {4} -n {5}` and try again.", old_rel, old_ns, cfg.deploy.release, cfg.deploy.namespace, old_rel, old_ns))
+                    tr("[red]이전 배포 release '{0}'(ns={1})가 아직 클러스터에 있습니다 — release/namespace 를 '{2}'/'{3}' 로 바꾸면 upgrade 가 아니라 병행 install 이 되고 구 release 는 영구 고아가 됩니다. 의도한 변경이면 먼저 `helm uninstall {4} -n {5}` 로 정리하고 재시도하세요", "[red]Previous release '{0}' (ns={1}) is still in the cluster — if you change release/namespace to '{2}'/'{3}', it will be a parallel install rather than an upgrade, and the old release will be permanently orphaned. If the change was intentional, clean it up first with `helm uninstall {4} -n {5}` and try again.", old_rel, old_ns, cfg.deploy.release, cfg.deploy.namespace, old_rel, old_ns))
                 return 1
             # rc!=0 은 '없음' 만 의미해야 한다 — context 단절/helm 부재/권한
             # 오류까지 '없음'으로 보면 apply 가 진행돼 두 release 가 같은
@@ -1164,11 +1164,11 @@ def _teardown_compose(cfg: schema.GatewayConfig, args) -> int:
     out = GEN_ROOT / cfg.env
     compose_file = out / "docker-compose.yml"
     if not compose_file.exists():
-        console.print(tr('[red]{0} 없음 — render 산출물이 없습니다 (기동 중인 스택은 `docker compose ls` 로 확인)', '[red]{0} None — No render output (check running stack with `docker compose ls`)', compose_file))
+        console.print(tr('[red]{0} 없음 — render 산출물이 없습니다 (기동 중인 스택은 `docker compose ls` 로 확인)', '[red]{0} is missing — No render output (check running stack with `docker compose ls`)', compose_file))
         return 1
     env_file = out / ".env"
     if not env_file.exists():
-        console.print(tr('[red]{0} 없음 — `deploy render` 후 재시도하거나, 수작업으로 올린 배포면 그 디렉토리에서 compose down 하십시오', '[red]{0} None — `deploy render` and retry, or if the deployment was manually uploaded, compose down from that directory.', env_file))
+        console.print(tr('[red]{0} 없음 — `deploy render` 후 재시도하거나, 수작업으로 올린 배포면 그 디렉토리에서 compose down 하십시오', '[red]{0} is missing — `deploy render` and retry, or if the deployment was manually uploaded, compose down from that directory.', env_file))
         return 1
     purge = getattr(args, "purge", False)
     console.print(Panel(
@@ -1221,7 +1221,7 @@ def _teardown_ecs(cfg: schema.GatewayConfig, args) -> int:
     if not sl.stdout.strip():
         # 다른 backend(tfstate 선언 변경/재작성 yaml)로 init 하면 빈 state 가
         # 나와 destroy 가 '삭제 완료' 를 거짓 보고하고 진짜 인프라는 계속 돈다
-        console.print(tr('[red]terraform state 가 비어 있습니다 — backend 가 이 배포의 것이 아닐 가능성이 있습니다 (deploy.tfstate_* 선언 확인). 파괴를 중단합니다', '[red]terraform state is empty — the backend may not be from this deployment (check the deploy.tfstate_* declarations). stop the destruction'))
+        console.print(tr('[red]terraform state 가 비어 있습니다 — backend 가 이 배포의 것이 아닐 가능성이 있습니다 (deploy.tfstate_* 선언 확인). 파괴를 중단합니다', '[red]terraform state is empty — the backend may not belong to this deployment (check the deploy.tfstate_* declarations). Aborting teardown.'))
         return 1
     if cfg.features.bi_insight:
         # plan -destroy 도 archive_file data source 를 평가한다 — build/
@@ -2218,8 +2218,9 @@ def main(argv=None) -> int:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--en", action="store_true",
-                   help=tr("모든 화면 출력을 영어로 표시 (DEPLOY_LANG=en 과 동일)",
-                           "Show all screen output in English (same as DEPLOY_LANG=en)"))
+                   help=(tr("모든 화면 출력을 영어로 표시 (DEPLOY_LANG=en 과 동일)",
+                            "Show all screen output in English (same as DEPLOY_LANG=en)")
+                         if english_enabled() else argparse.SUPPRESS))
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sp = sub.add_parser("init", help=tr('[처음 한 번] 질문에 답해 gateway.yaml 생성', '[First time] Answer questions to create gateway.yaml'))
