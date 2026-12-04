@@ -478,13 +478,21 @@ async def get_usage_by_user_app(
 ):
     """Per-user, per-app usage and effective limit for one month.
 
-    Rows: every active user x each app they may use (claude-code, cowork), plus any user x
-    client with usage in the period (inactive or no longer allowed included). Sorted by
-    (user_id, client); paginate with limit/offset, `total` counts all rows. `used_usd` is model +
-    web-search cost. `limit_usd` is the lowest of the per-app, app-group, personal (or team
-    default) and team caps valid for the period; "0.0000" when the gateway blocks the user
-    outright (no team, or the team has no budget); null when no cap applies. Usage comes from hourly/daily/monthly rollups, so the hour in progress is not
-    included (`data_as_of`). Team leaders see only their teams.
+    Rows: every active user x each app they are allowed to use (claude-code, cowork), with
+    used_usd "0" when there is no usage; plus any user x client with usage > 0 in the period,
+    even if the user is inactive or the app (e.g. codex) is not allowed. Non-allowed apps never
+    get zero rows. Sorted by (user_id, client); paginate with limit/offset, `total` counts all
+    rows.
+
+    `used_usd` is model + web-search cost. `limit_usd` is the lowest of the per-app, app-group,
+    personal (or team default) and team caps valid for the period; "0.0000" means the gateway
+    blocks the user outright (no team, or the team has no budget); null means no cap applies.
+    For past periods `limit_usd` is an approximation: budget configs are matched to the period,
+    but the team is the user's current team and the app-group cap is its current value.
+
+    Usage is read from rollups only: recent hours not yet aggregated (including the hour in
+    progress) are not included (`data_as_of`), and past days without a rollup are listed in
+    `delayed_days`. Team leaders see only their teams.
     """
     # 규칙·근거는 services/usage_by_user_app 모듈 docstring. 롤업만 읽고(raw usage_logs 없음)
     # 분석 세션(별도 풀 + statement_timeout) + read_cache. usage-by-app 과 같은 리더 범위.

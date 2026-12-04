@@ -161,7 +161,7 @@
       "number": 27,
       "method": "GET",
       "path": "/admin/budgets/usage-by-user-app",
-      "semantics": "query `period` (YYYY-MM), `limit` (1-5000, default 1000), `offset`; rows = every active user x allowed app (claude-code, cowork) plus any user x client with usage in the period; sorted by (user_id, client); `used_usd` = model + web-search cost as a decimal string (\"0\" when no usage); `limit_usd` 4-decimal string = min of per-app, app-group, personal (or team default) and team caps valid for the period, \"0.0000\" when the gateway blocks the user (no team or no team budget), null when no cap applies; `total` = all rows; usage read from rollups only"
+      "semantics": "query `period` (YYYY-MM), `limit` (1-5000, default 1000), `offset`; rows = every active user x allowed app (claude-code, cowork), plus any user x client with usage > 0 in the period (inactive users and non-allowed apps such as codex included; non-allowed apps never get zero rows); sorted by (user_id, client); `total` = all rows; `used_usd` = model + web-search cost as a decimal string (\"0\" when no usage); `limit_usd` 4-decimal string = min of per-app, app-group, personal (or team default) and team caps for the period, \"0.0000\" = gateway blocks the user outright (no team or no team budget), null = no cap; past-period `limit_usd` is an approximation (current team, current app-group cap); usage read from rollups only: un-aggregated recent hours are excluded (`data_as_of`), past days without a rollup are listed in `delayed_days`"
     }
   ]
 }

@@ -76,7 +76,11 @@ INSERT INTO usage.daily_aggregates (date, user_id, team_id, dept_id, model_alias
                                     web_search_count, web_search_cost_usd)
 VALUES ('2026-10-05', '{U2}', '{TEAM_A}', '{DEPT}', 'm', 'cowork', 'SUCCESS', 1.000000, 3, 3, 2, 0.250000),
        ('2026-10-05', '{U2}', '{TEAM_A}', '{DEPT}', 'm', 'claude-code', 'SUCCESS', 2.000000, 1, 1, 0, NULL),
-       ('2026-10-05', '{U3}', '{TEAM_B}', '{DEPT}', 'm', 'codex', 'SUCCESS', 0.500000, 1, 1, 0, NULL);
+       ('2026-10-05', '{U3}', '{TEAM_B}', '{DEPT}', 'm', 'codex', 'SUCCESS', 0.500000, 1, 1, 0, NULL),
+       -- $0 사용량: 비허용 앱(U4 는 cowork 만 허용) — 행이 생기면 안 된다
+       ('2026-10-05', '{U4}', '{TEAM_B}', '{DEPT}', 'm', 'codex', 'SUCCESS', 0.000000, 1, 1, 0, NULL),
+       -- $0 사용량: 허용 앱 — 기본 행으로 이미 있고 "0" 이어야 한다
+       ('2026-10-05', '{U1}', '{TEAM_A}', '{DEPT}', 'm', 'cowork', 'SUCCESS', 0.000000, 1, 1, 0, NULL);
 """
 
 
@@ -201,6 +205,9 @@ async def test_rows_limits_and_rollup_only(proof_engine, monkeypatch):
     assert [(i["user_id"], i["client"]) for i in body["items"]] == sorted(expected_keys)
     # 사용량 없음 → "0"; raw 에만 있는 U1 의 9 USD 는 읽지 않는다
     assert rows[(str(U1), "claude-code")]["used_usd"] == "0"
+    # 결정 (2): 비허용 앱은 금액 > 0 일 때만 행 — U4 codex($0)는 없고, U1 cowork($0, 허용)는 "0"
+    assert (str(U4), "codex") not in rows
+    assert rows[(str(U1), "cowork")]["used_usd"] == "0"
     # 모델 1.00 + 웹 검색 0.25 (게이트웨이 청구 총액과 같은 정의)
     assert rows[(str(U2), "cowork")]["used_usd"] == "1.250000"
     assert rows[(str(U3), "codex")]["is_active"] is False

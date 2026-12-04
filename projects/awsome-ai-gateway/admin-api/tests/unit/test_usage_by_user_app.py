@@ -155,6 +155,15 @@ async def test_gateway_blocked_users_get_zero_limit(team_id, configs):
 # ── 부하 안전: 롤업 전용 SQL ─────────────────────────────────────────────────
 
 
+def test_usage_only_rows_require_positive_amount():
+    """결정 (2): 사용량에서 오는 행(비허용 앱·비활성 사용자)은 금액 > 0 일 때만."""
+    scope = ur.RollupScope(start=date(2026, 12, 1), end=date(2026, 12, 31), billable_only=True,
+                           rollup_only=True)
+    sql = uba.page_sql(scope)
+    assert "SELECT user_id, client FROM u WHERE used > 0" in sql
+    assert "SELECT user_id, client FROM cand\n" in sql  # 허용 앱 행은 사용량과 무관
+
+
 def test_used_includes_web_search_cost():
     scope = ur.RollupScope(start=date(2026, 12, 1), end=date(2026, 12, 31), billable_only=True,
                            rollup_only=True)

@@ -4,8 +4,11 @@
 ## 행 집합 (사용량이 아니라 사용자에서 출발)
   1. 활성(비 서비스 계정) 사용자 × AICM 앱 그룹 앱(claude-code, cowork) 중 앱 정책이 허용하는 앱
      — 허용 판정은 effective_policy_service 와 같은 user > team > org > 제한없음 순서.
-  2. ∪ 그 기간에 사용량이 있는 (user, client) 전부 — 비활성·현재 비허용·다른 앱이어도.
-  사용량이 없으면 used_usd = "0".
+  2. ∪ 그 기간 사용량 금액이 0 보다 큰 (user, client) — 비활성·현재 비허용·다른 앱(codex 등)이어도.
+     비허용 앱의 0 원 행은 만들지 않는다(결정 2026-12-04).
+  1 의 행에 사용량이 없으면 used_usd = "0".
+  롤업만 읽으므로 아직 집계되지 않은 최근 시간(진행 중인 시간 등)은 빠지고, 롤업이 없는 지난
+  날짜는 delayed_days 로 알린다.
 
 ## 부하 안전 (게이트웨이 프록시 보호)
 사용량은 usage_rollup 의 rollup_only 스코프로만 읽는다 — raw usage.usage_logs 를 읽지 않는다.
@@ -27,7 +30,8 @@
 (effective_from, created_at 순)을 그 기간의 설정으로 본다. 미래 날짜 행은 무시된다.
 삭제(활성 행 없이 비활성 행만 남음)는 시각이 기록되지 않는다 — 진행 중/미래 기간에서는 활성 행이
 없는 키를 '설정 없음' 으로 보고(enforcement 와 같다), 지난 기간에서는 마지막 행을 그대로 쓴다
-(최선 추정). app-group cap 은 이력이 없어 현재 값을 생성일(created_at) <= 기간 말일 일 때만 적용한다.
+(최선 추정). app-group cap 은 이력이 없어 현재 값을 생성일(created_at) <= 기간 말일 일 때만 적용하고,
+팀 계층은 사용자의 *현재* 팀으로 본다 — 지난 기간의 limit_usd 는 근사치다(결정 2026-12-04).
 """
 from __future__ import annotations
 
@@ -86,7 +90,8 @@ cand AS (
 keys AS (
   SELECT user_id, client FROM cand
   UNION
-  SELECT user_id, client FROM u
+  -- 사용량 행은 금액 > 0 일 때만 — 비허용 앱·비활성 사용자의 0 원 행은 만들지 않는다.
+  SELECT user_id, client FROM u WHERE used > 0
 ),
 tot AS (SELECT count(*) AS n FROM keys),
 pg AS (

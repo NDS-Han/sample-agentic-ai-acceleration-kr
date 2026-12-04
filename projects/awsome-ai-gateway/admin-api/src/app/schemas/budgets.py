@@ -223,8 +223,9 @@ class UsageByAppResponse(BaseModel):
 class UsageByUserAppItem(BaseModel):
     """One (user, app) row. Amounts are decimal strings: `used_usd` (model + web-search cost) is
     "0" when the user has no usage for that app in the period (otherwise 6 decimals);
-    `limit_usd` has 4 decimals, "0.0000" when the gateway blocks the user outright (no team, or
-    the team has no budget), or null when no cap applies."""
+    `limit_usd` has 4 decimals: "0.0000" means the gateway blocks the user outright (no team,
+    or the team has no budget), null means no cap applies. For past periods `limit_usd` is an
+    approximation (current team and current app-group cap are used)."""
 
     user_id: str
     email: str | None = None
@@ -237,10 +238,13 @@ class UsageByUserAppItem(BaseModel):
 class UsageByUserAppResponse(BaseModel):
     period: str
     generated_at: str
-    #: 사용한 롤업 중 가장 늦은 집계 시각 — 롤업만 읽으므로 진행 중인 시간은 포함되지 않는다.
-    data_as_of: str | None = None
-    #: 롤업이 아직 없어 사용량이 빠진 지난 날짜(YYYY-MM-DD). 보통 빈 목록.
-    delayed_days: list[str] = []
+    data_as_of: str | None = Field(
+        None, description="Latest rollup time used. Usage is read from rollups only, so hours "
+                          "not yet aggregated (including the hour in progress) are not included.")
+    delayed_days: list[str] = Field(
+        default_factory=list,
+        description="Past days (YYYY-MM-DD) whose rollup is not ready; their usage is missing "
+                    "from used_usd until aggregated. Normally empty.")
     total: int
     limit: int
     offset: int
