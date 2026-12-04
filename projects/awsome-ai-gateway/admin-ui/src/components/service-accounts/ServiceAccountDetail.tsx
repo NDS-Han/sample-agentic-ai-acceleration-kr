@@ -15,14 +15,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Badge } from '@/components/common/Badge';
 import { KPICard } from '@/components/common/KPICard';
 import { Table, THead, TBody, Tr, Th, Td } from '@/components/common/Table';
 import { PeriodSelector } from '@/components/dashboard/PeriodSelector';
 import { TokenMixDonutClient } from '@/components/analytics/TokenMixDonutClient';
 import { useReportingTz } from '@/components/common/ReportingTimezoneProvider';
 import { usePointInTime } from '@/components/common/usePointInTime';
-import { fmtDate, fmtUsd, fmtUsdExact, usdTitle } from '@/lib/utils/format';
+import { fmtUsd, fmtUsdExact, usdTitle } from '@/lib/utils/format';
 import { modelDisplay } from '@/lib/utils/modelLabel';
 import { monthsAgo } from '@/lib/utils/period';
 import type { ServiceAccountUsageResponse } from '@/types/entities';
@@ -30,6 +29,7 @@ import { Usd } from '@/components/common/Usd';
 import { ReportingTzCaption } from '@/components/common/ReportingTzCaption';
 import { WebSearchInline } from '@/components/common/WebSearchCost';
 import { webSearchVisible } from '@/lib/utils/webSearchVisibility';
+import { ServiceAccountKeysTable } from '@/components/service-accounts/ServiceAccountKeysTable';
 
 interface Props {
   data: ServiceAccountUsageResponse;
@@ -58,13 +58,6 @@ export function ServiceAccountDetail({ data, period }: Props) {
       month: 'long',
     }).format(new Date(y, m - 1));
   }, [period, locale]);
-
-  const statusTone = (status: string) =>
-    status === 'ACTIVE'
-      ? ('teal' as const)
-      : status === 'EXPIRED'
-        ? ('neutral' as const)
-        : ('neutral' as const);
 
   return (
     <div className="space-y-6">
@@ -147,58 +140,7 @@ export function ServiceAccountDetail({ data, period }: Props) {
       )}
 
       {/* 발급된 키들 — 재발급 이력 포함. 원문은 절대 표시하지 않는다. */}
-      <div className="glass rounded-apple p-4">
-        <h3 className="mb-3 text-sm font-semibold">{t('keysTitle')}</h3>
-        <Table>
-          <THead>
-            <Tr>
-              <Th>{t('keyPrefix')}</Th>
-              <Th>{t('keyStatusCol')}</Th>
-              <Th>{pit.header(t('keyIssuedAt'))}</Th>
-              <Th>{t('keyExpiresAt')}</Th>
-              <Th>{pit.header(t('keyLastRequest'))}</Th>
-              <Th numeric>{t('keyRequests')}</Th>
-              <Th numeric>{t('keyCost')}</Th>
-            </Tr>
-          </THead>
-          <TBody>
-            {data.keys.map((k) => (
-              <Tr key={k.key_id}>
-                <Td>
-                  <Badge tone="teal">{k.key_prefix}</Badge>
-                </Td>
-                <Td>
-                  <Badge tone={statusTone(k.status)}>
-                    {t(`keyStatus.${k.status}` as 'keyStatus.ACTIVE' | 'keyStatus.EXPIRED' | 'keyStatus.REVOKED')}
-                  </Badge>
-                </Td>
-                <Td className="text-muted-foreground" title={pit.cellTitle(k.issued_at) ?? pit.title}>
-                  {pit.stamp(k.issued_at)}
-                </Td>
-                <Td className="text-muted-foreground">{fmtDate(k.expires_at, tz)}</Td>
-                <Td className="text-muted-foreground" title={pit.cellTitle(k.last_request_at) ?? pit.title}>
-                  {k.last_request_at ? pit.stamp(k.last_request_at) : '—'}
-                </Td>
-                <Td numeric className="text-muted-foreground">
-                  {k.requests.toLocaleString()}
-                </Td>
-                <Td numeric className="text-muted-foreground">
-                  <Usd value={k.cost_usd} />
-                </Td>
-              </Tr>
-            ))}
-            {data.keys.length === 0 && (
-              <Tr>
-                <Td className="text-muted-foreground" colSpan={7}>
-                  {t('noKeys')}
-                </Td>
-              </Tr>
-            )}
-          </TBody>
-        </Table>
-        {/* 만료일만 시각 없는 날짜(리포팅 TZ). */}
-        <ReportingTzCaption kind="dateOnly" className="mt-2" />
-      </div>
+      <ServiceAccountKeysTable keys={data.keys} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* 모델별 분해 */}
