@@ -1144,3 +1144,38 @@ def test_programmatic_main_en_without_argv_flag_shows_english_tier_label(
         i18n.set_language("ko")
     out = capsys.readouterr().out
     assert rc == 0 and "평가 — 단일 EC2" in out
+
+
+@pytest.mark.parametrize("lang,expected", [
+    ("ko", "기존 시크릿 유지 — 선언값과 달라 적용하지 않았습니다(교체하려던 것이면 수동으로 바꾸세요): POSTGRES_PASSWORD"),
+    ("en", "Existing secret kept: the declared value differs and was NOT applied "
+           "(update the secret manually if you meant to rotate it): POSTGRES_PASSWORD"),
+])
+def test_render_compose_preserved_secret_message_says_declared_value_not_applied(
+        monkeypatch, tmp_path, lang, expected):
+    """compose 재렌더 시 GENERATED_KEYS 가 기존 값과 다르면 기존 값을 유지하고 선언값은
+    적용하지 않는다(render/common.merge_env) — 화면 문구가 그 사실을 그대로 말해야 한다."""
+    import io
+
+    from rich.console import Console
+
+    from deploy import cli, i18n
+
+    cfg = schema.from_dict({"version": 1, "env": "acme",
+                            "deploy": {"target": "compose", "size_tier": "t0"}})
+    buf = io.StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=buf, width=400, no_color=True))
+    monkeypatch.setattr(cli, "_load_config", lambda args: cfg)
+    monkeypatch.setattr(cli, "GEN_ROOT", tmp_path)
+    monkeypatch.setattr(cli.compose_render, "render", lambda c, out: {
+        "files": [], "filled": [], "updated": [], "preserved": ["POSTGRES_PASSWORD"], "notes": []})
+    monkeypatch.setattr(cli, "_compose_port_conflicts", lambda c: [])
+    _use_language(lang)
+    try:
+        cli.cmd_render(type("A", (), {})())
+    finally:
+        i18n.set_language("ko")
+    out = buf.getvalue()
+    assert expected in out
+    if lang == "en":
+        assert not re.search(r"[가-힣]", out)
