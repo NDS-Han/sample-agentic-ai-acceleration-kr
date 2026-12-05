@@ -834,7 +834,7 @@ def cmd_render(args) -> int:
         if res.get("updated"):
             console.print(tr('  [cyan]선언에 맞게 갱신됨: {0}', '  [cyan]Updated to match declaration: {0}', ', '.join(res['updated'])))
         if res["preserved"]:
-            console.print(tr('  [yellow]기존 시크릿 유지 — 선언값과 달라 적용하지 않았습니다(교체하려던 것이면 수동으로 바꾸세요): {0}', '  [yellow]Existing secret kept: the declared value differs and was NOT applied (update the secret manually if you meant to rotate it): {0}', ', '.join(res['preserved'])))
+            console.print(tr('  [yellow]기존 시크릿 유지 — 선언값과 달라 적용하지 않았습니다. 이 시크릿을 바꾸면 기존 데이터나 발급된 키가 깨질 수 있으니 교체 절차로만 바꾸세요: {0}', '  [yellow]Existing secret kept: the declared value differs and was NOT applied. Changing this secret can break existing data or issued keys; rotate it only through the rotation procedure: {0}', ', '.join(res['preserved'])))
         for n in res.get("notes", []):
             console.print(f"  [yellow]ⓘ {n}")
         _conflicts = _compose_port_conflicts(cfg)

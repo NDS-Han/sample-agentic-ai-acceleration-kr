@@ -1147,9 +1147,10 @@ def test_programmatic_main_en_without_argv_flag_shows_english_tier_label(
 
 
 @pytest.mark.parametrize("lang,expected", [
-    ("ko", "기존 시크릿 유지 — 선언값과 달라 적용하지 않았습니다(교체하려던 것이면 수동으로 바꾸세요): POSTGRES_PASSWORD"),
-    ("en", "Existing secret kept: the declared value differs and was NOT applied "
-           "(update the secret manually if you meant to rotate it): POSTGRES_PASSWORD"),
+    ("ko", "기존 시크릿 유지 — 선언값과 달라 적용하지 않았습니다. 이 시크릿을 바꾸면 기존 데이터나 발급된 키가 깨질 수 있으니 교체 절차로만 바꾸세요: POSTGRES_PASSWORD"),
+    ("en", "Existing secret kept: the declared value differs and was NOT applied. "
+           "Changing this secret can break existing data or issued keys; "
+           "rotate it only through the rotation procedure: POSTGRES_PASSWORD"),
 ])
 def test_render_compose_preserved_secret_message_says_declared_value_not_applied(
         monkeypatch, tmp_path, lang, expected):
